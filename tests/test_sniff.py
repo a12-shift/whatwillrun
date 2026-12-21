@@ -65,7 +65,7 @@ def test_the_real_kind_of_a_file(data, kind):
         ("@echo off\r\nset a=1", "", "batch"),
         ("echo hi", "https://a.example/install.ps1?x=1", "powershell"),
         ("echo hi", "install.cmd", "batch"),
-        ("if [ -z \"$x\" ]; then\n echo\nfi", "", "shell"),
+        ('if [ -z "$x" ]; then\n echo\nfi', "", "shell"),
         ("import os\nprint(1)", "a.py", "python"),
         ("hello world", "", ""),
     ],
@@ -78,7 +78,10 @@ def test_the_language_of_a_script(text, hint, language):
 def test_what_an_archive_holds(make):
     data = make({"dir/run.exe": b"MZ123", "read.txt": b"hi"})
     found = list_archive(data)
-    assert [(m.name, m.size, m.encrypted) for m in found] == [("dir/run.exe", 5, False), ("read.txt", 2, False)]
+    assert [(m.name, m.size, m.encrypted) for m in found] == [
+        ("dir/run.exe", 5, False),
+        ("read.txt", 2, False),
+    ]
     assert read_member(data, "dir/run.exe") == b"MZ123"
     assert read_member(data, "DIR\\RUN.EXE") == b"MZ123"
     assert read_member(data, "none") is None

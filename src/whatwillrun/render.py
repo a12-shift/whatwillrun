@@ -155,7 +155,9 @@ class _Page:
                 trusted.append(safe(step.name, 60))
         for gap in self.report.gaps[:8]:
             evidence = f"{colon}{safe(gap.evidence, 100)}" if gap.evidence else ""
-            rows.append(f"  - {self.speaker.reason(gap.reason)} ({self._place(gap.step, gap.line)}){evidence}")
+            rows.append(
+                f"  - {self.speaker.reason(gap.reason)} ({self._place(gap.step, gap.line)}){evidence}"
+            )
         if trusted:
             rows.append(f"  - {self.text('content_trusted', names=', '.join(trusted))}")
         states = {step.reputation.state for step in self.report.steps if step.reputation}

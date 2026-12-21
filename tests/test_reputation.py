@@ -1,6 +1,6 @@
 import pytest
-from web import FakeWeb
 
+from web import FakeWeb
 from whatwillrun.reputation import VirusTotal
 
 HASH = "a" * 64
@@ -10,7 +10,9 @@ URL = f"https://www.virustotal.com/api/v3/files/{HASH}"
 def answer(malicious=0, clean=60, label="", names=(), results=()):
     attributes = {
         "last_analysis_stats": {"malicious": malicious, "suspicious": 0, "undetected": clean, "harmless": 0},
-        "last_analysis_results": {str(i): {"category": "malicious", "result": r} for i, r in enumerate(results)},
+        "last_analysis_results": {
+            str(i): {"category": "malicious", "result": r} for i, r in enumerate(results)
+        },
         "first_submission_date": 1_700_000_000,
         "names": list(names),
     }

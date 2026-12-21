@@ -91,7 +91,10 @@ RULES = {
     ),
     "takes_screenshot": ("takes a picture of the screen", "prend une photo de l'écran"),
     "records_keys": ("can record the keyboard", "peut enregistrer le clavier"),
-    "asks_password": ("asks for the password in a fake window", "demande le mot de passe dans une fausse fenêtre"),
+    "asks_password": (
+        "asks for the password in a fake window",
+        "demande le mot de passe dans une fausse fenêtre",
+    ),
     "starts_with_computer": (
         "installs itself to start with the computer",
         "s'installe pour démarrer avec l'ordinateur",
@@ -180,7 +183,10 @@ REASONS = {
     "not_a_web_address": ("is not a web address", "n'est pas une adresse web"),
     "no_such_site": ("this site does not exist (any more)", "ce site n'existe pas (ou plus)"),
     "no_answer": ("the site did not answer", "le site n'a pas répondu"),
-    "bad_certificate": ("the certificate of the site is not valid", "le certificat du site n'est pas valable"),
+    "bad_certificate": (
+        "the certificate of the site is not valid",
+        "le certificat du site n'est pas valable",
+    ),
     "too_big": ("the file is too big to be checked", "le fichier est trop gros pour être contrôlé"),
     "too_slow": ("the download was too slow", "le téléchargement était trop lent"),
     "too_many_redirections": ("the site redirects without end", "le site redirige sans fin"),

@@ -56,6 +56,7 @@ _QUIET = {
     "jobs", "fg", "bg", "logger", "rmdir", "hash", "complete", "autoload", "setopt", "unsetopt", "trap",
     "launchd", "ldconfig", "update-ca-certificates", "groupadd", "useradd", "usermod", "xdg-open", "open",
 }  # fmt: skip
+_WORTH_HIDING = {"curl", "wget", "bash", "sh", "python", "python3", "eval", "base64"}
 _USUAL = {
     "curl", "tar", "unzip", "gzip", "uname", "mktemp", "chmod", "mkdir", "rm", "rmdir", "sed", "grep",
     "awk", "tr", "cut", "head", "tail", "cat", "sha256sum", "id", "sudo", "bash", "sh", "git", "openssl",
@@ -626,7 +627,9 @@ class Reader:
             self.world.cwd = ends[0][2]
             self.status = None
             return output
-        flow = next(stop for _, stop in stops if (stop.kind == "return") != bool(loops) and stop.kind != "exit")
+        flow = next(
+            stop for _, stop in stops if (stop.kind == "return") != bool(loops) and stop.kind != "exit"
+        )
         flow.output = output
         if not loops and any(status != flow.status for *_, status in returns):
             flow.status = None
@@ -1054,7 +1057,11 @@ class Reader:
             value = known(self.source(body))
         else:
             value = self._pieces(body, body.start_byte, body.end_byte, quoted=True)
-            if any(re.search(r"\$[\w{(]", self.source(c)) for c in body.named_children if c.type == "heredoc_content"):
+            if any(
+                re.search(r"\$[\w{(]", self.source(c))
+                for c in body.named_children
+                if c.type == "heredoc_content"
+            ):
                 text = self.source(body).replace('"', '\\"')  # missed by the grammar after a new line
                 value = self.plain(text, body) if "$(" not in text else value
         if any(child.type == "<<-" for child in node.children):
@@ -1128,12 +1135,14 @@ class Reader:
         if not words or not words[0].text:
             return _NOTHING
         name = _single(words[0])
-        if name and re.search(r"""^\$'|(?<=\w)['"\\](?=\w)|(?<=\w)(''|"")(?=\w)""", raw):
-            if base_name(name) in ("curl", "wget", "bash", "sh", "python", "python3", "eval", "base64"):
-                self.world.act("disguised_command", line, raw[:80])
+        cut = re.search(r"""^\$'|(?<=\w)['"\\](?=\w)|(?<=\w)(''|"")(?=\w)""", raw)
+        if name and cut and base_name(name) in _WORTH_HIDING:
+            self.world.act("disguised_command", line, raw[:80])
         return self.dispatch(words[0], words[1:], pipe, line)
 
-    def dispatch(self, program: Val, args: list[Val], pipe: Val | None, line: int, direct: bool = False) -> Val:
+    def dispatch(
+        self, program: Val, args: list[Val], pipe: Val | None, line: int, direct: bool = False
+    ) -> Val:
         self.status = None
         if not program.is_known:
             if not self.world.execute_path(program, line):
@@ -1175,7 +1184,7 @@ class Reader:
             given = (
                 [known(part) for part in pipe.text.split()] if pipe and pipe.is_known else [pipe or _UNKNOWN]
             )
-            mark = next((a.text for b, a in zip(args, args[1:], strict=False) if b.text == "-I"), "")
+            mark = next((a.text for b, a in pairwise(args) if b.text == "-I"), "")
             if mark:
                 rest = [Val(tuple(o.replace(mark, given[0].text) for o in r.options)) for r in rest]
             else:
@@ -1314,7 +1323,7 @@ class Reader:
         code = join(*[part for arg in args for part in (arg, known(" "))][:-1]) if args else _NOTHING
         # x='...' with something unknown inside the quotes is still only a value
         value = re.fullmatch(r"""\s*\w+=(?:'[^']*'|"[^"$`]*")\s*""", code.text)
-        if (code.origin or not code.is_known) and not value or len(self.trees) > 60:
+        if ((code.origin or not code.is_known) and not value) or len(self.trees) > 60:
             self.world.execute_text(code, "shell", line)
             self.status = None
             return _UNKNOWN
@@ -1360,13 +1369,15 @@ class Reader:
 
     def c_ldd(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         if any(arg.text == "--version" for arg in args):
-            return known("ldd (Ubuntu GLIBC 2.39-0ubuntu8.3) 2.39\nCopyright (C) 2024 Free Software Foundation\n")
+            return known(
+                "ldd (Ubuntu GLIBC 2.39-0ubuntu8.3) 2.39\nCopyright (C) 2024 Free Software Foundation\n"
+            )
         return _UNKNOWN
 
     def c_dpkg(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         if any(arg.text == "--print-architecture" for arg in args):
             return known("amd64\n")
-        installed = next((a for o, a in zip(args, args[1:], strict=False) if o.text in ("-i", "--install")), None)
+        installed = next((a for o, a in pairwise(args) if o.text in ("-i", "--install")), None)
         if installed is not None:
             self.world.execute_path(installed, line)
         return _UNKNOWN
@@ -1388,7 +1399,9 @@ class Reader:
         return _NOTHING
 
     def c_chmod(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        if any(re.fullmatch(r"[ugoa]*\+[rwXst]*x[rwXst]*|[0-7]?[0-7]*[1357][0-7]*", arg.text) for arg in args):
+        if any(
+            re.fullmatch(r"[ugoa]*\+[rwXst]*x[rwXst]*|[0-7]?[0-7]*[1357][0-7]*", arg.text) for arg in args
+        ):
             for arg in args:
                 self.world.install(arg, line)
         self.status = True
@@ -1430,7 +1443,9 @@ class Reader:
         return _each(args[0], lambda o: o.rstrip("/").rsplit("/", 1)[-1].removesuffix(ending))
 
     def c_dirname(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        return _each(args[0], lambda o: o.rpartition("/")[0] or (o if HOLE in o else ".")) if args else _UNKNOWN
+        return (
+            _each(args[0], lambda o: o.rpartition("/")[0] or (o if HOLE in o else ".")) if args else _UNKNOWN
+        )
 
     def _filter(self, name: str, args: list[Val], pipe: Val | None) -> Val:
         """sed, awk, grep, cut and the others: what comes out is worked out when I know how."""
@@ -1465,7 +1480,9 @@ class Reader:
             if text in ("-exec", "-execdir", "-ok") and index + 1 < len(args):
                 found = join(args[0], known("/" + re.sub(r"[*?].*|\[.*", HOLE, name)))
                 command = [found if arg.text == "{}" else arg for arg in args[index + 1 :]]
-                ending = next((i for i, arg in enumerate(command) if arg.text in (";", "+", "\\;")), len(command))
+                ending = next(
+                    (i for i, arg in enumerate(command) if arg.text in (";", "+", "\\;")), len(command)
+                )
                 self.dispatch(command[0], command[1:ending], None, line)
                 return _NOTHING
         if not args or texts[0].startswith("-") or self.world.origin_of(texts[0]) is None:

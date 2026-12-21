@@ -13,7 +13,9 @@ from .reputation import Web
 from .target import guess_language, parse
 
 API = "https://api.github.com"
-_ASSET = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/releases/(?:download/([^/]+)|(latest)/download)/([^/?#]+)")
+_ASSET = re.compile(
+    r"https://github\.com/([\w.-]+/[\w.-]+)/releases/(?:download/([^/]+)|(latest)/download)/([^/?#]+)"
+)
 _RUNS = re.compile(
     r"(?im)\|\s*(sudo\s+)?(\w*sh|iex|python3?|invoke-expression)\b|^\s*(PS[^>\n]*>\s*)?(iex|irm|iwr|curl|wget|"
     r"mshta|powershell|bash|sh|\./|\.\\)|\b(git clone|npx|npm (i|install)|pip install|uvx)\b"
@@ -98,7 +100,9 @@ class GitHub:
             return None
         repository, tag, _, name = found.groups()
         name = unquote(name)
-        return next((a for a in self._assets(repository, f"tags/{tag}" if tag else "latest") if a.name == name), None)
+        return next(
+            (a for a in self._assets(repository, f"tags/{tag}" if tag else "latest") if a.name == name), None
+        )
 
     def _assets(self, repository: str, release: str) -> list[Asset]:
         data, _ = self._json(f"/repos/{repository}/releases/{release}")
@@ -155,5 +159,7 @@ def readme_commands(text: str) -> list[Command]:
             found.append(Command(target.value, language, line))
     for piece in re.finditer(r"(?<!`)`([^`\n]{8,})`(?!`)", outside):
         if re.search(r"(?i)\|\s*(sudo\s+)?(\w*sh|iex)\b|\biex\b|^mshta\b|^powershell\b", piece[1]):
-            found.append(Command(piece[1], guess_language(piece[1]), text.count("\n", 0, text.find(piece[0])) + 1))
+            found.append(
+                Command(piece[1], guess_language(piece[1]), text.count("\n", 0, text.find(piece[0])) + 1)
+            )
     return found

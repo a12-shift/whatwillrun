@@ -16,7 +16,7 @@ from .model import Gap, Report, Signal, Step
 from .normalize import clean
 from .reputation import Reputation, VirusTotal, Web
 from .rules import check_address, scan_text
-from .sniff import ARCHIVES, PROGRAMS, file_kind, list_archive, read_member, script_language
+from .sniff import ARCHIVES, file_kind, list_archive, read_member, script_language
 from .target import Target
 from .unwrap import open_blob
 from .values import HOLE, show
@@ -118,7 +118,9 @@ class Chain:
         self.report.steps.append(step)
         return step
 
-    def _signal(self, rule: str, step: Step, line: int = 0, evidence: str = "", elsewhere: bool = False) -> None:
+    def _signal(
+        self, rule: str, step: Step, line: int = 0, evidence: str = "", elsewhere: bool = False
+    ) -> None:
         signal = Signal(rule, step.number, line, show(evidence).strip()[:300], elsewhere or step.elsewhere)
         if not any((s.rule, s.step) == (rule, step.number) for s in self.report.signals):
             self.report.signals.append(signal)
@@ -248,10 +250,18 @@ class Chain:
             elif event.kind == "package" and "elsewhere" not in event.flags:
                 self._package(event, step)
         for event in world.events:
-            if event.name == "repository" and "elsewhere" not in event.flags and (event.url, "") not in self.done:
+            if (
+                event.name == "repository"
+                and "elsewhere" not in event.flags
+                and (event.url, "") not in self.done
+            ):
                 found = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", event.url)
                 self.done[event.url, ""] = copied = self._step(
-                    "repository", step, line=event.line, name=found[1] if found else show(event.url), url=event.url
+                    "repository",
+                    step,
+                    line=event.line,
+                    name=found[1] if found else show(event.url),
+                    url=event.url,
                 )
                 if found:
                     self._project(copied, found[1])
@@ -333,7 +343,9 @@ class Chain:
         self._github(step, event.url)
         asset = self.github.asset(event.url)
         if asset and asset.sha256 and self._by_fingerprint(asset, event):
-            step.kind = "archive" if event.member or not re.search(r"(?i)\.(exe|msi|dll)$", asset.name) else "program"
+            step.kind = (
+                "archive" if event.member or not re.search(r"(?i)\.(exe|msi|dll)$", asset.name) else "program"
+            )
             step.sha256, step.size = asset.sha256, asset.size
             self._reputation(step)
             return
@@ -400,7 +412,9 @@ class Chain:
 
     def _inside(self, step: Step, data: bytes) -> None:
         """The programs of an archive that somebody gave me."""
-        members = [m for m in list_archive(data) if _PROGRAM_NAME.search(m.name) or script_language("", m.name)]
+        members = [
+            m for m in list_archive(data) if _PROGRAM_NAME.search(m.name) or script_language("", m.name)
+        ]
         for member in members[:5]:
             inner = self._step("program", step, name=member.name, member=member.name, size=member.size)
             body = read_member(data, member.name)
@@ -417,7 +431,11 @@ class Chain:
         if _agent(agent) == "browser":
             return
         other = self._get(step.url, "browser", accept)
-        if other is None or other.sha256 == page.sha256 or other.error in ("offline", "no_answer", "http_429"):
+        if (
+            other is None
+            or other.sha256 == page.sha256
+            or other.error in ("offline", "no_answer", "http_429")
+        ):
             return
         if other.error:
             self._signal("different_answer", step, 0, f"a browser gets {other.error.replace('_', ' ')}")
@@ -466,21 +484,87 @@ class Chain:
         for step in self.report.steps:
             rules = {s.rule: s for s in self.report.signals if s.step == step.number}
             if "reads_secrets" in rules and rules.keys() & {"sends_data", "chat_webhook"}:
-                self._signal("steals_and_sends", step, rules["reads_secrets"].line, rules["reads_secrets"].evidence)
+                self._signal(
+                    "steals_and_sends", step, rules["reads_secrets"].line, rules["reads_secrets"].evidence
+                )
 
 
 # Enough to ask for a version or to read a value. Any other word needs a real look.
 _PLAIN_WORDS = set(
-    "import from as sys json platform sysconfig print puts say require erb rbconfig abort if unless else elif end and "
-    "or not in is for new gem version ruby_version version_info major minor micro machine load loads stdin read strip "
-    "split join get get_platform name tag_name latest str int len exit true false none nil e g v x i data".split()
+    [
+        "import",
+        "from",
+        "as",
+        "sys",
+        "json",
+        "platform",
+        "sysconfig",
+        "print",
+        "puts",
+        "say",
+        "require",
+        "erb",
+        "rbconfig",
+        "abort",
+        "if",
+        "unless",
+        "else",
+        "elif",
+        "end",
+        "and",
+        "or",
+        "not",
+        "in",
+        "is",
+        "for",
+        "new",
+        "gem",
+        "version",
+        "ruby_version",
+        "version_info",
+        "major",
+        "minor",
+        "micro",
+        "machine",
+        "load",
+        "loads",
+        "stdin",
+        "read",
+        "strip",
+        "split",
+        "join",
+        "get",
+        "get_platform",
+        "name",
+        "tag_name",
+        "latest",
+        "str",
+        "int",
+        "len",
+        "exit",
+        "true",
+        "false",
+        "none",
+        "nil",
+        "e",
+        "g",
+        "v",
+        "x",
+        "i",
+        "data",
+    ]
 )
 
 
 def _harmless(code: str) -> bool:
     """One short line of Python, Ruby or Perl that only asks something."""
     words = re.findall(r"[^\W\d]\w*", code)
-    return len(code) < 300 and HOLE not in code and "`" not in code and all(w.lower() in _PLAIN_WORDS for w in words)
+    return (
+        len(code) < 300
+        and HOLE not in code
+        and "`" not in code
+        and all(w.lower() in _PLAIN_WORDS for w in words)
+    )
 
 
 def _agent(name: str) -> str:

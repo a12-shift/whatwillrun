@@ -52,7 +52,12 @@ class Remembered:
         folder.mkdir(parents=True, exist_ok=True)
 
     def get(self, url, agent="", headers=None):
-        place = self.folder / hashlib.sha256(f"{agent} {url} {sorted((headers or {}).keys() - {'Authorization'})}".encode()).hexdigest()[:32]
+        place = (
+            self.folder
+            / hashlib.sha256(
+                f"{agent} {url} {sorted((headers or {}).keys() - {'Authorization'})}".encode()
+            ).hexdigest()[:32]
+        )
         if place.exists():
             kept = json.loads(place.read_text(encoding="utf-8"))
             return Fetched(**kept | {"data": base64.b64decode(kept["data"])})
@@ -107,6 +112,7 @@ def installers(cache=None, file="installers.txt"):
 
 def attacks(cache=None):
     from attacks import ATTACKS
+
     from web import FakeWeb
 
     results = []
@@ -122,7 +128,9 @@ def attacks(cache=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("what", choices=("installers", "fresh", "attacks"))
     parser.add_argument("--json", type=Path, help="also write the results here")
     parser.add_argument("--cache", type=Path, help="keep the pages of the sites in this folder")
@@ -130,8 +138,13 @@ def main():
     results = {"installers": installers, "fresh": fresh, "attacks": attacks}[options.what](options.cache)
     for row in results:
         details = "; ".join([*row["signals"], *row["missed"]])
-        print(f"{row['answer']:<14} {row['name']:<28} {row['steps']:>2} steps {row['seconds']:>5}s  {details[:150]}")
-    count = {answer: sum(row["answer"] == answer for row in results) for answer in ("stop", "check", "nothing_found")}
+        print(
+            f"{row['answer']:<14} {row['name']:<28} {row['steps']:>2} steps {row['seconds']:>5}s  {details[:150]}"
+        )
+    count = {
+        answer: sum(row["answer"] == answer for row in results)
+        for answer in ("stop", "check", "nothing_found")
+    }
     print(f"\n{len(results)} {options.what}: {count['stop']} stop, {count['check']} check, "
           f"{count['nothing_found']} nothing found")  # fmt: skip
     if options.what != "attacks":

@@ -128,9 +128,9 @@ class Fetcher:
         except (OSError, UnicodeError):
             raise _Refused("no_such_site") from None
         addresses = [str(entry[4][0]) for entry in found]
-        if not self.allow_private and host not in self.allowed_hosts:
-            if not addresses or not all(allowed_address(address) for address in addresses):
-                raise _Refused("private_address")
+        anywhere = self.allow_private or host in self.allowed_hosts
+        if not anywhere and not (addresses and all(map(allowed_address, addresses))):
+            raise _Refused("private_address")
         return addresses[0]
 
     def _one(self, url: str, agent: str, headers: dict[str, str], page: Fetched, deadline: float,

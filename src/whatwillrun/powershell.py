@@ -181,7 +181,9 @@ def _from_json(data: Any) -> Any:
 
 
 def _from_xml(node: ElementTree.Element) -> Any:
-    found: dict[str, Any] = {name.rpartition("}")[2].lower(): known(value) for name, value in node.attrib.items()}
+    found: dict[str, Any] = {
+        name.rpartition("}")[2].lower(): known(value) for name, value in node.attrib.items()
+    }
     for child in node:
         name, value = child.tag.rpartition("}")[2].lower(), _from_xml(child)
         old = found.get(name)
@@ -1389,7 +1391,9 @@ class Reader:
 
     def n_switch_statement(self, node: Node) -> Any:
         subject = next((k for k in self.kids(node) if k.type == "switch_condition"), None)
-        options = " ".join(self.source(k).lower() for k in self.kids(node) if k.type.startswith("switch_param"))
+        options = " ".join(
+            self.source(k).lower() for k in self.kids(node) if k.type.startswith("switch_param")
+        )
         bodies = self._find_all(node, "statement_block")
         value = self.ev(subject) if subject is not None else _UNKNOWN
         value = _val(value[0] if isinstance(value, list) and value else value)
@@ -2089,7 +2093,9 @@ class Reader:
                     self._top(self._keep.root_node)
                     lost = self._keep.root_node.type == "ERROR" and re.search(r"\w{2,}", piece)
                     if lost and len(self.world.events) == known_before:
-                        self.world.gap("unreadable_part", self.line(self._keep.root_node), piece.strip()[:120])
+                        self.world.gap(
+                            "unreadable_part", self.line(self._keep.root_node), piece.strip()[:120]
+                        )
         finally:
             self.rescuing, self.first_line, self.scopes = False, first, scopes
             self.children, self.cores = {}, {}

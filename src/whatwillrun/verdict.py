@@ -43,8 +43,10 @@ def decide(report: Report) -> None:
     families = {RULES[signal.rule].family for signal in serious if not signal.elsewhere}
     if by_level[PROOF] or len(families) >= 2:
         report.answer = STOP
-    elif serious or gaps or any(
-        unverified(step) and not missing_variant(step, report) for step in report.steps
+    elif (
+        serious
+        or gaps
+        or any(unverified(step) and not missing_variant(step, report) for step in report.steps)
     ):
         report.answer = CHECK
     else:

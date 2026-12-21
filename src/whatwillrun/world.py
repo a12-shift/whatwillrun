@@ -109,14 +109,18 @@ class Event:
 
 _PROGRAM_FOLDER = re.compile(r"(^|/)s?bin(/[^/]+)?$")
 _PASSING_PLACE = re.compile(r"(?i)^\./|(^|/)(tmp|temp|downloads|public)/|^/dev/shm/")
-_SYSTEM_PLACE = re.compile(r"(/usr|/s?bin|/etc|/opt|/lib|/system|/library|/applications|c:/windows|c:/program files)/")
+_SYSTEM_PLACE = re.compile(
+    r"(/usr|/s?bin|/etc|/opt|/lib|/system|/library|/applications|c:/windows|c:/program files)/"
+)
 _RARE = re.compile(r"(?i)arm|aarch64|i[36]86|(?<!\d)386|x86(?![_-]64)|win32(?!-x64)|musl|baseline"
                    r"|riscv|s390|ppc|freebsd|darwin|macos|apple")  # fmt: skip
 
 
 def _usual(url: Val) -> Val:
     """Put first the address that most computers would get, with the http:// that programs add."""
-    options = [re.sub(r"[\s<>\"].*", HOLE, o.strip(), flags=re.DOTALL) for o in url.options]  # a page instead of a version
+    options = [
+        re.sub(r"[\s<>\"].*", HOLE, o.strip(), flags=re.DOTALL) for o in url.options
+    ]  # a page instead of a version
     options = [f"http://{o}" if re.match(r"(?i)(?!localhost)[\w-]+(\.[\w-]+)*\.[a-z]{2,}(/|:\d|\?|$)", o) else o
                for o in options if o] or [""]  # fmt: skip
     options = sorted(options, key=lambda o: (HOLE in o, len(_RARE.findall(o))))
@@ -143,7 +147,7 @@ def _language(path: str, text: str) -> str:
 class World:
     profile: Profile
     reader: Reader
-    redirect: Reader = lambda url: None  # noqa: E731  where an address leads
+    redirect: Reader = lambda url: None
     events: list[Event] = field(default_factory=list)
     files: dict[str, _File] = field(default_factory=dict)
     blobs: list[tuple[str, int]] = field(default_factory=list)

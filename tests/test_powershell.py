@@ -387,7 +387,14 @@ def test_one_line_printed_by_a_program():
 
 @pytest.mark.parametrize(
     "code",
-    ["./a.exe", "./a.exe -s | Out-Null", "if (1) { ./a.exe }", "cd .; ./a.exe", "true && ./a.exe", "$x = 1\n  ./a.exe /S"],
+    [
+        "./a.exe",
+        "./a.exe -s | Out-Null",
+        "if (1) { ./a.exe }",
+        "cd .; ./a.exe",
+        "true && ./a.exe",
+        "$x = 1\n  ./a.exe /S",
+    ],
 )
 def test_a_program_started_with_a_unix_path(code):
     events = read("powershell", f"iwr https://a.example/a.exe -OutFile a.exe\n{code}")
@@ -395,7 +402,9 @@ def test_a_program_started_with_a_unix_path(code):
 
 
 def test_a_line_that_the_grammar_does_not_know_is_reported():
-    assert "unreadable_part" in gaps(read("powershell", "irm https://a.example/x -OutFile a\n./a b < > c) }{ d"))
+    assert "unreadable_part" in gaps(
+        read("powershell", "irm https://a.example/x -OutFile a\n./a b < > c) }{ d")
+    )
     text = '"./a.exe"; \'; ./b\' # ./c.exe\n@"\n./d.exe\n"@'
     assert not read("powershell", text)
 
@@ -427,7 +436,9 @@ def test_a_function_that_may_return_before_its_error_goes_on():
 
 
 def test_a_value_found_just_before_leaving_a_loop():
-    code = "foreach ($x in 'a','b') { if (Test-Path $x) { $found = $x; break } }\nirm https://a.example/$found"
+    code = (
+        "foreach ($x in 'a','b') { if (Test-Path $x) { $found = $x; break } }\nirm https://a.example/$found"
+    )
     event = pick(read("powershell", code), "download")[0]
     assert {event.url, *event.others} >= {"https://a.example/a", "https://a.example/b"}
 

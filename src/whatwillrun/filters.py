@@ -184,7 +184,9 @@ class _Sed:
 
         return pattern, written, flags[0]
 
-    def _chosen(self, address: tuple, place: int, number: int, last: int, space: str, open_: set[int]) -> bool:
+    def _chosen(
+        self, address: tuple, place: int, number: int, last: int, space: str, open_: set[int]
+    ) -> bool:
         ends, opposite = address
 
         def here(end: Any) -> bool:
@@ -303,11 +305,11 @@ class _Awk:
         self.rules = self._rules()
 
     def _sign(self, *signs: str) -> str:
-        if self.place < len(self.words) and self.words[self.place][0] == "sign":
-            if self.words[self.place][1] in signs:
-                self.place += 1
-                return self.words[self.place - 1][1]
-        return ""
+        kind, sign = self.words[self.place] if self.place < len(self.words) else ("", "")
+        if kind != "sign" or sign not in signs:
+            return ""
+        self.place += 1
+        return sign
 
     def _name(self, name: str) -> bool:
         if self.place < len(self.words) and self.words[self.place] == ("name", name):
@@ -476,7 +478,9 @@ class _Awk:
             place = int(self._value(what[1], fields, number))
             return fields[place] if 0 <= place < len(fields) else ""
         if kind == "name":
-            return {"NF": len(fields) - 1, "NR": number, "FNR": number}.get(what[1], self.values.get(what[1], ""))
+            return {"NF": len(fields) - 1, "NR": number, "FNR": number}.get(
+                what[1], self.values.get(what[1], "")
+            )
         if kind == "minus":
             return int(self._value(what[1], fields, number)) - int(self._value(what[2], fields, number))
         if kind == "join":
@@ -525,7 +529,9 @@ class _Awk:
             elif step[0] in ("exit", "next"):
                 return step[0]
             elif step[0] == "if":
-                end = self._do(step[2] if self._true(step[1], fields, number) else step[3], fields, number, out)
+                end = self._do(
+                    step[2] if self._true(step[1], fields, number) else step[3], fields, number, out
+                )
                 if end:
                     return end
             else:
@@ -642,7 +648,8 @@ def cut(args: list[str]) -> tuple[list[str], Work]:
 
     def chosen(place: int) -> bool:
         return any(
-            int(span[1] or 1) <= place <= (int(span[3] or 10**9) if span[2] else int(span[1])) for span in spans
+            int(span[1] or 1) <= place <= (int(span[3] or 10**9) if span[2] else int(span[1]))
+            for span in spans
         )
 
     def run(text: str) -> str:
@@ -681,7 +688,9 @@ def tr(args: list[str]) -> tuple[list[str], Work]:
         if "d" in options:
             return "".join(letter for letter in text if (letter in groups[0]) == other)
         if len(groups) == 2 and groups[1]:
-            table = {letter: groups[1][min(place, len(groups[1]) - 1)] for place, letter in enumerate(groups[0])}
+            table = {
+                letter: groups[1][min(place, len(groups[1]) - 1)] for place, letter in enumerate(groups[0])
+            }
             changed = [groups[1][-1] if other and letter not in groups[0] else letter if other else
                        table.get(letter, letter) for letter in text]  # fmt: skip
             text = "".join(changed)

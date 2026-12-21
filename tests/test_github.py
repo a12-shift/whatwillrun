@@ -1,6 +1,6 @@
 import pytest
-from web import FakeWeb
 
+from web import FakeWeb
 from whatwillrun.github import GitHub
 
 API = "https://api.github.com/repos/o/r"
@@ -15,7 +15,12 @@ def repository(**changes):
 
 
 def owner(**changes):
-    return {"login": "o", "followers": 500, "public_repos": 40, "created_at": "2015-01-01T00:00:00Z"} | changes
+    return {
+        "login": "o",
+        "followers": 500,
+        "public_repos": 40,
+        "created_at": "2015-01-01T00:00:00Z",
+    } | changes
 
 
 def release(*assets, tag="v1"):

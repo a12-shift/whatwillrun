@@ -5,9 +5,9 @@ import sys
 from pathlib import Path
 
 import pytest
+
 from test_chain import SITE, infection
 from web import FakeWeb
-
 from whatwillrun import cli
 
 SOURCE = Path(cli.__file__).parent

@@ -17,7 +17,9 @@ class Target:
     notes: list[Note] = field(default_factory=list)
 
 
-_GITHUB = re.compile(r"(?i)^(?:https?://(?:www\.)?github\.com/|git@github\.com:)([\w.-]+)/([\w.-]+?)(?:\.git)?(/.*)?$")
+_GITHUB = re.compile(
+    r"(?i)^(?:https?://(?:www\.)?github\.com/|git@github\.com:)([\w.-]+)/([\w.-]+?)(?:\.git)?(/.*)?$"
+)
 _POWERSHELL = re.compile(
     r"(?i)(^|[\s|;(&{])(irm|iwr|iex|invoke-\w+|start-process|new-object|set-executionpolicy|add-mppreference|"
     r"set-mppreference|install-module|out-file|start-bitstransfer)\b|\$env:|\[(system\.)?(net|io|text|convert|"
@@ -95,7 +97,8 @@ def _staging(command: str) -> list[Note]:
     if space:
         notes.append(Note("padding", 1, command[space.end() : space.end() + 80]))
     message = re.search(
-        r"(?i)(?:#|\brem\b|::|<#).{0,60}?(not a robot|captcha|cloudflare|human|verif\w* (id|code|hash)).{0,60}", command
+        r"(?i)(?:#|\brem\b|::|<#).{0,60}?(not a robot|captcha|cloudflare|human|verif\w* (id|code|hash)).{0,60}",
+        command,
     )
     if message:
         notes.append(Note("fake_check", 1, message[0].strip()))
