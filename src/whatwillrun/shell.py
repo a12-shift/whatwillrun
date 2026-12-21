@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import codecs
 import contextlib
-import json
 import re
 import time
 from collections.abc import Callable, Sequence
 from fnmatch import translate
 from functools import cache
+from itertools import pairwise
 from typing import Any
 
 import tree_sitter_bash
 from tree_sitter import Language, Node, Parser
 
+from .filters import FILTERS, NO_FILE, posix, prepare
 from .programs import base_name, check_startup_file, run_program
 from .values import HOLE, Val, join, known, union
 from .world import World
@@ -83,20 +84,10 @@ def _each(value: Val, change: Callable[[str], str]) -> Val:
 def _pattern(text: str, longest: bool = True) -> str:
     """A shell pattern as a regular expression."""
     text = re.sub(r"[@?*+!]\(([^()]*)\)", lambda m: "\ue010" + m[1].replace("|", "\ue011") + "\ue012", text)
+    text = re.sub(r"\\(.)", lambda m: f"[{m[1]}]" if m[1] in "*?[" else m[1], text)
     body = translate(text).removeprefix("(?s:").removesuffix(")\\Z").removesuffix(")\\z")
     body = body.replace("\ue010", "(?:").replace("\ue011", "|").replace("\ue012", ")")
     return body if longest else body.replace(".*", ".*?")
-
-
-def _posix(pattern: str, extended: bool) -> str:
-    """A grep or sed pattern as a Python one."""
-    if not extended:
-        pattern = re.sub(r"\\?[(){}+?|]", lambda m: m[0][1] if len(m[0]) == 2 else "\\" + m[0], pattern)
-    for name, group in {"digit": "0-9", "alpha": "a-zA-Z", "alnum": "a-zA-Z0-9", "space": r"\s",
-                        "upper": "A-Z", "lower": "a-z", "blank": r" \t"}.items():  # fmt: skip
-        pattern = pattern.replace(f"[:{name}:]", group)
-    pattern = re.sub(r"\[(\^?)\]", r"[\1\\]", pattern)
-    return re.sub(r"\[(\^?)\[", r"[\1\\[", pattern)
 
 
 _WORD = re.compile(
@@ -157,7 +148,9 @@ class Reader:
     def __init__(self, text: str, world: World, arguments: Sequence[Val] = ()):
         self.text = text.replace("\r\n", "\n")
         self.world = world
-        self.scopes: list[dict[str, Any]] = [{k: known(v) for k, v in world.profile.variables.items()}]
+        self.scopes: list[dict[str, Any]] = [
+            {k: known(v) for k, v in (world.profile.variables | world.given).items()}
+        ]
         self.functions: dict[str, Node] = {}
         self.arguments: list[Val] = list(arguments)
         self.status: bool | None = True
@@ -323,6 +316,8 @@ class Reader:
 
     def set(self, name: str, value: Any) -> None:
         (self._find(name) or self.scopes[0])[name] = value
+        if name in self.world.given and isinstance(value, Val):
+            self.world.given[name] = value.text
 
     def n_variable_assignment(self, node: Node, pipe: Val | None = None) -> Val:
         self.assign(node)
@@ -365,10 +360,19 @@ class Reader:
                 self.assign(child, self.scopes[-1] if local else None)
             elif child.type == "variable_name" and local:
                 self.scopes[-1].setdefault(self.source(child), _NOTHING)
+            if word == "export" and child.type in ("variable_assignment", "variable_name"):
+                name = self.source(child).partition("=")[0].rstrip("+")
+                self.world.given[name] = self.text_of(name).text
         self.status = True
         return _NOTHING
 
     def n_unset_command(self, node: Node, pipe: Val | None = None) -> Val:
+        names = [self.source(child) for child in node.named_children]
+        for name in names if "-f" not in names else []:
+            if self._find(name) is not None:
+                self.set(name, _NOTHING)
+            self.world.given.pop(name, None)
+        self.status = True
         return _NOTHING
 
     def items(self, node: Node) -> list[Val]:
@@ -568,17 +572,11 @@ class Reader:
     @staticmethod
     def _cut(value: Val, change: str, pattern: str) -> Val:
         longest = len(change) == 2
-
-        def cut(option: str) -> str:
-            sizes = range(len(option) + 1)
-            whole = re.compile(_pattern(pattern), re.DOTALL)
-            for size in reversed(sizes) if longest else sizes:
-                part = option[:size] if change[0] == "#" else option[len(option) - size :]
-                if whole.fullmatch(part):
-                    return option[size:] if change[0] == "#" else option[: len(option) - size]
-            return option
-
-        return _each(value, cut) if len(value.text) < 5_000 else value
+        if change[0] == "#":
+            way = re.compile(f"(?s:{_pattern(pattern, longest)})")
+            return _each(value, lambda o: o[found.end() :] if (found := way.match(o)) else o)
+        way = re.compile(f"(?s:({'.*?' if longest else '.*'})(?:{_pattern(pattern)}))$(?!\\n)")
+        return _each(value, lambda o: found[1] if (found := way.match(o)) else o)
 
     def arithmetic(self, text: str) -> Val:
         inside = re.sub(r"\$?\{?([A-Za-z_]\w*)\}?", lambda m: self.text_of(m[1]).text or "0", text[3:-2])
@@ -655,10 +653,9 @@ class Reader:
         kept = [output for output in outputs if any(output.options)]
         return union(*kept) if kept else _NOTHING
 
-    def test(self, nodes: list[Node]) -> bool | None:
-        for node in nodes:
-            self.run(node)
-        return self.status
+    def test(self, nodes: list[Node]) -> tuple[Val, bool | None]:
+        """What the condition prints, and whether it is true."""
+        return self._lines([self.run(node) for node in nodes]), self.status
 
     def n_if_statement(self, node: Node, pipe: Val | None = None) -> Val:
         cases: list[tuple[list[Node], list[Node]]] = [([], [])]
@@ -684,8 +681,15 @@ class Reader:
         def follow(nodes: list[Node]) -> Callable[[], Val]:
             return lambda: self.sequence(nodes, pipe)
 
+        said: list[Val] = []
+
+        def after(output: Val) -> Val:
+            return self._lines([*said, output]) if said else output
+
         for index, (test, body) in enumerate(cases):
-            truth = self.test(test)
+            printed, truth = self.test(test)
+            if printed.origin or (printed.is_known and printed.text):
+                said.append(printed)
             if truth is False:
                 for part in body:
                     self._skip(part)
@@ -696,12 +700,12 @@ class Reader:
                     for part in other:
                         self._skip(part)
                 self._skip(final)
-                return maybe[0]() if len(maybe) == 1 else self.fork(maybe)
+                return after(maybe[0]() if len(maybe) == 1 else self.fork(maybe))
         last = follow([final]) if final is not None else lambda: _NOTHING
         if not maybe:
             self.status = True
-            return last()
-        return self.fork([*maybe, last])
+            return after(last())
+        return after(self.fork([*maybe, last]))
 
     def n_case_statement(self, node: Node, pipe: Val | None = None) -> Val:
         subject = self.word(node.child_by_field_name("value"))
@@ -838,7 +842,7 @@ class Reader:
             second = self.fork([follow, lambda: _NOTHING])
             # "unknown && false" is false, "unknown || true" is true
             self.status = ends[0] if ends and ends[0] == (sign.type == "||") else None
-            return self._lines([first, second])
+            return self._either([first, second]) if sign.type == "||" else self._lines([first, second])
         if truth == (sign.type == "&&"):
             return self._lines([first, self.run(rest[0], pipe)])
         self._skip(rest[0])
@@ -928,7 +932,7 @@ class Reader:
             return same_text == (sign != "!=")
         if sign == "=~":
             try:
-                found = re.search(_posix(b, True), a)
+                found = re.search(posix(b, True), a)
             except re.error:
                 return None
             if found:
@@ -1097,12 +1101,16 @@ class Reader:
         if name is None:
             return _NOTHING
         first = name.named_children[0] if name.named_children else name
-        depth = len(self.scopes)
+        depth, given = len(self.scopes), self.world.given
         self.scopes.append(scope)
+        if scope:
+            self.world.given = given | {k: v.text for k, v in scope.items() if isinstance(v, Val)}
         try:
             output = self.command(node, [first], node.children_by_field_name("argument"), pipe)
         finally:
             del self.scopes[depth:]
+            if scope:
+                self.world.given = given
         return self.redirect(redirects, output)
 
     def command(self, node: Node, names: list[Node], arguments: list[Node], pipe: Val | None) -> Val:
@@ -1141,6 +1149,8 @@ class Reader:
         handler = getattr(self, "c_" + {"[": "test", ".": "source"}.get(name, base_name(name)), None)
         if handler:
             return handler(args, pipe, line)
+        if base_name(name) in FILTERS:
+            return self._filter(base_name(name), args, pipe)
         if name in _QUIET:
             self.status = True if name in ("set", "mkdir") else None
             return _NOTHING
@@ -1290,7 +1300,10 @@ class Reader:
             else:
                 names.append(arg.text)
         value = pipe if pipe is not None else _UNKNOWN
-        words = value.text.split(None, len(names) - 1) if value.is_known and names else []
+        signs = self.get("IFS")
+        signs = signs.text if isinstance(signs, Val) and signs.is_known and signs.text.strip() else None
+        text = value.text.rstrip("\n").split("\n")[0]
+        words = text.split(signs, len(names) - 1) if value.is_known and names else []
         for place, name in enumerate(names):
             self.set(name, known(words[place].strip()) if place < len(words) else
                      _NOTHING if words else value)  # fmt: skip
@@ -1344,6 +1357,11 @@ class Reader:
 
     def c_getconf(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         return known("64\n") if args and args[0].text == "LONG_BIT" else _UNKNOWN
+
+    def c_ldd(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if any(arg.text == "--version" for arg in args):
+            return known("ldd (Ubuntu GLIBC 2.39-0ubuntu8.3) 2.39\nCopyright (C) 2024 Free Software Foundation\n")
+        return _UNKNOWN
 
     def c_dpkg(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         if any(arg.text == "--print-architecture" for arg in args):
@@ -1414,143 +1432,45 @@ class Reader:
     def c_dirname(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         return _each(args[0], lambda o: o.rpartition("/")[0] or (o if HOLE in o else ".")) if args else _UNKNOWN
 
-    def c_rev(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        if pipe is None or not pipe.is_known:
-            return _UNKNOWN
-        return _each(pipe, lambda o: "\n".join(part[::-1] for part in o.rstrip("\n").split("\n")))
-
-    def c_tr(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        if pipe is None or not pipe.is_known:
-            return pipe or _UNKNOWN
-        classes = {"[:upper:]": "A-Z", "[:lower:]": "a-z", "[:space:]": " \n\t", "[:digit:]": "0-9"}
-
-        def group(text: str) -> str:
-            text = classes.get(text, text).strip("[]") if len(text) > 2 else text
-            text = text.replace("\\n", "\n").replace("\\t", "\t").replace("\\r", "\r")
-            return re.sub(r"(\w)-(\w)", lambda m: "".join(map(chr, range(ord(m[1]), ord(m[2]) + 1))), text)
-
-        options = [arg.text for arg in args if arg.text.startswith("-") and len(arg.text) > 1]
-        sets = [group(arg.text) for arg in args if arg.text not in options]
-        if "-d" in options and sets:
-            return _each(pipe, lambda o: "".join(c for c in o if c not in sets[0]))
-        if len(sets) == 2 and not options and sets[1]:
-            table = {ord(a): sets[1][min(i, len(sets[1]) - 1)] for i, a in enumerate(sets[0])}
-            return _each(pipe, lambda o: o.translate(table))
-        return pipe if options == ["-s"] else _UNKNOWN
-
-    def _input(self, args: list[Val], pipe: Val | None, skip: int) -> Val:
-        files = [arg for arg in args if not arg.text.startswith("-")][skip:]
-        return self.world.content(files[0]) if files else pipe or _UNKNOWN
-
-    def c_sed(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        options = "".join(arg.text for arg in args if re.fullmatch(r"-[a-zA-Z]+", arg.text))
-        if "i" in options:
+    def _filter(self, name: str, args: list[Val], pipe: Val | None) -> Val:
+        """sed, awk, grep, cut and the others: what comes out is worked out when I know how."""
+        silent = "grep" in name and any(re.match(r"-\w*q|--quiet|--silent", arg.text) for arg in args)
+        lost = _NOTHING if silent else _UNKNOWN
+        ready = prepare(name, [arg.text for arg in args]) if all(arg.is_known for arg in args) else None
+        if ready is None:
+            return lost
+        files, work = ready
+        if files == [NO_FILE]:
             return _NOTHING
-        scripts = [arg.text for arg in args if not re.fullmatch(r"-[a-zA-Z-]+", arg.text)]
-        value = self._input(args, pipe, 1)
-        if not scripts or not value.is_known:
-            return Val.unknown()
-        letters = re.match(r"y([/|#,:!@])((?:(?!\1).)+)\1((?:(?!\1).)+)\1$", scripts[0])
-        if letters and len(letters[2]) == len(letters[3]):
-            return _each(value, lambda o: o.translate(str.maketrans(letters[2], letters[3])))
-        steps = re.findall(r"s([/|#,:!@])((?:\\.|(?!\1).)*)\1((?:\\.|(?!\1).)*)\1([gpI]*)", scripts[0])
-        if not steps:
-            return _UNKNOWN
-        lines = value.text.rstrip("\n").split("\n")
-        for _, old, new, flags in steps:
-            new = re.sub(r"(?<!\\)&", r"\\g<0>", new).replace("\\/", "/")
-            new = re.sub(r"\\(\d)", r"\\g<\1>", new)
-            try:
-                pattern = re.compile(_posix(old, "E" in options or "r" in options))
-                changed = [pattern.subn(new, one, count=0 if "g" in flags else 1) for one in lines]
-            except (re.error, IndexError):
-                return _UNKNOWN
-            lines = [text for text, count in changed if count or "p" not in flags]
-        return known("\n".join(lines))
+        if len(files) > 1:
+            return lost
+        value = self.world.content(known(files[0])) if files and files[0] != "-" else pipe
+        if value is None or not value.is_known:
+            return lost if silent or value is None else Val.unknown(value.origin)
+        results = [work(option) if HOLE not in option else HOLE for option in value.options]
+        if results[0] is None:
+            return lost
+        self.status = True
+        if "grep" in name:
+            self.status = results[0] not in ("", "0\n")
+            if silent:
+                return _NOTHING
+        return Val(tuple(HOLE if result is None else result for result in results), value.origin)
 
-    def c_grep(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        options = "".join(arg.text[1:] for arg in args if re.fullmatch(r"-[a-zA-Z]+", arg.text))
-        plain = [arg for arg in args if not arg.text.startswith("-") or " " in arg.text]
-        value = self._input(args, pipe, 1)
-        self.status = None
-        if not plain or not value.is_known or not plain[0].is_known or not value.text:
-            return _NOTHING if "q" in options else Val.unknown()
-        try:
-            way = (
-                re.escape(plain[0].text)
-                if "F" in options
-                else _posix(plain[0].text, bool(set(options) & {*"EP"}))
-            )
-            pattern = re.compile(way, re.IGNORECASE if "i" in options else 0)
-        except re.error:
+    def c_find(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        """The files of an archive that was just opened: the name is written after -name."""
+        texts = [arg.text for arg in args]
+        name = next((b for a, b in pairwise(texts) if a in ("-name", "-iname")), HOLE)
+        for index, text in enumerate(texts):
+            if text in ("-exec", "-execdir", "-ok") and index + 1 < len(args):
+                found = join(args[0], known("/" + re.sub(r"[*?].*|\[.*", HOLE, name)))
+                command = [found if arg.text == "{}" else arg for arg in args[index + 1 :]]
+                ending = next((i for i, arg in enumerate(command) if arg.text in (";", "+", "\\;")), len(command))
+                self.dispatch(command[0], command[1:ending], None, line)
+                return _NOTHING
+        if not args or texts[0].startswith("-") or self.world.origin_of(texts[0]) is None:
             return _UNKNOWN
-        rows = value.text.rstrip("\n").split("\n")
-        if "o" in options:
-            found = [match[0] for row in rows for match in pattern.finditer(row)]
-        else:
-            found = [row for row in rows if bool(pattern.search(row)) != ("v" in options)]
-        self.status = bool(found)
-        return known("\n".join(found)) if found and "q" not in options else _NOTHING
-
-    c_egrep = c_fgrep = c_grep
-
-    def _first_line(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        value = pipe if pipe is not None else self._input(args, pipe, 0)
-        texts = " ".join(arg.text for arg in args)
-        if value.is_known and re.search(r"-n?\s*1\b", texts):
-            return known(value.text.lstrip("\n").split("\n")[0])
-        return value
-
-    c_head = _first_line
-
-    def c_cut(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        text = " ".join(arg.text for arg in args)
-        field = re.search(r"-f\s*(\d+)(?![\d,-])", text)
-        separator = next((a.text[2:] or b.text for a, b in zip(args, [*args[1:], _NOTHING], strict=True)
-                          if a.text.startswith("-d")), "\t")  # fmt: skip
-        if pipe is None or not pipe.is_known or not field or not separator:
-            return _UNKNOWN
-        rows = [row.split(separator) for row in pipe.text.rstrip("\n").split("\n")]
-        place = int(field[1]) - 1
-        return known("\n".join(row[place] if place < len(row) else "" for row in rows))
-
-    def c_awk(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        text = " ".join(arg.text for arg in args)
-        way = re.search(r"\{\s*print\s+to(lower|upper)\(\$0\)\s*;?\s*\}", text)
-        if way and pipe is not None and pipe.is_known:
-            return _each(pipe, str.lower if way[1] == "lower" else str.upper)
-        row = re.search(r"NR\s*==\s*(\d+)\s*(?=\{)", text)
-        field = re.search(r"\{\s*print\s+\$(\d+|NF)\s*;?\s*(?:exit\s*)?\}", text)
-        separator = re.search(r"-F\s*(\S)", text)
-        if pipe is None or not pipe.is_known or not field:
-            return _UNKNOWN
-        lines = pipe.text.strip().split("\n")
-        lines = lines[int(row[1]) - 1 : int(row[1])] if row else lines
-        rows = [line.split(separator[1] if separator else None) for line in lines]
-        if field[1] == "NF":
-            return known("\n".join(row[-1] if row else "" for row in rows))
-        place = int(field[1])
-        return known("\n".join(row[place - 1] if 0 < place <= len(row) else "" for row in rows))
-
-    def c_jq(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        texts = [arg.text for arg in args if not re.match(r"-\w|--\w", arg.text)]
-        if not texts or pipe is None or not pipe.is_known:
-            return _UNKNOWN
-        path = re.sub(r"\s*//\s*(empty|\"\")\s*$|\s*\|\s*(?=\.)", "", texts[0]).strip()
-        if not re.fullmatch(r"(\.?[\w-]+|\.?\[(\d*|\"[^\"]*\")\]|\.)+", path):
-            return _UNKNOWN
-        try:
-            value = json.loads(pipe.text)
-            for name, inside in re.findall(r"\.?([\w-]+)|\[([^\]]*)\]", path):
-                if isinstance(value, list):
-                    value = value[int(inside or 0)]
-                else:
-                    value = value.get(name or inside.strip('"')) if value else None
-        except (ValueError, LookupError, AttributeError, RecursionError):
-            return _UNKNOWN
-        if value is None:
-            return _NOTHING
-        return known(value if isinstance(value, (str, int)) else json.dumps(value))
+        return join(args[0], known("/" + re.sub(r"[*?].*|\[.*", HOLE, name)))
 
     def c_xxd(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         if pipe is None or not pipe.is_known or not any("r" in arg.text for arg in args):

@@ -480,6 +480,29 @@ def test_the_address_of_a_copied_file_keeps_its_capital_letters():
     assert [step.reason for step in steps if step.url == RAW + "Setup/Run.sh"] == [""]
 
 
+@pytest.mark.parametrize(
+    ("command", "language"),
+    [
+        ("export V=7; curl https://a.example/s | sh", "shell"),
+        ("curl https://a.example/s | V=7 sh", "shell"),
+        ("V=7 bash -c 'curl https://a.example/s | sh'", "shell"),
+        ("V=1; export V; V=7; curl https://a.example/s -o x.sh; sh x.sh", "shell"),
+        ("$env:V = 7; irm https://a.example/ps | iex", "powershell"),
+        ("set V=7\ncurl -o x.bat https://a.example/bat\ncall x.bat", "batch"),
+    ],
+)
+def test_a_script_receives_the_variables_that_were_set(command, language):
+    pages = {"https://a.example/s": "[ -n \"$V\" ] || exit 0; curl https://b.example/$V | sh",
+             "https://a.example/ps": "irm https://b.example/$env:V | iex",
+             "https://a.example/bat": "curl -o y.bat https://b.example/%V%\ncall y.bat"}  # fmt: skip
+    assert check(command, pages, language=language).steps[-1].url == "https://b.example/7"
+
+
+def test_a_variable_that_is_not_exported_stays_here():
+    pages = {"https://a.example/s": "curl https://b.example/${V:-none} | sh"}
+    assert check("V=7; curl https://a.example/s | sh", pages).steps[-1].url == "https://b.example/none"
+
+
 def test_the_packages_a_script_chooses_between_are_one_step():
     choices = " ".join(f"{n}) npm install -g x@{n};;" for n in range(9))
     steps = check(f"case $(node -v) in {choices} esac; npm install -g y").steps

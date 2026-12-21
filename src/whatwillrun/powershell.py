@@ -286,7 +286,7 @@ class Reader:
         self.scopes: list[dict[str, Any]] = [{}]
         self.functions: dict[str, Block] = {}
         self.aliases = dict(_ALIASES)
-        self.environment = dict(world.profile.variables)
+        self.environment = world.profile.variables | world.given
         self.steps = self.first_line = 0
         self.reached: set[int] = set()
         self.skipped: dict[int, tuple[Node, list[dict[str, Any]]]] = {}
@@ -470,7 +470,7 @@ class Reader:
         prefix, _, rest = name.partition(":")
         if prefix == "env":
             text = _val(value)
-            self.environment[rest] = text.text
+            self.environment[rest] = self.world.given[rest] = text.text
         elif prefix in ("script", "global") and rest:
             self.scopes[0][rest] = value
         else:

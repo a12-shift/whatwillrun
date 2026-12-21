@@ -201,7 +201,8 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
 def _written_out(shown: str, final_url: Val, output: Val | None) -> Val:
     """What curl -w prints once the answer has arrived. The answer is supposed to be a good one."""
     values = {"http_code": known("200"), "response_code": known("200"), "url_effective": final_url,
-              "redirect_url": final_url, "filename_effective": output or known("")}  # fmt: skip
+              "redirect_url": final_url, "filename_effective": output or known(""),
+              "stderr": known(""), "stdout": known("")}  # fmt: skip
     parts = [values.get(piece[2:-1], Val.unknown()) if piece.startswith("%{") else known(piece.replace("\\n", "\n"))
              for piece in re.split(r"(%\{[^}]*\})", shown) if piece]  # fmt: skip
     return join(*parts)
@@ -540,6 +541,7 @@ def _tee(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flag
 
 
 def _base64(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    from .sniff import script_language
     from .unwrap import open_blob
 
     if pipe is None or not any(re.match(r"-[a-zA-Z]*[dD]|--decode", arg.text) for arg in args):
@@ -547,7 +549,10 @@ def _base64(world: World, args: list[Val], pipe: Val | None, line: int, flags: F
     layer = open_blob(pipe.text) if pipe.is_known else None
     if layer is None:
         return Val.unknown(pipe.origin)
-    world.act("encoded_code", line, layer.text[:200])
+    if pipe.origin and not script_language(layer.text):  # often a signature
+        world.decoded.add(layer.text.strip())
+    else:
+        world.act("encoded_code", line, layer.text[:200])
     return known(layer.text)
 
 

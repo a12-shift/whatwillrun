@@ -73,6 +73,7 @@ LINUX = Profile(
         "PATH": "/usr/local/bin:/usr/bin:/bin",
     },
     {
+        "/proc/self/exe": "\x7fELF\x02\x01\x01",
         "/etc/os-release": 'PRETTY_NAME="Ubuntu 24.04.1 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\n'
         'VERSION="24.04.1 LTS (Noble Numbat)"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\n'
         "UBUNTU_CODENAME=noble\n",
@@ -103,6 +104,7 @@ class Event:
     agent: str = ""  # the name that the script gives itself when it asks for a page
     accept: str = ""  # the kind of answer that it asks for
     args: tuple[Val, ...] = ()  # what is given to the script that runs
+    env: tuple[tuple[str, str], ...] = ()  # the variables that it receives
 
 
 _PROGRAM_FOLDER = re.compile(r"(^|/)s?bin(/[^/]+)?$")
@@ -149,12 +151,14 @@ class World:
     marks: frozenset[str] = frozenset()
     depth: int = 0
     encoded_here: set[str] = field(default_factory=set)  # base64 made by the script itself, in plain sight
+    decoded: set[str] = field(default_factory=set)  # base64 found in an answer: code only if it runs
     failed: bool = False  # as I read it, the script always ends with an error
     agent: str = ""  # the name given by the next request
     accept: str = ""  # the kind of answer asked by the next request
     asked: dict[str, tuple[str, str]] = field(default_factory=dict)  # address -> agent, accept
     outer_line: int = 0  # when a command is read inside another one, the line of the outer one
 
+    given: dict[str, str] = field(default_factory=dict)  # variables that the programs it starts receive
     script: str = ""  # where the script being read is, when it comes from a copied repository
 
     def inside(self, repository: str, path: str) -> None:
@@ -169,6 +173,10 @@ class World:
 
     def emit(self, kind: str, line: int, flags: frozenset[str] = frozenset(), **data) -> None:
         data["agent"], data["accept"] = self.asked.get(data.get("url", ""), ("", ""))
+        if kind == "execute":
+            if data.get("text") and data["text"].strip() in self.decoded:
+                self.act("encoded_code", line, data["text"][:200])
+            data["env"] = tuple((name, text) for name, text in self.given.items() if len(text) < 500)
         event = Event(kind, self.outer_line or line, flags=flags | self.marks, **data)
         if event not in self.events:
             self.events.append(event)
@@ -304,6 +312,7 @@ class World:
         if self.depth >= MAX_DEPTH or lang not in languages.READERS:
             return
         saved = self.marks, self.cwd, self.outer_line
+        given = dict(self.given)
         self.marks |= flags & {"hidden", "admin"}
         self.outer_line = self.outer_line or line
         self.depth += 1
@@ -311,6 +320,7 @@ class World:
             languages.read(lang, text, self, args)
         finally:
             self.marks, self.cwd, self.outer_line = saved
+            self.given = given
             self.depth -= 1
 
     def act(self, rule: str, line: int, detail: str = "") -> None:

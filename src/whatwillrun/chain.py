@@ -19,7 +19,7 @@ from .rules import check_address, scan_text
 from .sniff import ARCHIVES, PROGRAMS, file_kind, list_archive, read_member, script_language
 from .target import Target
 from .unwrap import open_blob
-from .values import HOLE, Val, show
+from .values import HOLE, show
 from .verdict import decide
 from .world import LINUX, WINDOWS, Event, World
 
@@ -130,7 +130,7 @@ class Chain:
 
     # Scripts
 
-    def _script(self, text: str, language: str, step: Step, args: tuple[Val, ...] = ()) -> None:
+    def _script(self, text: str, language: str, step: Step, given: Event | None = None) -> None:
         cleaned = clean(text)
         for note in cleaned.notes:
             self._signal(note.rule, step, note.line, note.evidence)
@@ -149,7 +149,8 @@ class Chain:
             world.inside(copied[1], copied[2])
         world.redirect = lambda url: self._leads_to(url, *world.asked.get(url, ("", "")))
         try:
-            languages.read(language, cleaned.text, world, args)
+            world.given = dict(given.env) if given else {}
+            languages.read(language, cleaned.text, world, given.args if given else ())
         except Exception as error:  # a script made to break the reader must not avoid the answer
             self._gap("reader_failed", step, 0, type(error).__name__)
         self._missed(cleaned.text, world, step)
@@ -356,9 +357,9 @@ class Chain:
             step.contacts.append(page.final_url)
         if event.text is not None and event.text != page.text:
             step.kind, step.language = "script", event.lang or script_language(event.text, event.url)
-            self._script(event.text, step.language, step, event.args)
+            self._script(event.text, step.language, step, event)
             return
-        self._content(step, page.data, event.url, event.lang, event.args)
+        self._content(step, page.data, event.url, event.lang, event)
         if step.kind == "script" and step.depth <= 2:
             self._compare(step, page, agent, event.accept)
 
@@ -367,7 +368,7 @@ class Chain:
         program = bool(_PROGRAM_NAME.search(asset.name)) and not event.member
         return program or asset.size > BIG
 
-    def _content(self, step: Step, data: bytes, name: str, language: str, args: tuple[Val, ...] = ()) -> None:
+    def _content(self, step: Step, data: bytes, name: str, language: str, given: Event | None = None) -> None:
         """Read a file according to what it really is."""
         kind = step.file_type = file_kind(data)
         if kind in ARCHIVES and step.member:
@@ -390,7 +391,7 @@ class Chain:
                 step.kind = "page" if step.depth == 0 else "unknown"
                 step.reason = "" if step.depth == 0 else "unknown_language"
                 return
-            self._script(text, step.language, step, args)
+            self._script(text, step.language, step, given)
             return
         step.kind = "archive" if kind in ARCHIVES else "program"
         self._reputation(step)

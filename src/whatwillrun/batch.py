@@ -244,7 +244,9 @@ class Reader:
     def __init__(self, text: str, world: World):
         self.world = world
         self.text = text
-        self.variables: dict[str, Val] = {k: known(v) for k, v in world.profile.variables.items()}
+        self.variables: dict[str, Val] = {
+            k: known(v) for k, v in (world.profile.variables | world.given).items()
+        }
         self.loop: dict[str, Val] = {}
         self.arguments: list[Val] = []
         self.delayed = bool(re.search(r"(?i)enabledelayedexpansion|cmd\S*\s+/v", text))
@@ -630,7 +632,9 @@ class Reader:
                 return
             values.append(value)
         if values:
-            self.variables[name.strip().lower()] = Val(tuple(dict.fromkeys(values)), rest.origin)
+            value = Val(tuple(dict.fromkeys(values)), rest.origin)
+            self.variables[name.strip().lower()] = value
+            self.world.given[name.strip().lower()] = value.text
 
     def c_setlocal(self, rest: Val, line: int) -> None:
         self.delayed |= "enabledelayedexpansion" in rest.text.lower()

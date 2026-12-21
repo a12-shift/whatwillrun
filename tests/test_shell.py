@@ -548,3 +548,68 @@ def test_a_compressed_program(code):
     events = sh(f"curl -o /tmp/x.gz https://a.example/x.gz\n{code}\nchmod +x /tmp/x\n/tmp/x")
     assert urls(events, "execute") == ["https://a.example/x.gz"]
     assert not gaps(events)
+
+
+API = '{\n  "url": "https://b.example/7",\n  "tag_name": "v3.1.0",\n  "name": "v3.1.0"\n}\n'
+FEED = (
+    "<feed>\n<id>tag:github.com,2008:https://github.com/a/b/releases</id>\n"
+    "<id>tag:github.com,2008:Repository/192/v3.2.0-rc.1</id>\n<id>tag:github.com,2008:Repository/192/v3.1.0</id>\n"
+)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        r"""v=$(curl -s https://b.example/feed | sed -n 's:.*<id>.*Repository/[0-9]*/\(.*\)</id>.*:\1:p' \
+            | grep -v rc | awk 'NR==1')""",
+        r"""v=$(curl -w "%{stderr}" -s https://b.example/api | tr -d '\n' | sed 's/.*tag_name": *"//' | sed 's/".*//')""",
+        r"""g() { if ! wget -q -O "$2" "$1"; then return 1; fi; }
+v=v$(g https://b.example/api - | grep tag_name | sed -e 's/.*tag_name":"v//' -e 's/.*tag_name": "v//' -e 's/".*//')""",
+        "v=$(curl -sf https://b.example/plain || echo latest)",
+        r"""r="$(curl -s https://b.example/api)" || exit 1
+if [[ "$r" != *'"tag_name"'* ]]; then exit 2; fi
+t="${r#*\"tag_name\"}"; if [[ "$t" != *:* || "${t#*:}" != *\"* ]]; then exit 2; fi
+t="${t#*:}"; t="${t#*\"}"; t="${t%%\"*}"
+if [[ ! "$t" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then exit 2; fi; v=$t""",
+        r"""value() ( v=$(echo "$1" | grep -o "\"$2\":[^,]*[,}]" | tr -d '",}'); echo "${v#*: }" )
+v=$(value "$(curl -s https://b.example/api)" tag_name)""",
+        r"""v=$(curl -s https://b.example/api | sed -n '/tag_name/{s/.*: "\([^"]*\)".*/\1/p;q}')""",
+        r"""v=$(curl -s https://b.example/api | sed '/tag_name/!d;s/.*: "//;s/",*$//')""",
+        r"""v=$(curl -s https://b.example/api | awk -F'"' '/"tag_name":/ {print $4}')""",
+        r"""v=$(curl -s https://b.example/api | awk -F '"' '/tag_name/{print $4; exit}')""",
+        r"""v=$(curl -s https://b.example/api | grep tag_name | head -n 1 | cut -d '"' -f 4)""",
+        r"""v=$(curl -s https://b.example/api | sed -n 3p | cut -d\" -f4)""",
+        r"""l=$(curl -s https://b.example/api | grep tag_name | tr -d ' ",')
+IFS=':' read -r _ v << EOF
+$l
+EOF""",
+        r"""r=$(curl -s https://b.example/long); r="${r#*\"tag_name\": \"}"; v="${r%%\"*}"; :""",
+    ],
+)  # fmt: skip
+def test_the_ways_installers_read_a_version(code):
+    pages = {"https://b.example/api": API, "https://b.example/feed": FEED, "https://b.example/plain": "v3.1.0\n",
+             "https://b.example/long": API[:-3] + ',\n  "body": "' + "x" * 9000 + '"\n}'}  # fmt: skip
+    assert urls(sh(code + "\ncurl https://a.example/$v", pages))[-1] == "https://a.example/v3.1.0"
+
+
+def test_a_variable_that_is_forgotten():
+    assert urls(sh("v=old; unset v; curl https://a.example/${v:-new}"))[-1] == "https://a.example/new"
+
+
+def test_data_decoded_from_an_answer_is_not_hidden_code():
+    import base64
+
+    answer = base64.b64encode(b'{"_type": "https://in-toto.io/Statement/v1", "subject": []}').decode()
+    pages = {"https://a.example/x": f'{{\n "payload": "{answer}"\n}}'}
+    code = "p=$(curl -s https://a.example/x | awk '/\"payload\":/ {gsub(/[\",]/, \"\", $2); print $2; exit}')\n"
+    assert not pick(sh(code + "j=$(printf '%s' \"$p\" | base64 -d)", pages), "act")
+    hidden = base64.b64encode(b"curl https://b.example/y | sh").decode()
+    assert pick(sh(code + "printf '%s' \"$p\" | base64 -d | sh", {"https://a.example/x": f'"payload": "{hidden}",'}), "act")
+
+
+def test_a_file_found_in_an_opened_archive():
+    code = 'curl -o /tmp/a.tgz https://a.example/z.tgz; D=$(mktemp -d); tar -xzf /tmp/a.tgz -C "$D"\n'
+    code += 'mv "$(find "$D" -type f -name x)" /usr/local/bin/; /usr/local/bin/x'
+    events = sh(code)
+    assert pick(events, "execute")[-1].url == "https://a.example/z.tgz"
+    assert not pick(events, "gap")
