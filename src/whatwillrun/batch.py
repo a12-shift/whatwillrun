@@ -213,7 +213,7 @@ class _Parser:
             self.at += 1
         items = self.text[start : self.at - 1]
         self._spaces(" \t\n")
-        if self._peek() != "do" and not self.text[self.at : self.at + 2].lower() == "do":
+        if self._peek() != "do" and self.text[self.at : self.at + 2].lower() != "do":
             return None
         self.at += 2
         return _Node("for", line, items, [self._command(inside)], [head[2]], options=head[1].strip())
@@ -427,7 +427,7 @@ class Reader:
         if numbers[place] == "*":
             return known(line)
         index = int(numbers[place]) - 1
-        return Val((parts[index] if index < len(parts) else "",), "" if len(parts) > 1 else "", False)
+        return Val((parts[index] if index < len(parts) else "",))
 
     def _extra(self, item: Val, options: str) -> list[Val]:
         return []

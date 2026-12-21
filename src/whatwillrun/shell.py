@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import codecs
+import contextlib
 import re
 from collections.abc import Callable
 from fnmatch import translate
@@ -150,10 +151,8 @@ class Reader:
         return tree.root_node
 
     def _top(self, node: Node) -> None:
-        try:
+        with contextlib.suppress(_Flow):
             self.run(node)
-        except _Flow:
-            pass
 
     def _read_the_rest(self) -> None:
         marks = self.world.marks
@@ -171,10 +170,8 @@ class Reader:
                     self._top(node)
                 for name in idle:
                     self.scopes = self.scopes[:1]
-                    try:
+                    with contextlib.suppress(_Flow):
                         self.call(name, [], None)
-                    except _Flow:
-                        pass
         finally:
             self.world.marks = marks
 
