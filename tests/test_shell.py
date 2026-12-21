@@ -662,3 +662,21 @@ esac"""
 def test_a_name_without_a_folder_is_a_program_of_the_computer():
     events = sh("git clone https://github.com/a/b && cd b && update-rc.d x defaults; ./go.sh")
     assert [e.url for e in pick(events, "execute")] == ["https://raw.githubusercontent.com/a/b/HEAD/go.sh"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "echo 'deb https://a.example/apt stable main' | sudo tee /etc/apt/sources.list.d/a.list",
+        "curl -fsSL https://a.example/a.repo -o /etc/yum.repos.d/a.repo",
+        "sudo add-apt-repository ppa:a/b",
+        "brew tap a/b",
+        "scoop bucket add extras",
+    ],
+)
+def test_a_new_source_of_programs(code):
+    assert "adds_source" in acts(sh(code))
+
+
+def test_an_ordinary_package_is_not_a_source():
+    assert "adds_source" not in acts(sh("brew install jq; apt-get install -y curl; apk add git"))

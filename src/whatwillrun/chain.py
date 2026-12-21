@@ -326,11 +326,11 @@ class Chain:
     def _execute(self, event: Event, step: Step, language: str, opened: bool) -> None:
         away = "elsewhere" in event.flags
         if "hidden" in event.flags:
-            self._signal("hidden_window", step, event.line, event.text or event.path or event.url, away)
+            self._signal("hidden_window", step, event.line, event.url or event.path or event.text, away)
             if step.kind == "command" and "silent" not in event.flags:
-                self._signal("hides_itself", step, event.line, event.text or event.path or event.url, away)
+                self._signal("hides_itself", step, event.line, event.url or event.path or event.text, away)
         if "admin" in event.flags:
-            self._signal("asks_admin", step, event.line, event.text or event.path or event.url, away)
+            self._signal("asks_admin", step, event.line, event.url or event.path or event.text, away)
         if event.url:
             if away:
                 self.elsewhere += 1

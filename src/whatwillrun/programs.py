@@ -730,6 +730,13 @@ def _finger(world: World, args: list[Val], pipe: Val | None, line: int, flags: F
     return Val.unknown(f"finger://{args[-1].text}" if args else "")
 
 
+def _new_source(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    words = [arg.text for arg in args if not arg.text.startswith("-")]
+    if words:
+        world.act("adds_source", line, words[-1])
+    return Val.unknown()
+
+
 def _dscl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
     if any("authonly" in arg.text.lower() for arg in args):  # tries the password that was just typed
         world.act("asks_password", line, "dscl " + " ".join(arg.text for arg in args))
@@ -800,6 +807,10 @@ def _package(world: World, name: str, args: list[Val], line: int) -> Val | None:
             world.emit("package", line, name=name, detail=words[0])
         return Val.unknown()
     if name in _STORES:
+        verbs = [arg.text for arg in args if not arg.text.startswith("-")]
+        if verbs[:1] == ["tap"] or verbs[1:2] == ["add"]:  # brew tap, scoop bucket add, choco source add
+            world.act("adds_source", line, verbs[-1])
+            return Val.unknown()
         if any(word in ("install", "add", "-S", "-Sy") for word in [a.text for a in args]):
             detail = " ".join(word for word in words if word not in ("install", "add"))
             world.emit("package", line, name=name, detail=detail, flags=frozenset({"store"}))
@@ -869,6 +880,7 @@ _PROGRAMS: dict[str, Callable[..., Val]] = {
     "launchctl": _service,
     "crontab": _crontab,
     "dscl": _dscl,
+    "add-apt-repository": _new_source,
     "syncappvpublishingserver.vbs": _by_windows,
     "nslookup": _name_server,
     "dig": _name_server,

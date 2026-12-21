@@ -35,6 +35,10 @@ RULES = {
         "reads passwords, keys or wallets, and sends data out",
         "lit des mots de passe, des clés ou des portefeuilles, et envoie des données",
     ),
+    "adds_source": (
+        "adds a source of programs: from now on, the system will trust what it publishes",
+        "ajoute une source de logiciels : le système fera désormais confiance à ce qu'elle publie",
+    ),
     "destroys_data": (
         "erases a disk, the backups or a whole system folder",
         "efface un disque, les sauvegardes ou un dossier système entier",

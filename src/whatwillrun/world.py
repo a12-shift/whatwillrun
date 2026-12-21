@@ -109,6 +109,7 @@ class Event:
 
 _PROGRAM_FOLDER = re.compile(r"(^|/)s?bin(/[^/]+)?$")
 _PASSING_PLACE = re.compile(r"(?i)^\./|(^|/)(tmp|temp|downloads|public)/|^/dev/shm/")
+_SOURCES = re.compile(r"/etc/(apt/sources\.list|yum\.repos\.d/|zypp/repos\.d/|apk/repositories|pacman\.conf)")
 _OF_WINDOWS = re.compile(r"(?i)(powershell|pwsh|cmd|curl|tar|git|python|reg|certutil|msiexec|where)\.exe$")
 _HIDDEN_FILE = re.compile(r"^(/tmp|/var/tmp|/dev/shm)/(.*/)?\.\w[^/]*$")
 _SYSTEM_PLACE = re.compile(
@@ -220,6 +221,7 @@ class World:
         self.asked[url.text] = self.agent, self.accept
         self.emit("download", line, url=url.text, path=path.text, others=url.options[1:])
         self.files[self.key(path.text)] = _File(url=url.text)
+        self._source_of_programs(path.text, url.text, line)
         if _PROGRAM_FOLDER.search(self.key(path.text)):
             self.install(path, line)
 
@@ -230,7 +232,13 @@ class World:
             copy = frozenset({"clone"}) if found.repository else frozenset()
             self.emit("install", line, copy, url=found.url, path=path.text, member=found.member)
 
+    def _source_of_programs(self, path: str, evidence: str, line: int) -> None:
+        if _SOURCES.search(self.key(path)):
+            found = re.search(r"https?://[^\s\"']+", evidence)
+            self.act("adds_source", line, found[0] if found else path)
+
     def write(self, path: Val, content: Val, line: int) -> None:
+        self._source_of_programs(path.text, content.text, line)
         text = content.text if content.is_known else None
         self.files[self.key(path.text)] = _File(url=content.origin, text=text)
 

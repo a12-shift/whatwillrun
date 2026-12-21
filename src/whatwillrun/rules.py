@@ -71,6 +71,7 @@ RULES: dict[str, Rule] = {
     "mines_coins": Rule(SERIOUS, "abuse"),
     # Worth knowing, common in honest installers.
     "installs_service": Rule(NOTE, "persistence"),
+    "adds_source": Rule(NOTE, "origin"),
     "asks_admin": Rule(NOTE, "control"),
     "sends_data": Rule(NOTE, "theft"),
     "plain_http": Rule(NOTE, "origin"),
