@@ -34,4 +34,6 @@ def decide(report: Report) -> None:
     reasons: dict[str, Signal] = {}
     for signal in by_level[PROOF] + serious:
         reasons.setdefault(signal.rule, signal)
+    if "runs_from_excluded_folder" in reasons:
+        reasons.pop("antivirus_exclusion", None)  # already said by the stronger one
     report.reasons = list(reasons.values())
