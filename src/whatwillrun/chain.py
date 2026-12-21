@@ -1,0 +1,413 @@
+"""Follow a command step by step: each script is read, what it would run is fetched, and so on."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import time
+from dataclasses import replace
+from pathlib import Path
+
+from . import languages
+from .fetch import Fetched, decode
+from .github import Asset, GitHub, Project
+from .model import Gap, Report, Signal, Step
+from .normalize import clean
+from .reputation import Reputation, VirusTotal, Web
+from .rules import check_address, scan_text
+from .sniff import ARCHIVES, PROGRAMS, file_kind, list_archive, read_member, script_language
+from .target import Target
+from .unwrap import open_blob
+from .values import HOLE, show
+from .verdict import decide
+from .world import LINUX, WINDOWS, Event, World
+
+MAX_DEPTH = 6
+MAX_READS = 40
+MAX_SECONDS = 90
+MAX_LOOKUPS = 6
+MAX_ELSEWHERE = 4  # steps followed in the code that this computer would not reach
+BIG = 4_000_000  # above this size, the fingerprint given by GitHub is used instead of a download
+_PROGRAM_NAME = re.compile(
+    r"(?i)\.(exe|msi|msix|scr|dll|zip|7z|rar|tar|tgz|tar\.\w+|gz|xz|zst|dmg|pkg|deb|rpm|appimage|apk|jar|vsix)$"
+)
+
+
+class Chain:
+    def __init__(self, web: Web, virustotal: VirusTotal, github: GitHub):
+        self.web, self.virustotal, self.github = web, virustotal, github
+        self.report = Report("")
+        self.done: dict[tuple[str, str], Step] = {}
+        self.passwords: dict[str, str] = {}
+        self.projects: dict[str, Project] = {}
+        self.reads = self.lookups = self.elsewhere = 0
+        self.deadline = 0.0
+
+    def follow(self, target: Target) -> Report:
+        self.report = Report(target.value)
+        self.deadline = time.monotonic() + MAX_SECONDS
+        {
+            "command": self._command,
+            "url": self._url,
+            "repository": self._repository,
+            "file": self._file,
+            "hash": self._hash,
+        }[target.kind](target)
+        for note in target.notes:
+            self._signal(note.rule, self.report.steps[0], note.line, note.evidence)
+        self._combine()
+        decide(self.report)
+        return self.report
+
+    # What can be asked
+
+    def _command(self, target: Target) -> None:
+        step = self._step("command", language=target.language)
+        self._script(target.value, target.language, step)
+
+    def _url(self, target: Target) -> None:
+        self._run(Event("execute", 0, url=target.value), None)
+
+    def _hash(self, target: Target) -> None:
+        step = self._step("program", name=target.value, sha256=target.value)
+        self._reputation(step)
+
+    def _repository(self, target: Target) -> None:
+        step = self._step("repository", name=target.value, url=f"https://github.com/{target.value}")
+        self._project(step, target.value)
+        for command in self.github.commands(target.value)[:4]:
+            inner = self._step("command", parent=step, line=command.line, language=command.language)
+            inner.name = command.text
+            self._script(command.text, command.language, inner)
+        order = r"(?i)\.(exe|msi|msix)$", r"(?i)(win|x64|x86_64|amd64).*\.zip$", r"(?i)\.zip$"
+        assets = self.github.published(target.value)
+        assets.sort(key=lambda a: next((i for i, p in enumerate(order) if re.search(p, a.name)), 9))
+        for asset in assets[:3]:
+            if (asset.url, "") not in self.done:
+                self._run(Event("execute", 0, url=asset.url, flags=frozenset({"installed"})), step)
+
+    def _file(self, target: Target) -> None:
+        path = Path(target.value).expanduser()
+        data = path.read_bytes()
+        step = self._step("program", name=path.name, size=len(data))
+        step.sha256 = hashlib.sha256(data).hexdigest()
+        origin = _downloaded_from(path)
+        if origin:
+            step.contacts.append(origin)
+            for rule, evidence in check_address(origin):
+                self._signal(rule, step, 0, evidence)
+        self._content(step, data, path.name, "")
+
+    # Steps
+
+    def _step(self, kind: str, parent: Step | None = None, **known) -> Step:
+        step = Step(len(self.report.steps) + 1, kind, parent.number if parent else 0,
+                    depth=parent.depth + 1 if parent else 0, **known)  # fmt: skip
+        self.report.steps.append(step)
+        return step
+
+    def _signal(self, rule: str, step: Step, line: int = 0, evidence: str = "", elsewhere: bool = False) -> None:
+        signal = Signal(rule, step.number, line, show(evidence).strip()[:300], elsewhere or step.elsewhere)
+        if not any((s.rule, s.step) == (rule, step.number) for s in self.report.signals):
+            self.report.signals.append(signal)
+
+    def _gap(self, reason: str, step: Step, line: int = 0, evidence: str = "") -> None:
+        gap = Gap(reason, step.number, line, show(evidence).strip()[:160])
+        if gap not in self.report.gaps:
+            self.report.gaps.append(gap)
+
+    # Scripts
+
+    def _script(self, text: str, language: str, step: Step) -> None:
+        cleaned = clean(text)
+        for note in cleaned.notes:
+            self._signal(note.rule, step, note.line, note.evidence)
+        for rule, line, evidence in scan_text(cleaned.text):
+            self._signal(rule, step, line, evidence)
+        if step.depth > MAX_DEPTH or time.monotonic() > self.deadline:
+            step.reason = "too_long"
+            return
+        if language not in languages.READERS:
+            step.reason = "language_not_followed"
+            return
+        world = World(LINUX if language == "shell" else WINDOWS, reader=lambda url: None)
+        world.reader = lambda url: self._content_for(url, world.agents.get(url) or language)
+        languages.read(language, cleaned.text, world)
+        opened = self._hidden(world, step)
+        self._events(world, step, opened, language)
+
+    def _content_for(self, url: str, agent: str) -> str | None:
+        """The script asks for a page while it is being read."""
+        page = self._get(url, agent)
+        return page.text if page else None
+
+    def _get(self, url: str, agent: str) -> Fetched | None:
+        if self.reads >= MAX_READS or time.monotonic() > self.deadline:
+            return None
+        self.reads += 1
+        return self.web.get(url, _agent(agent))
+
+    def _hidden(self, world: World, step: Step) -> bool:
+        """Open the long texts that hold more code."""
+        opened = False
+        for blob, line in dict.fromkeys(world.blobs):
+            layer = open_blob(blob)
+            if layer is None:
+                continue
+            language = script_language(layer.text)
+            if not language and not layer.encrypted:
+                continue
+            opened = True
+            rule = "encrypted_code" if layer.encrypted else "hidden_code"
+            first = next((row.strip() for row in layer.text.splitlines() if row.strip()), "")
+            self._signal(rule, step, line, first)
+            inner = self._step("hidden_script", step, line=line, language=language or "powershell")
+            inner.elsewhere = step.elsewhere
+            inner.size = len(layer.text)
+            self._script(layer.text, inner.language, inner)
+        return opened
+
+    def _events(self, world: World, step: Step, opened: bool, language: str) -> None:
+        excluded: list[str] = []
+        for event in world.events:
+            away = "elsewhere" in event.flags
+            if event.kind == "act":
+                self._signal(event.name, step, event.line, event.detail, away)
+                if event.name == "antivirus_exclusion":
+                    excluded.append(world.key(event.detail.split(" ")[0]))
+            elif event.kind == "upload":
+                self._signal("sends_data", step, event.line, event.url, away)
+            elif event.kind == "extract" and event.detail:
+                self.passwords[event.url] = event.detail
+                self._signal("password_archive", step, event.line, f"{event.url} ({event.detail})", away)
+            elif event.kind == "gap" and not away and not (opened and event.name.startswith("un")):
+                self._gap(event.name, step, event.line, event.detail)
+            if event.url and event.kind in ("download", "upload") and event.url not in step.contacts:
+                step.contacts.append(event.url)
+        self._excluded(world, step, excluded)
+        installs = [e for e in world.events if _installs(e)]
+        ran = {event.url for event in world.events if event.kind == "execute" and event.url}
+        for event in world.events:
+            if event.kind == "execute":
+                self._execute(event, step, language, opened)
+            elif event.kind == "package" and "elsewhere" not in event.flags:
+                self._step("package", step, line=event.line, name=f"{event.name} {event.detail}".strip(),
+                           flags=event.flags, reason="" if "store" in event.flags else "package_not_opened")  # fmt: skip
+        for event in installs:
+            if event.url not in ran and "elsewhere" not in event.flags:
+                ran.add(event.url)
+                self._run(replace(event, flags=event.flags | {"installed"}), step)
+
+    def _excluded(self, world: World, step: Step, folders: list[str]) -> None:
+        """A program started from a folder that the antivirus was told to ignore."""
+        for event in world.events:
+            if event.kind != "execute" or not event.path:
+                continue
+            path = world.key(event.path)
+            if any(folder and path.startswith(folder.rstrip("/*")) for folder in folders):
+                self._signal("runs_from_excluded_folder", step, event.line, event.path)
+
+    def _execute(self, event: Event, step: Step, language: str, opened: bool) -> None:
+        away = "elsewhere" in event.flags
+        if "hidden" in event.flags:
+            self._signal("hidden_window", step, event.line, event.text or event.path or event.url, away)
+        if "admin" in event.flags:
+            self._signal("asks_admin", step, event.line, event.text or event.path or event.url, away)
+        if event.url:
+            if away:
+                self.elsewhere += 1
+                if self.elsewhere > MAX_ELSEWHERE or HOLE in event.url:
+                    return
+            self._run(event, step)
+        elif event.text is None:
+            if not away and not opened:
+                self._gap("unknown_code", step, event.line, event.detail or event.path)
+        elif event.lang not in languages.READERS:
+            for rule, _, evidence in scan_text(event.text):
+                self._signal(rule, step, event.line, evidence, away)
+            if not away and event.lang:
+                self._gap("language_not_followed", step, event.line, f"{event.lang}: {event.text}")
+
+    def _run(self, event: Event, parent: Step | None) -> None:
+        """Something fetched from the web is about to run, or to be installed."""
+        key = (event.url, event.member.lower())
+        flags = event.flags - {"elsewhere"}
+        away = "elsewhere" in event.flags or bool(parent and parent.elsewhere)
+        if key in self.done:
+            known = self.done[key]
+            known.elsewhere &= away
+            known.flags |= flags
+            return
+        step = self._step("unknown", parent, line=event.line, url=event.url, member=event.member, flags=flags,
+                          elsewhere=away, name=_name(event.member or event.url))  # fmt: skip
+        self.done[key] = step
+        if HOLE in event.url:
+            step.url, step.name = show(event.url), show(step.name)
+            step.reason = "unknown_address"
+            return
+        for rule, evidence in check_address(event.url):
+            self._signal(rule, step, 0, evidence)
+        self._github(step, event.url)
+        asset = self.github.asset(event.url)
+        if asset and asset.sha256 and self._by_fingerprint(asset, event):
+            step.kind = "archive" if event.member or not re.search(r"(?i)\.(exe|msi|dll)$", asset.name) else "program"
+            step.sha256, step.size = asset.sha256, asset.size
+            self._reputation(step)
+            return
+        agent = event.agent or event.lang or (parent.language if parent else "browser")
+        page = self._get(event.url, agent)
+        for other in event.others[:3]:
+            if page is not None and page.error == "http_404":
+                step.url, page = other, self._get(other, agent)
+        if page is None:
+            step.reason = "too_long"
+            return
+        if page.error:
+            step.reason = page.error
+            return
+        step.sha256, step.size = page.sha256, page.size
+        if page.final_url and page.final_url != event.url and "github.com" not in page.final_url:
+            step.contacts.append(page.final_url)
+        if event.text is not None and event.text != page.text:
+            step.kind, step.language = "script", event.lang or script_language(event.text, event.url)
+            self._script(event.text, step.language, step)
+            return
+        self._content(step, page.data, event.url, event.lang)
+        if step.kind == "script" and step.depth <= 2:
+            self._compare(step, page, agent)
+
+    @staticmethod
+    def _by_fingerprint(asset: Asset, event: Event) -> bool:
+        program = bool(_PROGRAM_NAME.search(asset.name)) and not event.member
+        return program or asset.size > BIG
+
+    def _content(self, step: Step, data: bytes, name: str, language: str) -> None:
+        """Read a file according to what it really is."""
+        kind = step.file_type = file_kind(data)
+        if kind in ARCHIVES and step.member:
+            inner = read_member(data, step.member, self.passwords.get(step.url, ""))
+            if inner is None:
+                step.kind, step.reason = "archive", "archive_closed"
+                self._reputation(step)
+                return
+            data, name, step.size = inner, step.member, len(inner)
+            step.sha256 = hashlib.sha256(inner).hexdigest()
+            kind = step.file_type = file_kind(inner)
+        text = decode(data) if kind in ("text", "html") else None
+        if text is not None:
+            if kind == "html" and not language:
+                step.kind, step.reason = "page", "" if step.depth == 0 else "page_not_script"
+                return
+            step.kind = "script"
+            step.language = language or script_language(text, name)
+            if not step.language:
+                step.kind = "page" if step.depth == 0 else "unknown"
+                step.reason = "" if step.depth == 0 else "unknown_language"
+                return
+            self._script(text, step.language, step)
+            return
+        step.kind = "archive" if kind in ARCHIVES else "program"
+        self._reputation(step)
+        if kind in ("zip", "tar") and step.depth == 0:
+            self._inside(step, data)
+
+    def _inside(self, step: Step, data: bytes) -> None:
+        """The programs of an archive that somebody gave me."""
+        members = [m for m in list_archive(data) if _PROGRAM_NAME.search(m.name) or script_language("", m.name)]
+        for member in members[:5]:
+            inner = self._step("program", step, name=member.name, member=member.name, size=member.size)
+            body = read_member(data, member.name)
+            if body is None:
+                inner.reason = "archive_closed"
+                self._gap("archive_closed", inner, 0, member.name)
+                continue
+            inner.sha256 = hashlib.sha256(body).hexdigest()
+            inner.member = ""
+            self._content(inner, body, member.name, "")
+
+    def _compare(self, step: Step, page: Fetched, agent: str) -> None:
+        """Does a browser get the same script? A trap often shows something harmless to the curious."""
+        if _agent(agent) == "browser":
+            return
+        other = self._get(step.url, "browser")
+        if other is None or other.sha256 == page.sha256 or other.error in ("offline", "no_answer", "http_429"):
+            return
+        if other.error:
+            self._signal("different_answer", step, 0, f"a browser gets {other.error.replace('_', ' ')}")
+        elif file_kind(other.data) == "html":
+            self._signal("page_for_browsers", step, 0, other.final_url)
+        elif _likeness(page.text or "", other.text or "") < 0.7:
+            first = next((row.strip() for row in (other.text or "").splitlines() if row.strip()), "")
+            self._signal("different_answer", step, 0, f"a browser gets: {first}")
+
+    # What others know
+
+    def _github(self, step: Step, url: str) -> None:
+        found = re.match(r"https://(?:github\.com|raw\.githubusercontent\.com)/([\w.-]+/[\w.-]+)/", url)
+        if found:
+            self._project(step, found[1])
+
+    def _project(self, step: Step, repository: str) -> None:
+        name = repository.lower().removesuffix(".git")
+        if name not in self.projects:
+            self.projects[name] = self.github.project(repository.removesuffix(".git"))
+        step.project = self.projects[name]
+        if step.project.without_history:
+            evidence = f"{repository}: 0 followers, {step.project.repositories} repository"
+            self._signal("owner_without_history", step, 0, evidence)
+
+    def _reputation(self, step: Step) -> None:
+        if not step.sha256:
+            return
+        if self.lookups >= MAX_LOOKUPS:
+            step.reputation = Reputation("limited")
+            return
+        self.lookups += 1
+        found = step.reputation = self.virustotal.look_up(step.sha256)
+        detections = f"{found.malicious}/{found.engines} {found.family}".strip()
+        if found.state == "malware":
+            self._signal("known_malware", step, 0, detections)
+        elif found.state == "detected":
+            self._signal("detected", step, 0, detections)
+        elif found.state == "doubt":
+            self._signal("doubt", step, 0, detections)
+        elif found.state == "unknown":
+            self._signal("never_seen", step, 0, step.sha256)
+
+    def _combine(self) -> None:
+        """Passwords read in a script that also sends something."""
+        for step in self.report.steps:
+            rules = {s.rule: s for s in self.report.signals if s.step == step.number}
+            if "reads_secrets" in rules and rules.keys() & {"sends_data", "chat_webhook"}:
+                self._signal("steals_and_sends", step, rules["reads_secrets"].line, rules["reads_secrets"].evidence)
+
+
+def _agent(name: str) -> str:
+    return {"shell": "curl", "batch": "curl", "python": "", "javascript": ""}.get(name, name)
+
+
+def _installs(event: Event) -> bool:
+    if event.kind == "extract":
+        return True
+    return event.kind == "download" and bool(event.path) and bool(
+        _PROGRAM_NAME.search(event.url.split("?")[0]) or _PROGRAM_NAME.search(event.path))  # fmt: skip
+
+
+def _name(address: str) -> str:
+    path = re.split(r"[?#]", address)[0].rstrip("/")
+    return path.rsplit("/", 1)[-1] or address
+
+
+def _likeness(a: str, b: str) -> float:
+    first, second = set(a.splitlines()), set(b.splitlines())
+    return len(first & second) / max(1, len(first | second))
+
+
+def _downloaded_from(path: Path) -> str:
+    """Windows keeps the address that a downloaded file came from."""
+    try:
+        text = Path(f"{path}:Zone.Identifier").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    found = re.search(r"(?m)^HostUrl=(https?://\S+)", text)
+    return found[1] if found else ""

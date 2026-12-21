@@ -93,6 +93,7 @@ class Event:
     detail: str = ""
     flags: frozenset[str] = frozenset()
     others: tuple[str, ...] = ()  # the same address on other computers
+    agent: str = ""  # the name that the script gives itself when it asks for a page
 
 
 _RARE = re.compile(r"(?i)arm|aarch64|i[36]86|(?<!\d)386|x86(?![_-]64)|win32(?!-x64)|musl|baseline"
@@ -133,9 +134,12 @@ class World:
     cwd: str = ""
     marks: frozenset[str] = frozenset()
     depth: int = 0
+    agent: str = ""  # the name given by the next request
+    agents: dict[str, str] = field(default_factory=dict)
     outer_line: int = 0  # when a command is read inside another one, the line of the outer one
 
     def emit(self, kind: str, line: int, flags: frozenset[str] = frozenset(), **data) -> None:
+        data["agent"] = self.agents.get(data.get("url", ""), "")
         event = Event(kind, self.outer_line or line, flags=flags | self.marks, **data)
         if event not in self.events:
             self.events.append(event)
@@ -145,12 +149,14 @@ class World:
     def read(self, url: Val, line: int) -> Val:
         """The script asks for the content of an address."""
         url = _usual(url)
+        self.agents[url.text] = self.agent
         self.emit("download", line, url=url.text, others=url.options[1:])
         content = self.reader(url.text) if url.is_known else None
         return Val((content,), url.text) if content is not None else Val.unknown(url.text)
 
     def save(self, url: Val, path: Val, line: int) -> None:
         url = _usual(url)
+        self.agents[url.text] = self.agent
         self.emit("download", line, url=url.text, path=path.text, others=url.options[1:])
         self.files[self.key(path.text)] = _File(url=url.text)
 

@@ -118,6 +118,7 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
     urls: list[Val] = []
     output: Val | None = None
     remote_name = sends = False
+    world.agent = "curl"
     index = 0
     while index < len(args):
         arg, text = args[index], args[index].text
@@ -134,6 +135,8 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
                 output = value
             elif name == "--url":
                 urls.append(value)
+            elif name == "--user-agent" and value.is_known:
+                world.agent = value.text
             elif name.startswith(("--data", "--form", "--upload", "--json")):
                 sends = True
         elif text.startswith("-") and len(text) > 1:
@@ -147,6 +150,8 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
                     value, index = following, index + 1
                 if letter == "o":
                     output = value
+                if letter == "A" and value.is_known:
+                    world.agent = value.text
                 sends |= letter in "dFT"
                 break
         elif text:
@@ -170,6 +175,7 @@ def _wget(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
     urls: list[Val] = []
     output: Val | None = None
     folder = ""
+    world.agent = "curl"
     index = 0
     while index < len(args):
         arg, text = args[index], args[index].text

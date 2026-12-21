@@ -1613,6 +1613,8 @@ class Reader:
         found = self.options(args, _WEB, ("uri",), ("usebasicparsing", "usedefaultcredentials",
                              "disablekeepalive", "passthru", "skipcertificatecheck"))  # fmt: skip
         url = _val(found.get("uri", pipe))
+        agent = _val(found["useragent"]) if "useragent" in found else known("powershell")
+        self.world.agent = agent.text if agent.is_known else "powershell"
         method = _val(found.get("method", known("get"))).text.lower()
         if method in ("post", "put", "patch") or "infile" in found or "form" in found:
             self.world.emit("upload", line, url=url.text)

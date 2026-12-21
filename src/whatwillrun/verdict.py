@@ -1,0 +1,37 @@
+"""From the signals to one of the three answers."""
+
+from __future__ import annotations
+
+from .model import CHECK, NOTHING, STOP, Report, Signal, Step
+from .rules import NOTE, PROOF, RULES, SERIOUS
+
+# A step that would run and that nobody could read or recognise.
+RUNNING = ("script", "program", "archive", "unknown", "package", "hidden_script")
+
+
+def unverified(step: Step) -> bool:
+    """True when this step runs and nothing could be said about its content."""
+    if step.elsewhere or step.kind not in RUNNING or "store" in step.flags:
+        return False
+    if step.kind in ("program", "archive"):
+        return not step.verified
+    return bool(step.reason) or step.kind in ("unknown", "package")
+
+
+def decide(report: Report) -> None:
+    """Fill in the answer and the signals that explain it."""
+    by_level: dict[str, list[Signal]] = {PROOF: [], SERIOUS: [], NOTE: []}
+    for signal in report.signals:
+        by_level[RULES[signal.rule].level].append(signal)
+    serious = by_level[SERIOUS]
+    families = {RULES[signal.rule].family for signal in serious if not signal.elsewhere}
+    if by_level[PROOF] or len(families) >= 2:
+        report.answer = STOP
+    elif serious or report.gaps or any(unverified(step) for step in report.steps):
+        report.answer = CHECK
+    else:
+        report.answer = NOTHING
+    reasons: dict[str, Signal] = {}
+    for signal in by_level[PROOF] + serious:
+        reasons.setdefault(signal.rule, signal)
+    report.reasons = list(reasons.values())
