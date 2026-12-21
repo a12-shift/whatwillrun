@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "whatwillrun"
+version = "0.1.0"
+description = "See what will really run before you paste a command or install something."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "stalactite" }]
+keywords = ["security", "install", "powershell", "curl", "clickfix", "supply-chain", "malware"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: End Users/Desktop",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = [
+  "tree-sitter>=0.25,<0.28",
+  "tree-sitter-bash>=0.25,<0.26",
+  "tree-sitter-powershell>=0.26,<0.27",
+]
+
+[project.urls]
+Homepage = "https://github.com/a12-shift/whatwillrun"
+Issues = "https://github.com/a12-shift/whatwillrun/issues"
+
+[project.scripts]
+whatwillrun = "whatwillrun.cli:entry"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.17"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "SIM108"]
