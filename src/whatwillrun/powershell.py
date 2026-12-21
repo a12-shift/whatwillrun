@@ -1997,9 +1997,16 @@ class Reader:
         target = found.get("destination", found.get("newname"))
         if target is not None:
             source = _val(found.get("path", found.get("literalpath", pipe)))
+            if isinstance(target, Block):
+                target = self.call_block(target, [], pipe, line)
             self.world.move(source, _val(target))
             check_startup_folder(self.world, _val(target).text, line)
+            if any(option == "-passthru" for option, _ in args):
+                return _val(target)
         return None
+
+    def c_new_temporaryfile(self, args: list, pipe: Any, line: int) -> Any:
+        return known(self.world.profile.variables.get("temp", "/tmp") + "\\tmp1.tmp")
 
     c_move_item = c_rename_item = c_copy_item
 

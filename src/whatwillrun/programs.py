@@ -769,7 +769,7 @@ def _netcat(world: World, args: list[Val], pipe: Val | None, line: int, flags: F
 
 _PACKAGE_OPTIONS = {
     "--python", "-p", "--with", "--index-url", "-i", "--extra-index-url", "--index", "--registry", "--prefix",
-    "--target", "-t", "--root", "--version", "--constraint", "-c", "--find-links", "-f", "--cache", "--loglevel",
+    "--target", "-t", "--root", "--version", "--constraint", "-c", "--find-links", "-f", "--cache", "--loglevel", "-o",
 }  # fmt: skip
 
 
@@ -811,7 +811,7 @@ def _package(world: World, name: str, args: list[Val], line: int) -> Val | None:
         return None
     wanted = [word for word in words if word not in verbs and word not in _SKIP_WORDS]
     if name in ("docker", "podman"):
-        wanted = _image([arg.text for arg in args])
+        wanted = [word for word in _image([arg.text for arg in args]) if word]
     if wanted and re.match(r"(git\+)?https?://", wanted[0]):
         address = re.sub(r"^git\+|[@#][^/]*$", "", wanted[0])
         if wanted[0].startswith("git+") or address.endswith(".git"):

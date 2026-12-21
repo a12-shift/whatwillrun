@@ -8,7 +8,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from fnmatch import translate
-from functools import cache
+from functools import cache, partial
 from itertools import pairwise
 from typing import Any
 
@@ -22,6 +22,7 @@ from .values import HOLE, Val, join, known, union
 from .world import World
 
 MAX_STEPS = 200_000
+MAX_SOURCED = 60_000
 LONG = 20_000  # from there on, the calls that repeat an earlier one are not read again
 MAX_TURNS = 60
 MAX_CALLS = 40
@@ -52,7 +53,7 @@ class _TooComplex(Exception):
 
 # Programs that print nothing, and that are on every computer.
 _QUIET = {
-    "mkdir", "chown", "touch", "sleep", "set", "shopt", "ulimit", "umask", "wait", "clear",
+    ":",     "mkdir", "chown", "touch", "sleep", "set", "shopt", "ulimit", "umask", "wait", "clear",
     "sync", "kill", "pkill", "killall", "tput", "stty", "unset", "alias", "unalias", "bind", "disown",
     "jobs", "fg", "bg", "logger", "rmdir", "hash", "complete", "autoload", "setopt", "unsetopt", "trap",
     "launchd", "ldconfig", "update-ca-certificates", "groupadd", "useradd", "usermod", "xdg-open", "open",
@@ -146,6 +147,34 @@ def _repair(text: str, root: Node) -> str:
     return "".join([*out, text[last:]])
 
 
+_PRINTERS = {"cat", "tee", "echo", "printf", "read", ":", "less", "more"}
+
+
+def only_text(source: str) -> set[int]:
+    """The lines that are shown or kept as text: help, messages, comments. Nothing in them runs."""
+    rows: set[int] = set()
+    todo = [_parser().parse(source.encode("utf-8", "replace")).root_node]
+    while todo:
+        node = todo.pop()
+        parent = node.parent
+        shown = node.type == "comment"
+        if node.type == "command":
+            name = node.child_by_field_name("name")
+            inside = any(child.type == "command_substitution" for child in node.named_children)
+            shown = name is not None and name.text.decode() in _PRINTERS and not inside
+        elif node.type == "heredoc_redirect" and parent is not None:
+            body = parent.child_by_field_name("body")
+            name = body.child_by_field_name("name") if body is not None else None
+            shown = name is not None and name.text.decode() in _PRINTERS
+        elif node.type in ("string", "raw_string") and parent is not None:
+            shown = parent.type == "variable_assignment" and b"$(" not in node.text and b"`" not in node.text
+        if shown:
+            rows.update(range(node.start_point[0] + 1, node.end_point[0] + 2))
+        else:
+            todo += node.children
+    return rows
+
+
 class Reader:
     def __init__(self, text: str, world: World, arguments: Sequence[Val] = ()):
         self.text = text.replace("\r\n", "\n")
@@ -187,7 +216,7 @@ class Reader:
 
     def _unreadable(self, node: Node) -> None:
         """Say where the grammar gave up: what follows may be misread."""
-        if node.type == "ERROR" and re.search(r"\w", self.source(node)):
+        if node.type == "ERROR" and re.search(r"\w", re.sub(r"\b(0x|\d+#)$", "", self.source(node))):
             self.world.failed = self.world.failed or node.parent is None
             self.world.gap("unreadable_part", self.line(node), self.source(node)[:120])
         elif node.has_error:
@@ -715,6 +744,8 @@ class Reader:
     def n_case_statement(self, node: Node, pipe: Val | None = None) -> Val:
         subject = self.word(node.child_by_field_name("value"))
         exact = _single(subject)
+        plain = re.fullmatch(r'"?\$\{?([A-Za-z_]\w*)\}?"?', self.source(node.child_by_field_name("value")))
+        narrowed: dict[int, Val] = {}
         bodies: list[tuple[bool | None, list[Node]]] = []
         for item in node.named_children:
             if item.type != "case_item":
@@ -729,18 +760,30 @@ class Reader:
                 if exact is None or not wanted.is_known:
                     fits = None if wanted.text == "*" or not subject.is_known else any(
                         re.fullmatch(_pattern(wanted.text), o, re.DOTALL) for o in subject.options) or False  # fmt: skip
+                    if fits and plain:  # inside this choice, only these values are possible
+                        old = narrowed.get(len(bodies), Val(()))
+                        kept = [
+                            o for o in subject.options if re.fullmatch(_pattern(wanted.text), o, re.DOTALL)
+                        ]
+                        narrowed[len(bodies)] = Val(tuple(dict.fromkeys([*old.options, *kept])))
                     truth = None if fits is None or fits else truth
                 elif re.fullmatch(_pattern(wanted.text), exact, re.DOTALL):
                     truth = True
             bodies.append((truth, body))
         choices: list[Callable[[], Val]] = []
         done = False
-        for truth, body in bodies:
+
+        def follow(nodes: list[Node], value: Val | None) -> Val:
+            if value is not None and plain:
+                self.set(plain[1], value)
+            return self.sequence(nodes, pipe)
+
+        for place, (truth, body) in enumerate(bodies):
             if done or truth is False:
                 for part in body:
                     self._skip(part)
                 continue
-            choices.append(lambda nodes=body: self.sequence(nodes, pipe))
+            choices.append(partial(follow, body, narrowed.get(place)))
             done = truth is True
         self.status = True
         if not choices:
@@ -873,8 +916,7 @@ class Reader:
         if node.type == "parenthesized_expression" and kids:
             return self.truth(kids[0])
         if node.type == "negation_expression" or (kids and kids[0].type == "!"):
-            inside = self.truth(kids[-1])
-            return None if inside is None else not inside
+            return self._not(kids[-1])
         if node.type == "unary_expression" and len(kids) == 2:
             return self._unary(self.source(kids[0]), kids[1])
         if node.type == "binary_expression" and len(kids) >= 3:
@@ -884,19 +926,41 @@ class Reader:
                 if sign in ("&&", "-a"):
                     return False if a is False or b is False else None if None in (a, b) else True
                 return True if a or b else None if None in (a, b) else False
-            right = known(self.source(kids[2])) if kids[2].type in ("regex", "extglob_pattern") else None
-            if sign == "=~" and right is not None and "$" in right.text:
-                right = self.plain(right.text, kids[2]) if re.search(r"\$\w|\$\{", right.text) else right
-            pattern = kids[2].type in (
-                "regex",
-                "extglob_pattern",
-                "word",
-                "simple_expansion",
-                "concatenation",
-            )
-            return self.check(sign, [self.word(kids[0]), right or self.word(kids[2])], pattern)
+            before = kids[0].children
+            if kids[0].type == "unary_expression" and before[0].type == "!":  # "! a = b" is "! (a = b)"
+                equal = self._compare(sign, before[-1], kids[2])
+                return None if equal is None else not equal
+            return self._compare(sign, kids[0], kids[2])
         value = self.word(node)
         return bool(value.text) if value.is_known else None
+
+    def _not(self, node: Node) -> bool | None:
+        """The grammar reads [ ! -f a -a b ] as "! (-f (a -a b))"."""
+        kids = node.children
+        if node.type == "unary_expression" and len(kids) == 2 and kids[1].type == "binary_expression":
+            inner = kids[1].children
+            sign = self.source(inner[1]) if len(inner) == 3 else ""
+            if sign in ("-a", "-o"):
+                a, b = self._unary(self.source(kids[0]), inner[0]), self.truth(inner[2])
+                a = None if a is None else not a
+                if sign == "-a":
+                    return False if a is False or b is False else None if None in (a, b) else True
+                return True if a or b else None if None in (a, b) else False
+        inside = self.truth(node)
+        return None if inside is None else not inside
+
+    def _compare(self, sign: str, left: Node, last: Node) -> bool | None:
+        right = known(self.source(last)) if last.type in ("regex", "extglob_pattern") else None
+        if sign == "=~" and right is not None and "$" in right.text:
+            right = self.plain(right.text, last) if re.search(r"\$\w|\$\{", right.text) else right
+        pattern = last.type in (
+            "regex",
+            "extglob_pattern",
+            "word",
+            "simple_expansion",
+            "concatenation",
+        )
+        return self.check(sign, [self.word(left), right or self.word(last)], pattern)
 
     def _unary(self, sign: str, node: Node) -> bool | None:
         """The grammar reads [ -n a -a b ] as "-n (a -a b)"."""
@@ -916,6 +980,8 @@ class Reader:
         if len(values) == 1:
             path = self.world.key(first.text)
             if sign in ("-d", "-w") and path in _FOLDERS:
+                return True
+            if sign in ("-f", "-e", "-x") and path.startswith("/usr/bin/") and path[9:] in _USUAL:
                 return True
             if sign in ("-f", "-e", "-s", "-r", "-x", "-d", "-w") and path in {*self.world.files, *_FOLDERS}:
                 return True
@@ -1166,7 +1232,7 @@ class Reader:
         if base_name(name) in FILTERS:
             return self._filter(base_name(name), args, pipe)
         if name in _QUIET:
-            self.status = True if name in ("set", "mkdir") else None
+            self.status = True if name in (":", "set", "mkdir") else None
             return _NOTHING
         if self.world.execute_path(program, line):
             return _UNKNOWN
@@ -1348,7 +1414,21 @@ class Reader:
                 self.first_line = outer
         if args and (found is not None or self.world.lost(args[0].text)):
             self.world.execute_path(args[0], line, lang="shell")
+            self._take_values(args[0])
         return _NOTHING
+
+    def _take_values(self, path: Val) -> None:
+        """What a script read with "source" leaves here: its variables and its functions."""
+        text = self.world.content(path)
+        if not text.is_known or len(text.text) > MAX_SOURCED or len(self.trees) > 60:
+            return
+        events, failed = list(self.world.events), self.world.failed
+        try:
+            self.block(self._parse(text.text))
+        except _Flow:
+            pass
+        finally:
+            self.world.events[:], self.world.failed = events, failed  # they belong to the other script
 
     def c_getopts(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         """The next option given to the script."""
@@ -1396,6 +1476,22 @@ class Reader:
 
     def c_arch(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         return known("x86_64\n")
+
+    def c_expr(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        words = [arg.text for arg in args]
+        if any(HOLE in word for word in words):
+            return _UNKNOWN
+        if len(words) == 4 and words[0] == "substr" and words[2].isdigit() and words[3].isdigit():
+            return known(words[1][int(words[2]) - 1 :][: int(words[3])] + "\n")
+        if len(words) == 3 and words[1] == ":":
+            found = re.match(posix(words[2], False), words[0])
+            text = (found[1] if found.groups() else str(len(found[0]))) if found else ""
+            self.status = bool(text)
+            return known(f"{text}\n")
+        if len(words) == 3 and words[0].isdigit() and words[2].isdigit() and words[1] in "+-*":
+            a, b = int(words[0]), int(words[2])
+            return known(f"{a + b if words[1] == '+' else a - b if words[1] == '-' else a * b}\n")
+        return _UNKNOWN
 
     def c_rm(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         harm = damage.check("rm", [arg.text for arg in args])

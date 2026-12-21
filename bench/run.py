@@ -1,7 +1,8 @@
 """Measure the tool: real installers must pass, harmless copies of real attacks must not.
 
     python bench/run.py installers    asks the real sites, about a minute
-    python bench/run.py fresh         the same on scripts that were not used to write the tool
+    python bench/run.py fresh         the same on 30 scripts that I first ran without having seen them
+    python bench/run.py later         the same on 32 scripts measured once, when the tool was finished
     python bench/run.py attacks       no network at all
 
 With --cache FOLDER, the answers of the sites are kept there and used again the next time.
@@ -86,6 +87,10 @@ def fresh(cache=None):
     return installers(cache, "fresh.txt")
 
 
+def later(cache=None):
+    return installers(cache, "later.txt")
+
+
 def installers(cache=None, file="installers.txt"):
     rows = [row.split(" | ", 1) for row in (HERE / file).read_text(encoding="utf-8").splitlines()
             if row and not row.startswith("#")]  # fmt: skip
@@ -131,11 +136,13 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("what", choices=("installers", "fresh", "attacks"))
+    parser.add_argument("what", choices=("installers", "fresh", "later", "attacks"))
     parser.add_argument("--json", type=Path, help="also write the results here")
     parser.add_argument("--cache", type=Path, help="keep the pages of the sites in this folder")
     options = parser.parse_args()
-    results = {"installers": installers, "fresh": fresh, "attacks": attacks}[options.what](options.cache)
+    results = {"installers": installers, "fresh": fresh, "later": later, "attacks": attacks}[options.what](
+        options.cache
+    )
     for row in results:
         details = "; ".join([*row["signals"], *row["missed"]])
         print(

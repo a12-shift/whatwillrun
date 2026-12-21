@@ -41,7 +41,7 @@ RULES = {
     ),
     "writes_disk": (
         "writes over a whole disk: check twice which one",
-        "écrit par-dessus un disque entier : vérifie deux fois lequel",
+        "écrit par-dessus un disque entier : vérifiez deux fois lequel",
     ),
     "loads_everywhere": (
         "asks the system to load a library into every program",

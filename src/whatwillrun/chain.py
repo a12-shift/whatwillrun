@@ -17,6 +17,7 @@ from .normalize import clean
 from .pages import copied_commands, lure
 from .reputation import Reputation, VirusTotal, Web
 from .rules import check_address, scan_text
+from .shell import only_text
 from .sniff import ARCHIVES, file_kind, list_archive, read_member, script_language
 from .target import Target, guess_language
 from .unwrap import open_blob
@@ -179,7 +180,9 @@ class Chain:
     def _missed(self, text: str, world: World, step: Step) -> None:
         """A download that is written in the script, but that the reader did not see."""
         seen = [address for event in world.events for address in (event.url, *event.others) if address]
-        rows = [(place, row) for place, row in enumerate(text.splitlines(), 1) if not _ONLY_TEXT.match(row)]
+        shown = only_text(text) if step.language == "shell" else set()
+        rows = [(place, row) for place, row in enumerate(text.splitlines(), 1)
+                if place not in shown and not _ONLY_TEXT.match(row)]  # fmt: skip
         if not seen and not any(event.kind in ("gap", "package") for event in world.events):
             found = next((row for row in rows if _DOWNLOADER.search(row[1])), None)
             if found:
@@ -291,7 +294,14 @@ class Chain:
         """One step for each package, and one for all those that a script chooses between."""
         name = f"{event.name} {event.detail}".strip()
         for other in self.report.steps:
-            if (other.kind, other.parent) != ("package", step.number) or other.flags != event.flags:
+            if (other.kind, other.parent) != ("package", step.number):
+                continue
+            if "store" in other.flags & event.flags:  # what the system installs: one line is enough
+                if not other.name.endswith("…") and name != other.name:
+                    other.name += ", …"
+                other.flags &= event.flags | {"admin"}
+                return
+            if other.flags != event.flags:
                 continue
             if name in other.name.split(", ") or name == other.name:
                 return

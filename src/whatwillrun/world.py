@@ -109,6 +109,7 @@ class Event:
 
 _PROGRAM_FOLDER = re.compile(r"(^|/)s?bin(/[^/]+)?$")
 _PASSING_PLACE = re.compile(r"(?i)^\./|(^|/)(tmp|temp|downloads|public)/|^/dev/shm/")
+_OF_WINDOWS = re.compile(r"(?i)(powershell|pwsh|cmd|curl|tar|git|python|reg|certutil|msiexec|where)\.exe$")
 _HIDDEN_FILE = re.compile(r"^(/tmp|/var/tmp|/dev/shm)/(.*/)?\.\w[^/]*$")
 _SYSTEM_PLACE = re.compile(
     r"(/usr|/s?bin|/etc|/opt|/lib|/system|/library|/applications|c:/windows|c:/program files)/"
@@ -282,6 +283,10 @@ class World:
                      args: tuple[Val, ...] = ()) -> bool:  # fmt: skip
         """Returns False when the file does not come from this script."""
         found = self.origin_of(path.text)
+        bare = not lang and not re.search(r"[/\\]", path.text)
+        bare &= self.profile.system == "linux" or bool(_OF_WINDOWS.match(path.text))
+        if bare and found is not None and found.repository and self.key(path.text) not in self.files:
+            found = None  # a name without a folder is looked for among the programs of the computer
         if found is None:
             if self.lost(path.text) or (lang and not _SYSTEM_PLACE.match(self.key(path.text))):
                 self.gap("unknown_origin", line, path.text)

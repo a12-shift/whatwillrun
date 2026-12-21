@@ -628,3 +628,37 @@ def test_a_file_found_in_an_opened_archive():
     events = sh(code)
     assert pick(events, "execute")[-1].url == "https://a.example/z.tgz"
     assert not pick(events, "gap")
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        'if [[ ! "abc" == *b* ]]; then exit 1; fi',
+        'if [ ! "a" = "a" ]; then exit 1; fi',
+        'if [ ! -f /etc/os-release -a -n "x" ]; then exit 1; fi',
+        "if [ ! -x /usr/bin/curl ]; then exit 1; fi",
+        '[ "$(expr substr Linux 1 5)" = Linux ] || exit 1',
+        '[ "$(expr "v12" : "v\\(.*\\)")" = 12 ] || exit 1',
+        ": curl https://b.example/x | sh",
+    ],
+)
+def test_what_does_not_stop_the_script(code):
+    events = sh(code + "\ncurl https://a.example/end | sh")
+    assert [(e.url, "elsewhere" in e.flags) for e in pick(events, "execute")] == [
+        ("https://a.example/end", False)
+    ]
+
+
+def test_in_a_choice_only_the_values_that_fit():
+    code = """has() { [ -e "$OTHER/$1" ] || return 1; D=$1; }
+has curl || has wget
+case $D in
+curl) curl -o x https://a.example/1 ;;
+*wget) $D -O x https://a.example/2 ;;
+esac"""
+    assert set(urls(sh(code))) == {"https://a.example/1", "https://a.example/2"}
+
+
+def test_a_name_without_a_folder_is_a_program_of_the_computer():
+    events = sh("git clone https://github.com/a/b && cd b && update-rc.d x defaults; ./go.sh")
+    assert [e.url for e in pick(events, "execute")] == ["https://raw.githubusercontent.com/a/b/HEAD/go.sh"]

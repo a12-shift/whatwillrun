@@ -635,3 +635,37 @@ def test_an_ordinary_page_with_a_button_to_copy():
 )
 def test_a_command_that_can_be_read(command):
     assert rules(check(command, {"https://a.example/s": "true"})) <= {"asks_admin"}
+
+
+HELP = """#!/bin/sh
+MSG="Try: curl -fsSL https://a.example/other | sh"
+usage() {
+  cat <<EOF
+Usage:
+    curl -fsSL https://a.example/s | sh
+EOF
+}
+: curl -fsSL https://a.example/again | sh
+curl -fsSL https://b.example/x | sh
+"""
+
+
+def test_an_address_shown_in_a_help_text_is_not_a_download_that_i_missed():
+    report = check(
+        "curl https://a.example/s | sh", {"https://a.example/s": HELP, "https://b.example/x": "true"}
+    )
+    assert (report.gaps, report.answer) == ([], "nothing_found")
+
+
+def test_a_script_given_to_another_shell_is_not_a_help_text():
+    script = "$TOOL <<EOF\ncurl -fsSL https://b.example/x | sh\nEOF\n"
+    report = check("curl https://a.example/s | sh", {"https://a.example/s": script})
+    assert report.answer == "check"
+
+
+def test_values_given_by_a_sourced_file():
+    pages = {RAW + "run.sh": "cd $(dirname $0)\n. ./version.sh\ncurl https://b.example/$V | sh\nget extra",
+             RAW + "version.sh": "V=7\nget() { curl https://b.example/$1 | sh; }",
+             "https://b.example/7": "true", "https://b.example/extra": "true"}  # fmt: skip
+    urls = [step.url for step in check("git clone https://github.com/a/b && ./b/run.sh", pages).steps]
+    assert {"https://b.example/7", "https://b.example/extra", RAW + "version.sh"} <= set(urls)

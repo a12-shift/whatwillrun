@@ -1,0 +1,34 @@
+# Installers measured once, when the tool was finished. Nothing was corrected after looking at them,
+# so this is the number to look at.
+Task | sh -c "$(curl --location https://taskfile.dev/install.sh)" -- -d
+Determinate Nix | curl -fsSL https://install.determinate.systems/nix | sh -s -- install
+Coolify | curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash
+SurrealDB | curl -sSf https://install.surrealdb.com | sh
+Encore | curl -L https://encore.dev/install.sh | bash
+pkgx | curl -fsS https://pkgx.sh | sh
+proto | bash <(curl -fsSL https://moonrepo.dev/install/proto.sh)
+Tilt | curl -fsSL https://raw.githubusercontent.com/tilt-dev/tilt/master/scripts/install.sh | bash
+Flux | curl -s https://fluxcd.io/install.sh | sudo bash
+GHCup | curl --proto '=https' --tlsv1.2 -sSf https://get-ghcup.haskell.org | sh
+Goose migrations | curl -fsSL https://raw.githubusercontent.com/pressly/goose/master/install.sh | sh
+Sentry CLI | curl -sL https://sentry.io/get-cli/ | sh
+Pulumi | curl -fsSL https://get.pulumi.com | sh
+minikube | curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64 && sudo install minikube-linux-amd64 /usr/local/bin/minikube
+AWS CLI | curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip" && unzip awscliv2.zip && sudo ./aws/install
+Google Cloud CLI | curl https://sdk.cloud.google.com | bash
+Azure CLI | curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+Heroku | curl https://cli-assets.heroku.com/install.sh | sh
+NodeSource | curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
+Cursor CLI | curl https://cursor.com/install -fsS | bash
+opencode | curl -fsSL https://opencode.ai/install | bash
+Goose agent | curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash
+Firebase | curl -sL https://firebase.tools | bash
+Pi-hole | curl -sSL https://install.pi-hole.net | bash
+k0s | curl --proto '=https' --tlsv1.2 -sSf https://get.k0s.sh | sudo sh
+RKE2 | curl -sfL https://get.rke2.io | sh -
+fzf | git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf && ~/.fzf/install
+vcpkg | git clone https://github.com/microsoft/vcpkg && ./vcpkg/bootstrap-vcpkg.sh
+Spicetify (Windows) | iwr -useb https://raw.githubusercontent.com/spicetify/cli/main/install.ps1 | iex
+cargo-binstall (Windows) | Set-ExecutionPolicy Unrestricted -Scope Process; iex (iwr "https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.ps1").Content
+proto (Windows) | irm https://moonrepo.dev/install/proto.ps1 | iex
+MoonBit (Windows) | irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
