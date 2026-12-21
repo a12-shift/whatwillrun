@@ -146,6 +146,10 @@ REASONS = {
         "is too complex to be followed to the end",
         "est trop complexe pour être suivi jusqu'au bout",
     ),
+    "reader_failed": (
+        "my reading stopped on an unexpected form",
+        "ma lecture s'est arrêtée sur une forme imprévue",
+    ),
     "too_long": ("I stopped there: too many steps", "je me suis arrêté là : trop d'étapes"),
     "language_not_followed": (
         "I only searched it for known signs, I do not follow this language",

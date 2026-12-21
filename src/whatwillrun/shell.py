@@ -26,8 +26,12 @@ _UNKNOWN = Val.unknown()
 
 
 @cache
+def _language() -> Language:
+    return Language(tree_sitter_bash.language())
+
+
 def _parser() -> Parser:
-    return Parser(Language(tree_sitter_bash.language()))
+    return Parser(_language())  # a parser cannot be shared between threads
 
 
 class _Flow(Exception):
@@ -83,7 +87,8 @@ def _posix(pattern: str, extended: bool) -> str:
     for name, group in {"digit": "0-9", "alpha": "a-zA-Z", "alnum": "a-zA-Z0-9", "space": r"\s",
                         "upper": "A-Z", "lower": "a-z", "blank": r" \t"}.items():  # fmt: skip
         pattern = pattern.replace(f"[:{name}:]", group)
-    return re.sub(r"\[\]", r"[\\]", pattern)
+    pattern = re.sub(r"\[(\^?)\]", r"[\1\\]", pattern)
+    return re.sub(r"\[(\^?)\[", r"[\1\\[", pattern)
 
 
 _WORD = re.compile(

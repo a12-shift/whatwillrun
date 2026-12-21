@@ -30,8 +30,12 @@ MAX_CALLS = 40
 
 
 @cache
+def _language() -> Language:
+    return Language(tree_sitter_powershell.language())
+
+
 def _parser() -> Parser:
-    return Parser(Language(tree_sitter_powershell.language()))
+    return Parser(_language())  # a parser cannot be shared between threads
 
 
 class _Flow(Exception):

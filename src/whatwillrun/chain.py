@@ -132,7 +132,10 @@ class Chain:
             return
         world = World(LINUX if language == "shell" else WINDOWS, reader=lambda url: None)
         world.reader = lambda url: self._content_for(url, world.agents.get(url) or language)
-        languages.read(language, cleaned.text, world)
+        try:
+            languages.read(language, cleaned.text, world)
+        except Exception as error:  # a script made to break the reader must not avoid the answer
+            self._gap("reader_failed", step, 0, type(error).__name__)
         opened = self._hidden(world, step)
         self._events(world, step, opened, language)
 

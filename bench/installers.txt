@@ -1,0 +1,43 @@
+# Install commands copied from the documentation of well known projects.
+# None of them should ever get a STOP.
+uv (Windows) | powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+uv | curl -LsSf https://astral.sh/uv/install.sh | sh
+Bun (Windows) | powershell -c "irm bun.sh/install.ps1|iex"
+Bun | curl -fsSL https://bun.sh/install | bash
+Deno (Windows) | irm https://deno.land/install.ps1 | iex
+Deno | curl -fsSL https://deno.land/install.sh | sh
+Rust | curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+nvm | curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+Homebrew | /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+Docker | curl -fsSL https://get.docker.com | sh
+Ollama | curl -fsSL https://ollama.com/install.sh | sh
+Volta | curl https://get.volta.sh | bash
+pnpm (Windows) | Invoke-WebRequest https://get.pnpm.io/install.ps1 -UseBasicParsing | Invoke-Expression
+pnpm | curl -fsSL https://get.pnpm.io/install.sh | sh -
+Scoop | Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+Chocolatey | Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+Claude Code (Windows) | irm https://claude.ai/install.ps1 | iex
+Claude Code | curl -fsSL https://claude.ai/install.sh | bash
+Starship | curl -sS https://starship.rs/install.sh | sh
+Oh My Zsh | sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+zoxide | curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh
+fnm | curl -fsSL https://fnm.vercel.app/install | bash
+mise | curl https://mise.run | sh
+Poetry | curl -sSL https://install.python-poetry.org | python3 -
+Helm | curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+k3s | curl -sfL https://get.k3s.io | sh -
+Tailscale | curl -fsSL https://tailscale.com/install.sh | sh
+Fly.io (Windows) | pwsh -Command "iwr https://fly.io/install.ps1 -useb | iex"
+Fly.io | curl -L https://fly.io/install.sh | sh
+Atuin | curl --proto '=https' --tlsv1.2 -LsSf https://setup.atuin.sh | sh
+Pixi (Windows) | powershell -ExecutionPolicy Bypass -c "irm -useb https://pixi.sh/install.ps1 | iex"
+Pixi | curl -fsSL https://pixi.sh/install.sh | sh
+chezmoi | sh -c "$(curl -fsLS get.chezmoi.io)"
+just | curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --to ~/bin
+SDKMAN | curl -s "https://get.sdkman.io" | bash
+aider (Windows) | powershell -ExecutionPolicy ByPass -c "irm https://aider.chat/install.ps1 | iex"
+aider | curl -LsSf https://aider.chat/install.sh | sh
+vim-plug | curl -fLo ~/.vim/autoload/plug.vim --create-dirs https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
+Oh My Posh (Windows) | Set-ExecutionPolicy Bypass -Scope Process -Force; Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://ohmyposh.dev/install.ps1'))
+Oh My Posh | curl -s https://ohmyposh.dev/install.sh | bash -s
+Git | winget install --id Git.Git -e --source winget
