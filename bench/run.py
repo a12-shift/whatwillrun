@@ -3,6 +3,8 @@
     python bench/run.py installers    asks the real sites, about a minute
     python bench/run.py attacks       no network at all
 
+With --cache FOLDER, the answers of the sites are kept there and used again the next time.
+
 VirusTotal is not asked here: programs are counted as reached, and their fingerprint as known, so
 that the result does not depend on a key. Set GITHUB_TOKEN to avoid the limit of 60 questions an hour.
 """
@@ -10,18 +12,21 @@ that the result does not depend on a key. Set GITHUB_TOKEN to avoid the limit of
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE.parent / "tests"), str(HERE)]
 
 from whatwillrun.chain import Chain  # noqa: E402
-from whatwillrun.fetch import Fetcher  # noqa: E402
+from whatwillrun.fetch import Fetched, Fetcher  # noqa: E402
 from whatwillrun.github import GitHub  # noqa: E402
 from whatwillrun.reputation import Reputation  # noqa: E402
 from whatwillrun.target import parse  # noqa: E402
@@ -36,18 +41,38 @@ class Known:
         return Reputation("clean", 0, 70)
 
 
+class Remembered:
+    """Keep the answers of the sites on the disk, to measure twice the same thing."""
+
+    def __init__(self, web, folder):
+        self.web, self.folder = web, folder
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def get(self, url, agent="", headers=None):
+        place = self.folder / hashlib.sha256(f"{agent} {url}".encode()).hexdigest()[:32]
+        if place.exists():
+            kept = json.loads(place.read_text(encoding="utf-8"))
+            return Fetched(**kept | {"data": base64.b64decode(kept["data"])})
+        page = self.web.get(url, agent, headers)
+        if page.error in ("", "too_big", "http_404"):
+            kept = asdict(page) | {"data": base64.b64encode(page.data).decode()}
+            place.write_text(json.dumps(kept), encoding="utf-8")
+        return page
+
+
 def follow(command, web):
     started = time.monotonic()
     report = Chain(web, Known(), GitHub(web, os.environ.get("GITHUB_TOKEN", ""))).follow(parse(command))
     return report, time.monotonic() - started
 
 
-def installers():
+def installers(cache=None):
     rows = [row.split(" | ", 1) for row in (HERE / "installers.txt").read_text(encoding="utf-8").splitlines()
             if row and not row.startswith("#")]  # fmt: skip
 
     def one(row):
-        report, seconds = follow(row[1], Fetcher(max_bytes=3_000_000, timeout=10, max_seconds=15))
+        web = Fetcher(max_bytes=1_500_000, timeout=8, max_seconds=10)
+        report, seconds = follow(row[1], Remembered(web, cache) if cache else web)
         steps = [step for step in report.steps if not step.elsewhere]
         missed = [f"{step.name}: {step.reason}" for step in steps if step.reason not in REACHED]
         only_size = report.answer == "check" and not missed and not report.gaps and not report.reasons
@@ -61,11 +86,11 @@ def installers():
             "seconds": round(seconds, 1),
         }
 
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(12) as pool:
         return list(pool.map(one, rows))
 
 
-def attacks():
+def attacks(cache=None):
     from attacks import ATTACKS
     from web import FakeWeb
 
@@ -85,8 +110,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=("installers", "attacks"))
     parser.add_argument("--json", type=Path, help="also write the results here")
+    parser.add_argument("--cache", type=Path, help="keep the pages of the sites in this folder")
     options = parser.parse_args()
-    results = {"installers": installers, "attacks": attacks}[options.what]()
+    results = {"installers": installers, "attacks": attacks}[options.what](options.cache)
     for row in results:
         details = "; ".join([*row["signals"], *row["missed"]])
         print(f"{row['answer']:<14} {row['name']:<28} {row['steps']:>2} steps {row['seconds']:>5}s  {details[:150]}")

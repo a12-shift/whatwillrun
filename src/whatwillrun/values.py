@@ -42,7 +42,7 @@ def known(text: object) -> Val:
 
 def _tidy(options: Iterable[str]) -> tuple[str, ...]:
     unique = list(dict.fromkeys(option[:MAX_LENGTH] for option in options))
-    unique.sort(key=lambda option: HOLE in option)
+    unique.sort(key=lambda option: (not option, HOLE in option))  # the most useful value first
     return tuple(unique[:MAX_OPTIONS]) or (HOLE,)
 
 

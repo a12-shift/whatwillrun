@@ -6,7 +6,7 @@ import codecs
 import contextlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from fnmatch import translate
 from functools import cache
 from typing import Any
@@ -56,7 +56,13 @@ _QUIET = {
 _USUAL = {
     "curl", "tar", "unzip", "gzip", "uname", "mktemp", "chmod", "mkdir", "rm", "rmdir", "sed", "grep",
     "awk", "tr", "cut", "head", "tail", "cat", "sha256sum", "id", "sudo", "bash", "sh", "git", "openssl",
-    "install", "mv", "cp", "ln", "dirname", "basename", "printf", "xz", "systemctl", "local", "find",
+    "install", "mv", "cp", "ln", "dirname", "basename", "printf", "xz", "systemctl", "local", "find", "tee",
+    "xargs", "touch", "sort", "uniq", "wc", "date", "env", "expr", "seq", "sleep", "realpath", "readlink",
+    "stat", "ps", "ldd", "getconf", "which", "apt-get", "dpkg", "python3", "perl", "gpg", "bzip2", "cmp",
+}  # fmt: skip
+_FOLDERS = {
+    "/", "/tmp", "/etc", "/usr", "/usr/bin", "/usr/local/bin", "/bin", "/home/user", "/run/systemd/system",
+    "/bin/systemctl", "/usr/bin/systemctl", "/bin/bash", "/bin/sh", "/usr/bin/env",
 }  # fmt: skip
 _ENDINGS = {
     "gunzip", "gzip", "zcat", "zstd", "unzstd", "xz", "unxz", "xzcat", "bzip2", "bunzip2", "lz4", "sort",
@@ -123,12 +129,12 @@ def _repair(text: str, root: Node) -> str:
 
 
 class Reader:
-    def __init__(self, text: str, world: World):
+    def __init__(self, text: str, world: World, arguments: Sequence[Val] = ()):
         self.text = text.replace("\r\n", "\n")
         self.world = world
         self.scopes: list[dict[str, Any]] = [{k: known(v) for k, v in world.profile.variables.items()}]
         self.functions: dict[str, Node] = {}
-        self.arguments: list[Val] = []
+        self.arguments: list[Val] = list(arguments)
         self.status: bool | None = True
         self.steps = self.first_line = self.files = 0
         self.reached: set[int] = set()
@@ -136,7 +142,9 @@ class Reader:
         self.called: set[str] = set()
         self.active: list[str] = []
         self.trees: list[Any] = []
-        self.returns: list[list[Val]] = []  # what the functions being read may have printed
+        # How the functions being read may already have ended: values, text printed, status.
+        self.returns: list[list[tuple[list[dict[str, Any]], Val, bool | None]]] = []
+        self.breaks: list[list[tuple[list[dict[str, Any]], Val]]] = []  # the same for the loops
 
     # Walking
 
@@ -233,7 +241,7 @@ class Reader:
 
     @staticmethod
     def _lines(outputs: list[Val]) -> Val:
-        kept = [output for output in outputs if output.text]
+        kept = [output for output in outputs if any(output.options)]
         if len(kept) > 1:
             kept = [output for output in kept if output.text.strip(HOLE + "\n")] or kept[:1]
         return join(*kept) if kept else _NOTHING
@@ -253,6 +261,8 @@ class Reader:
             return list(self.arguments)
         if name == "#":
             return known(len(self.arguments))
+        if name in ("BASH_VERSION", "BASH") and self._find(name) is None:
+            return Val((HOLE, ""))  # sh does not have it, bash does
         if name in "?$!-_":
             return {"?": known({True: "0", False: "1"}.get(self.status, HOLE))}.get(name, _UNKNOWN)
         scope = self._find(name)
@@ -336,7 +346,7 @@ class Reader:
         value = self.word(node)
         if quoted or node.type not in ("simple_expansion", "expansion", "command_substitution"):
             return [value]
-        if value.origin or not value.is_known or (value.text and not re.search(r"\s", value.text)):
+        if value.origin or (value.text and not re.search(r"\s", value.text)):
             return [value]
         return [known(part) for part in value.text.split()]
 
@@ -345,6 +355,8 @@ class Reader:
             return _NOTHING
         kind = node.type
         text = self.source(node)
+        if kind.endswith(("expansion", "substitution")):
+            text = text.lstrip()  # the grammar puts the spaces before "$b" inside its node
         if kind == "raw_string":
             return self.literal(text[1:-1], node)
         if kind == "string":
@@ -402,11 +414,11 @@ class Reader:
         for child in node.named_children:
             if child.type in ("string_content", "heredoc_content") or child.start_byte < start:
                 continue
-            between(child.start_byte)
+            between(child.end_byte - len(child.text.lstrip()))
             parts.append(self.word(child))
             start = child.end_byte
         between(end)
-        value = join(*[part for part in parts if part.text] or [_NOTHING])
+        value = join(*[part for part in parts if part != _NOTHING] or [_NOTHING])
         if quoted and "$" not in self.source(node) and "`" not in self.source(node):
             return self.literal(value.text, node)
         return value
@@ -432,13 +444,18 @@ class Reader:
             return join(known(before.strip("\"'")), self.word(inner), known(after.strip("\"'")))
         if text[:1] == text[-1:] == "'" and len(text) > 1:
             return known(text[1:-1])
-        text = text.replace('"', "")
+        text = re.sub(r'(?<!\\)"', "", text)
+        if re.search(r"\$\{(?!\w+\})", text):
+            inside = self._parse(f'x="{text}"')
+            found = next((n for n in inside.children[0].named_children if n.type == "string"), None)
+            if found is not None and found.end_byte == inside.end_byte:
+                return self.word(found)
         parts, last = [], 0
         for match in re.finditer(r"\$(?:\{(\w+)\}|(\w+))", text):
             parts += [known(text[last : match.start()]), self.text_of(match[1] or match[2])]
             last = match.end()
         parts.append(known(self._bare(text[last:]) if not last else text[last:]))
-        return join(*[part for part in parts if part.text] or [_NOTHING])
+        return join(*[part for part in parts if part != _NOTHING] or [_NOTHING])
 
     def expansion(self, node: Node, text: str) -> Val:
         found = re.fullmatch(
@@ -476,7 +493,8 @@ class Reader:
                 self.set(name, result)
             return result
         if change in (":+", "+"):
-            return self.plain(rest, node) if value.text else _NOTHING
+            other = self.plain(rest, node) if value.text else _NOTHING
+            return union(other, _NOTHING) if other.text and "" in value.options else other
         if change in (":?", "?"):
             return value
         if not value.is_known:
@@ -537,41 +555,56 @@ class Reader:
     def fork(self, choices: list[Callable[[], Val]]) -> Val:
         """The outcome is unknown: follow every side, then keep all the possible values."""
         before, cwd = [dict(scope) for scope in self.scopes], self.world.cwd
-        ends: list[list[dict[str, Any]]] = []
-        outputs: list[Val] = []
-        places: list[str] = []
-        flow: _Flow | None = None
+        ends: list[tuple[list[dict[str, Any]], Val, str]] = []
+        stops: list[tuple[list[dict[str, Any]], _Flow]] = []
         for choice in choices:
             self.scopes, self.world.cwd = [dict(scope) for scope in before], cwd
             try:
-                outputs.append(choice())
-                ends.append(self.scopes)
-                places.append(self.world.cwd)
+                output = choice()
+                ends.append((self.scopes, output, self.world.cwd))
             except _Flow as stop:
-                if stop.kind in ("break", "continue"):
-                    outputs.append(stop.output)
-                if flow and flow.kind == "return":
-                    if stop.kind == "return" and stop.output.text:
-                        flow.output = union(flow.output, stop.output) if flow.output.text else stop.output
-                        flow.status = flow.status if flow.status == stop.status else None
-                else:
-                    flow = stop
-        if not ends:
-            raise flow or _Flow("exit")
-        if flow is not None and flow.kind == "return" and flow.output.text and self.returns:
-            self.returns[-1].append(flow.output)
+                stops.append((self.scopes, stop))
+        loops = [(scopes, stop.output, cwd) for scopes, stop in stops if stop.kind in ("break", "continue")]
+        returns = [(scopes, stop.output, stop.status) for scopes, stop in stops if stop.kind == "return"]
+        if (ends or loops) and self.returns:
+            self.returns[-1] += returns
+        if ends and self.breaks:
+            self.breaks[-1] += [(scopes, stop.output) for scopes, stop in stops if stop.kind == "break"]
+            loops = [(scopes, stop.output, cwd) for scopes, stop in stops if stop.kind == "continue"]
+        going = [*ends, *loops] if ends else loops or returns
+        if not going:
+            raise stops[0][1] if stops else _Flow("exit")
+        self.scopes = self._merge([scopes for scopes, *_ in going])
+        output = self._either([text for _, text, _ in going])
+        if ends:
+            self.world.cwd = ends[0][2]
+            self.status = None
+            return output
+        flow = next(stop for _, stop in stops if (stop.kind == "return") != bool(loops) and stop.kind != "exit")
+        flow.output = output
+        if not loops and any(status != flow.status for *_, status in returns):
+            flow.status = None
+        raise flow
+
+    @staticmethod
+    def _merge(ends: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+        """All the values that the variables may have after several ways of getting there."""
         merged = ends[0]
-        self.world.cwd = places[0]
         for other in ends[1:]:
-            for mine, theirs in zip(merged, other, strict=True):
-                for name, found in theirs.items():
-                    old = mine.get(name, _NOTHING)
-                    if old is not found and old != found:
-                        both = isinstance(old, Val) and isinstance(found, Val)
-                        mine[name] = union(old, found) if both and old.text else found
-        self.scopes = merged
-        self.status = None
-        kept = [output for output in outputs if output.text]
+            for mine, theirs in zip(merged, other, strict=False):
+                for name in {**mine, **theirs}:
+                    old, found = mine.get(name, _NOTHING), theirs.get(name, _NOTHING)
+                    if old is found or old == found:
+                        continue
+                    if not isinstance(old, Val) or not isinstance(found, Val):
+                        mine[name] = found if name in theirs else old
+                    else:  # the empty text comes last: it says that the value may be missing
+                        mine[name] = union(old, found) if old.text else union(found, old)
+        return merged
+
+    @staticmethod
+    def _either(outputs: list[Val]) -> Val:
+        kept = [output for output in outputs if any(output.options)]
         return union(*kept) if kept else _NOTHING
 
     def test(self, nodes: list[Node]) -> bool | None:
@@ -657,10 +690,13 @@ class Reader:
             return _NOTHING
         return choices[0]() if len(choices) == 1 and done else self.fork(choices)
 
-    def _turn(self, body: Node | None, pipe: Val | None, outputs: list[Val]) -> bool:
+    def _turn(self, body: Node | None, pipe: Val | None, outputs: list[Val],
+              stopped: list[tuple[list[dict[str, Any]], Val]]) -> bool:  # fmt: skip
         """Run the body of a loop once. False when the loop must stop."""
         if body is None:
             return False
+        before = len(outputs)
+        self.breaks.append([])
         try:
             outputs.append(self.run(body, pipe))
         except _Flow as flow:
@@ -669,7 +705,16 @@ class Reader:
                 raise
             outputs.append(flow.output)
             return flow.kind == "continue"
+        finally:
+            for scopes, output in self.breaks.pop():
+                stopped.append((scopes, self._lines([*outputs[:before], output])))
         return True
+
+    def _after(self, outputs: list[Val], stopped: list[tuple[list[dict[str, Any]], Val]]) -> Val:
+        """The end of a loop that may have stopped before its last turn."""
+        if stopped:
+            self.scopes = self._merge([self.scopes, *[scopes for scopes, _ in stopped]])
+        return self._either([self._lines(outputs), *[output for _, output in stopped]])
 
     def n_for_statement(self, node: Node, pipe: Val | None = None) -> Val:
         body = node.child_by_field_name("body")
@@ -677,27 +722,30 @@ class Reader:
         given = node.children_by_field_name("value")
         items = [value for part in given for value in self.words(part)] if given else list(self.arguments)
         outputs: list[Val] = []
+        stopped: list[tuple[list[dict[str, Any]], Val]] = []
         if not items:
             self._skip(body)
         for item in items[:MAX_TURNS]:
             self.set(name, item)
-            if not self._turn(body, pipe, outputs):
+            if not self._turn(body, pipe, outputs, stopped):
                 break
-        return self._lines(outputs)
+        return self._after(outputs, stopped)
 
     def n_c_style_for_statement(self, node: Node, pipe: Val | None = None) -> Val:
         for start in node.children_by_field_name("initializer"):
             if start.type == "variable_assignment":
                 self.assign(start)
         outputs: list[Val] = []
-        self._turn(node.child_by_field_name("body"), pipe, outputs)
-        return self._lines(outputs)
+        stopped: list[tuple[list[dict[str, Any]], Val]] = []
+        self._turn(node.child_by_field_name("body"), pipe, outputs, stopped)
+        return self._after(outputs, stopped)
 
     def n_while_statement(self, node: Node, pipe: Val | None = None) -> Val:
         body = node.child_by_field_name("body")
         until = node.children[0].type == "until"
         condition = node.children_by_field_name("condition")
         outputs: list[Val] = []
+        stopped: list[tuple[list[dict[str, Any]], Val]] = []
         lines = pipe.text.splitlines() if pipe is not None and pipe.is_known and not pipe.origin else None
         reads = "read" in " ".join(self.source(part) for part in condition).split()
         for turn in range(MAX_TURNS):
@@ -710,16 +758,20 @@ class Reader:
             truth = self.status
             if truth is None or (reads and lines is None):
                 self.fork(
-                    [lambda: (self._turn(body, None, outputs) and _NOTHING) or _NOTHING, lambda: _NOTHING]
+                    [
+                        lambda: (self._turn(body, None, outputs, stopped) and _NOTHING) or _NOTHING,
+                        lambda: _NOTHING,
+                    ]
                 )
                 break
             if truth == until:
                 self._skip(body)
                 break
-            if not self._turn(body, None if reads else pipe, outputs) or (truth and turn >= 3 and not reads):
+            going = self._turn(body, None if reads else pipe, outputs, stopped)
+            if not going or (truth and turn >= 3 and not reads):
                 break
         self.status = True
-        return self._lines(outputs)
+        return self._after(outputs, stopped)
 
     def n_list(self, node: Node, pipe: Val | None = None) -> Val:
         left, sign, *rest = [c for c in node.children if c.is_named or c.type in ("&&", "||")]
@@ -728,8 +780,16 @@ class Reader:
             return first
         truth = self.status
         if truth is None:
-            second = self.fork([lambda: self.run(rest[0], pipe), lambda: _NOTHING])
-            self.status = None
+            ends: list[bool | None] = []
+
+            def follow() -> Val:
+                output = self.run(rest[0], pipe)
+                ends.append(self.status)
+                return output
+
+            second = self.fork([follow, lambda: _NOTHING])
+            # "unknown && false" is false, "unknown || true" is true
+            self.status = ends[0] if ends and ends[0] == (sign.type == "||") else None
             return self._lines([first, second])
         if truth == (sign.type == "&&"):
             return self._lines([first, self.run(rest[0], pipe)])
@@ -787,10 +847,10 @@ class Reader:
             empty = {None if HOLE in option else not option for option in first.options}
             return None if len(empty) > 1 or None in empty else empty.pop() == (sign == "-z")
         if len(values) == 1:
-            if (
-                sign in ("-f", "-e", "-s", "-r", "-x", "-d", "-w")
-                and self.world.key(first.text) in self.world.files
-            ):
+            path = self.world.key(first.text)
+            if sign in ("-d", "-w") and path in _FOLDERS:
+                return True
+            if sign in ("-f", "-e", "-s", "-r", "-x", "-d", "-w") and path in {*self.world.files, *_FOLDERS}:
                 return True
             return False if sign in ("-f", "-e", "-d", "-s", "-x", "-r") and not first.text else None
         a, b = _single(first), _single(values[1])
@@ -852,28 +912,38 @@ class Reader:
         self.active.append(name)
         self.returns.append([])
         depth = len(self.scopes)
+        last: list[tuple[list[dict[str, Any]], Val, bool | None]] = []
         try:
             body = self.functions[name]
             self.reached.add(body.id)
             self.status = True
             output = self.block(body, pipe) if body.type == "compound_statement" else self.run(body, pipe)
+            last = [(self.scopes, output, self.status)]
         except _Flow as flow:
-            if flow.kind != "return":
+            if flow.kind == "return":
+                last = [(self.scopes, flow.output, flow.status)]
+            elif not self.returns[-1]:
                 raise
-            self.status, output = flow.status, flow.output
         finally:
-            del self.scopes[depth - 1 :]
             self.active.pop()
             self.arguments = saved
-            earlier = self.returns.pop()
-        return union(*earlier, output) if earlier and output.text else earlier[0] if earlier else output
+            ends = [*last, *self.returns.pop()]
+            if ends:
+                self.scopes = self._merge([scopes for scopes, *_ in ends])
+            del self.scopes[depth - 1 :]
+        self.status = ends[0][2] if len({status for *_, status in ends}) == 1 else None
+        return self._either([output for _, output, _ in ends])
 
     # Commands
 
     def n_pipeline(self, node: Node, pipe: Val | None = None) -> Val:
-        for child in node.named_children:
-            if child.type != "comment":
-                pipe = self.run(child, pipe)
+        parts = [child for child in node.named_children if child.type != "comment"]
+        opposite = bool(parts) and parts[0].type == "negated_command"  # "! a | b" is "! (a | b)"
+        for child in parts:
+            self.reached.add(child.id)
+            pipe = self.run(child.named_children[-1] if child is parts[0] and opposite else child, pipe)
+        if opposite and self.status is not None:
+            self.status = not self.status
         return pipe or _NOTHING
 
     def n_redirected_statement(self, node: Node, pipe: Val | None = None) -> Val:
@@ -910,6 +980,9 @@ class Reader:
             value = known(self.source(body))
         else:
             value = self._pieces(body, body.start_byte, body.end_byte, quoted=True)
+            if any(re.search(r"\$[\w{(]", self.source(c)) for c in body.named_children if c.type == "heredoc_content"):
+                text = self.source(body).replace('"', '\\"')  # missed by the grammar after a new line
+                value = self.plain(text, body) if "$(" not in text else value
         if any(child.type == "<<-" for child in node.children):
             value = _each(value, lambda text: re.sub(r"(?m)^\t+", "", text))
         return value
@@ -991,7 +1064,7 @@ class Reader:
         name = program.text
         if name in self.functions:
             return self.call(name, args, pipe)
-        if name in ("command", "builtin", "exec", "sudo", "doas", "env", "time", "nohup", "xargs"):
+        if name in ("command", "builtin", "exec", "sudo", "doas", "env", "time", "nohup", "xargs", "busybox"):
             handled = self._launcher(name, args, pipe, line)
             if handled is not None:
                 return handled
@@ -1077,7 +1150,7 @@ class Reader:
                 parts.append(known(text.replace("\\n", "\n").replace("\\t", "\t")))
         if given and "%" in template and len(given) < 50:
             parts += [part for extra in given for part in (extra, known("\n"))]
-        value = join(*[part for part in parts if part.text] or [_NOTHING])
+        value = join(*[part for part in parts if part != _NOTHING] or [_NOTHING])
         if target:
             self.set(target, value)
             return _NOTHING
@@ -1163,9 +1236,49 @@ class Reader:
             self.first_line = outer
 
     def c_source(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        found = self.world.origin_of(args[0].text) if args else None
+        if found is not None and found.text is not None and not found.url and len(self.trees) <= 60:
+            outer, self.first_line = self.first_line, line - 1
+            try:
+                return self.block(self._parse(found.text), pipe)  # the script gets its values
+            finally:
+                self.first_line = outer
         if args:
             self.world.execute_path(args[0], line, lang="shell")
         return _NOTHING
+
+    def c_getopts(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        """The next option given to the script."""
+        place = self.get("OPTIND").text or "1"
+        index = int(place) - 1 if place.isdigit() else 0
+        self.status = False
+        if len(args) < 2 or index >= len(self.arguments):
+            return _NOTHING
+        option = re.fullmatch(r"-(\w)(.*)", self.arguments[index].text, re.DOTALL)
+        if not option:
+            return _NOTHING
+        takes = f"{option[1]}:" in args[0].text
+        glued = known(option[2]) if option[2] else None
+        following = self.arguments[index + 1] if index + 1 < len(self.arguments) else _NOTHING
+        self.set("OPTARG", (glued or following) if takes else _NOTHING)
+        self.set("OPTIND", known(index + (3 if takes and glued is None else 2)))
+        self.set(args[1].text, known(option[1] if option[1] in args[0].text else "?"))
+        self.status = True
+        return _NOTHING
+
+    def c_getconf(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        return known("64\n") if args and args[0].text == "LONG_BIT" else _UNKNOWN
+
+    def c_dpkg(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if any(arg.text == "--print-architecture" for arg in args):
+            return known("amd64\n")
+        installed = next((a for o, a in zip(args, args[1:], strict=False) if o.text in ("-i", "--install")), None)
+        if installed is not None:
+            self.world.execute_path(installed, line)
+        return _UNKNOWN
+
+    def c_arch(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        return known("x86_64\n")
 
     def c_rm(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         if any(re.search(r"\.(ba|z)sh_history$|/var/log(/|$)", arg.text) for arg in args):
@@ -1209,7 +1322,7 @@ class Reader:
         return _each(args[0], lambda o: o.rstrip("/").rsplit("/", 1)[-1].removesuffix(ending))
 
     def c_dirname(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        return _each(args[0], lambda o: o.rpartition("/")[0] or ".") if args else _UNKNOWN
+        return _each(args[0], lambda o: o.rpartition("/")[0] or (o if HOLE in o else ".")) if args else _UNKNOWN
 
     def c_rev(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         if pipe is None or not pipe.is_known:
@@ -1247,6 +1360,9 @@ class Reader:
         value = self._input(args, pipe, 1)
         if not scripts or not value.is_known:
             return Val.unknown()
+        letters = re.match(r"y([/|#,:!@])((?:(?!\1).)+)\1((?:(?!\1).)+)\1$", scripts[0])
+        if letters and len(letters[2]) == len(letters[3]):
+            return _each(value, lambda o: o.translate(str.maketrans(letters[2], letters[3])))
         steps = re.findall(r"s([/|#,:!@])((?:\\.|(?!\1).)*)\1((?:\\.|(?!\1).)*)\1([gpI]*)", scripts[0])
         if not steps:
             return _UNKNOWN
@@ -1310,6 +1426,9 @@ class Reader:
 
     def c_awk(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         text = " ".join(arg.text for arg in args)
+        way = re.search(r"\{\s*print\s+to(lower|upper)\(\$0\)\s*;?\s*\}", text)
+        if way and pipe is not None and pipe.is_known:
+            return _each(pipe, str.lower if way[1] == "lower" else str.upper)
         field = re.search(r"\{\s*print\s+\$(\d+)\s*;?\s*(?:exit\s*)?\}", text)
         separator = re.search(r"-F\s*(\S)", text)
         if pipe is None or not pipe.is_known or not field:

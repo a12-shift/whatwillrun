@@ -146,6 +146,10 @@ REASONS = {
         "is too complex to be followed to the end",
         "est trop complexe pour être suivi jusqu'au bout",
     ),
+    "download_not_followed": (
+        "a download is written here, but I did not manage to follow it",
+        "un téléchargement est écrit ici, mais je n'ai pas réussi à le suivre",
+    ),
     "reader_failed": (
         "my reading stopped on an unexpected form",
         "ma lecture s'est arrêtée sur une forme imprévue",

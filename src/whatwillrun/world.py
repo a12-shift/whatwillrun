@@ -20,6 +20,7 @@ class Profile:
 
     system: str
     variables: dict[str, str]
+    files: dict[str, str] = field(default_factory=dict)
 
 
 _HOME = r"C:\Users\user"
@@ -64,13 +65,18 @@ LINUX = Profile(
         "HOSTTYPE": "x86_64",
         "MACHTYPE": "x86_64-pc-linux-gnu",
         "IFS": " ",
-        "BASH": "/bin/bash",
-        "BASH_VERSION": "5.2.21(1)-release",
         "EUID": "1000",
         "UID": "1000",
         "HOSTNAME": "pc",
         "LANG": "en_US.UTF-8",
         "PATH": "/usr/local/bin:/usr/bin:/bin",
+    },
+    {
+        "/etc/os-release": 'PRETTY_NAME="Ubuntu 24.04.1 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\n'
+        'VERSION="24.04.1 LTS (Noble Numbat)"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\n'
+        "UBUNTU_CODENAME=noble\n",
+        "/etc/lsb-release": "DISTRIB_ID=Ubuntu\nDISTRIB_RELEASE=24.04\nDISTRIB_CODENAME=noble\n",
+        "/etc/debian_version": "trixie/sid\n",
     },
 )
 
@@ -94,6 +100,7 @@ class Event:
     flags: frozenset[str] = frozenset()
     others: tuple[str, ...] = ()  # the same address on other computers
     agent: str = ""  # the name that the script gives itself when it asks for a page
+    args: tuple[Val, ...] = ()  # what is given to the script that runs
 
 
 _RARE = re.compile(r"(?i)arm|aarch64|i[36]86|(?<!\d)386|x86(?![_-]64)|win32(?!-x64)|musl|baseline"
@@ -103,7 +110,7 @@ _RARE = re.compile(r"(?i)arm|aarch64|i[36]86|(?<!\d)386|x86(?![_-]64)|win32(?!-x
 def _usual(url: Val) -> Val:
     """Put first the address that most computers would get, with the http:// that programs add."""
     options = [f"http://{o}" if re.match(r"(?i)(?!localhost)[\w-]+(\.[\w-]+)*\.[a-z]{2,}(/|:\d|\?|$)", o) else o
-               for o in url.options]  # fmt: skip
+               for o in url.options if o] or [""]  # fmt: skip
     options = sorted(options, key=lambda o: (HOLE in o, len(_RARE.findall(o))))
     return Val(tuple(options), url.origin)
 
@@ -137,6 +144,10 @@ class World:
     agent: str = ""  # the name given by the next request
     agents: dict[str, str] = field(default_factory=dict)
     outer_line: int = 0  # when a command is read inside another one, the line of the outer one
+
+    def __post_init__(self) -> None:
+        for path, text in self.profile.files.items():
+            self.files.setdefault(path, _File(text=text))
 
     def emit(self, kind: str, line: int, flags: frozenset[str] = frozenset(), **data) -> None:
         data["agent"] = self.agents.get(data.get("url", ""), "")
@@ -205,7 +216,8 @@ class World:
 
     # Running
 
-    def execute_path(self, path: Val, line: int, flags: frozenset[str] = frozenset(), lang: str = "") -> bool:
+    def execute_path(self, path: Val, line: int, flags: frozenset[str] = frozenset(), lang: str = "",
+                     args: tuple[Val, ...] = ()) -> bool:  # fmt: skip
         """Returns False when the file does not come from this script."""
         found = self.origin_of(path.text)
         if found is None:
@@ -213,21 +225,23 @@ class World:
         own = found.text is not None and not found.url
         lang = lang or (_language(path.text, found.text or "") if own else "")
         self.emit("execute", line, flags, url=found.url, path=path.text, member=found.member,
-                  text=found.text, lang=lang)  # fmt: skip
+                  text=found.text, lang=lang, args=args)  # fmt: skip
         if own:
-            self._read_inside(found.text or "", lang, line, flags)
+            self._read_inside(found.text or "", lang, line, flags, args)
         return True
 
-    def execute_text(self, code: Val, lang: str, line: int, flags: frozenset[str] = frozenset()) -> None:
+    def execute_text(self, code: Val, lang: str, line: int, flags: frozenset[str] = frozenset(),
+                     args: tuple[Val, ...] = ()) -> None:  # fmt: skip
         text = code.text if code.is_known else None
         if text is not None and not text.strip():
             return
         detail = "" if text is not None else code.text
-        self.emit("execute", line, flags, url=code.origin, text=text, lang=lang, detail=detail)
+        self.emit("execute", line, flags, url=code.origin, text=text, lang=lang, detail=detail, args=args)
         if text is not None and not code.origin:
-            self._read_inside(text, lang, line, flags)
+            self._read_inside(text, lang, line, flags, args)
 
-    def _read_inside(self, text: str, lang: str, line: int, flags: frozenset[str]) -> None:
+    def _read_inside(self, text: str, lang: str, line: int, flags: frozenset[str],
+                     args: tuple[Val, ...] = ()) -> None:  # fmt: skip
         """A command given to another program, or a script that the script wrote itself."""
         from . import languages
 
@@ -238,7 +252,7 @@ class World:
         self.outer_line = self.outer_line or line
         self.depth += 1
         try:
-            languages.read(lang, text, self)
+            languages.read(lang, text, self, args)
         finally:
             self.marks, self.cwd, self.outer_line = saved
             self.depth -= 1

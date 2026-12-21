@@ -18,7 +18,7 @@ from .rules import check_address, scan_text
 from .sniff import ARCHIVES, PROGRAMS, file_kind, list_archive, read_member, script_language
 from .target import Target
 from .unwrap import open_blob
-from .values import HOLE, show
+from .values import HOLE, Val, show
 from .verdict import decide
 from .world import LINUX, WINDOWS, Event, World
 
@@ -28,6 +28,16 @@ MAX_SECONDS = 90
 MAX_LOOKUPS = 6
 MAX_ELSEWHERE = 4  # steps followed in the code that this computer would not reach
 BIG = 4_000_000  # above this size, the fingerprint given by GitHub is used instead of a download
+_DOWNLOADERS = (
+    r"curl(?:\.exe)?|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|bitsadmin|certutil"
+    r"|(?:new-object |\[)?(?:system\.)?net\.webclient|downloadstring|downloadfile"
+)
+_DOWNLOADER = re.compile(rf"(?i)(?<![\w./-])(?:{_DOWNLOADERS})\b[^\n]*?(https?://|\$|%)")
+_WRITTEN_ADDRESS = re.compile(
+    rf"(?im)(?:^|[|;&({{]|\b(?:then|do|else)\b)[ \t]*(?:sudo\s+|command\s+)*(?:{_DOWNLOADERS})\s[^\n|;]*?"
+    r"(https?://[^\s'\"`$%|;&<>(){}]+)"
+)
+_ONLY_TEXT = re.compile(r"(?i)^\s*(#|::|rem\b|echo\b|printf\b|write-(host|output|warning|error)\b)")
 _PROGRAM_NAME = re.compile(
     r"(?i)\.(exe|msi|msix|scr|dll|zip|7z|rar|tar|tgz|tar\.\w+|gz|xz|zst|dmg|pkg|deb|rpm|appimage|apk|jar|vsix)$"
 )
@@ -118,7 +128,7 @@ class Chain:
 
     # Scripts
 
-    def _script(self, text: str, language: str, step: Step) -> None:
+    def _script(self, text: str, language: str, step: Step, args: tuple[Val, ...] = ()) -> None:
         cleaned = clean(text)
         for note in cleaned.notes:
             self._signal(note.rule, step, note.line, note.evidence)
@@ -133,11 +143,27 @@ class Chain:
         world = World(LINUX if language == "shell" else WINDOWS, reader=lambda url: None)
         world.reader = lambda url: self._content_for(url, world.agents.get(url) or language)
         try:
-            languages.read(language, cleaned.text, world)
+            languages.read(language, cleaned.text, world, args)
         except Exception as error:  # a script made to break the reader must not avoid the answer
             self._gap("reader_failed", step, 0, type(error).__name__)
+        self._missed(cleaned.text, world, step)
         opened = self._hidden(world, step)
         self._events(world, step, opened, language)
+
+    def _missed(self, text: str, world: World, step: Step) -> None:
+        """A download that is written in the script, but that the reader did not see."""
+        seen = [address for event in world.events for address in (event.url, *event.others) if address]
+        rows = [(place, row) for place, row in enumerate(text.splitlines(), 1) if not _ONLY_TEXT.match(row)]
+        if not seen and not any(event.kind in ("gap", "package") for event in world.events):
+            found = next((row for row in rows if _DOWNLOADER.search(row[1])), None)
+            if found:
+                self._gap("download_not_followed", step, found[0], found[1])
+            return
+        for place, row in rows:
+            for match in _WRITTEN_ADDRESS.finditer(row):
+                before = row[: match.start(1)].replace('\\"', "")
+                if before.count('"') % 2 == 0 and not any(match[1] in url for url in seen):
+                    self._gap("download_not_followed", step, place, match[1])
 
     def _content_for(self, url: str, agent: str) -> str | None:
         """The script asks for a page while it is being read."""
@@ -208,6 +234,14 @@ class Chain:
             elif event.kind == "package" and "elsewhere" not in event.flags:
                 self._step("package", step, line=event.line, name=f"{event.name} {event.detail}".strip(),
                            flags=event.flags, reason="" if "store" in event.flags else "package_not_opened")  # fmt: skip
+        for event in world.events:
+            if event.name == "repository" and "elsewhere" not in event.flags and (event.url, "") not in self.done:
+                found = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", event.url)
+                self.done[event.url, ""] = copied = self._step(
+                    "repository", step, line=event.line, name=found[1] if found else show(event.url), url=event.url
+                )
+                if found:
+                    self._project(copied, found[1])
         for event in installs:
             if event.url not in ran and "elsewhere" not in event.flags:
                 ran.add(event.url)
@@ -285,9 +319,9 @@ class Chain:
             step.contacts.append(page.final_url)
         if event.text is not None and event.text != page.text:
             step.kind, step.language = "script", event.lang or script_language(event.text, event.url)
-            self._script(event.text, step.language, step)
+            self._script(event.text, step.language, step, event.args)
             return
-        self._content(step, page.data, event.url, event.lang)
+        self._content(step, page.data, event.url, event.lang, event.args)
         if step.kind == "script" and step.depth <= 2:
             self._compare(step, page, agent)
 
@@ -296,7 +330,7 @@ class Chain:
         program = bool(_PROGRAM_NAME.search(asset.name)) and not event.member
         return program or asset.size > BIG
 
-    def _content(self, step: Step, data: bytes, name: str, language: str) -> None:
+    def _content(self, step: Step, data: bytes, name: str, language: str, args: tuple[Val, ...] = ()) -> None:
         """Read a file according to what it really is."""
         kind = step.file_type = file_kind(data)
         if kind in ARCHIVES and step.member:
@@ -319,7 +353,7 @@ class Chain:
                 step.kind = "page" if step.depth == 0 else "unknown"
                 step.reason = "" if step.depth == 0 else "unknown_language"
                 return
-            self._script(text, step.language, step)
+            self._script(text, step.language, step, args)
             return
         step.kind = "archive" if kind in ARCHIVES else "program"
         self._reputation(step)

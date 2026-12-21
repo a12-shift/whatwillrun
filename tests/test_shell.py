@@ -4,6 +4,8 @@ import pytest
 
 from reading import acts, gaps, pick, read, urls
 
+from whatwillrun.values import HOLE
+
 U = "https://a.example/s.sh"
 
 
@@ -259,3 +261,129 @@ def test_what_an_unknown_text_would_have_given_is_unknown():
         "c=$(f \"$(foo)\" || true)\nif [ -z \"$c\" ]; then exit 1; fi\ncurl https://a.example/x | sh"
     )
     assert not pick(sh(code), "download")[0].flags
+
+
+def test_a_function_that_may_return_before_its_exit_goes_on():
+    code = (
+        "f() { if [ -d /z ]; then d=z; return 0; fi; if q; then d=y; return; fi; exit 1; }\n"
+        "f\ncurl https://a.example/$d | sh"
+    )
+    event = pick(sh(code), "download")[0]
+    assert not event.flags
+    assert {event.url, *event.others} == {"https://a.example/z", "https://a.example/y"}
+
+
+def test_a_value_found_just_before_leaving_a_loop():
+    code = "for c in a b; do if q $c; then found=$c; break; fi; done\ncurl https://a.example/$found"
+    event = pick(sh(code), "download")[0]
+    assert {event.url, *event.others} >= {"https://a.example/a", "https://a.example/b"}
+
+
+def test_the_opposite_of_a_pipeline():
+    code = 'x="a\\nb"\nif ! echo "$x" | grep -q b; then exit 1; fi\ncurl https://a.example/x'
+    assert not pick(sh(code), "download")[0].flags
+
+
+def test_a_script_may_be_read_by_sh_or_by_bash():
+    code = 'if [ -n "${BASH_VERSION+x}" ]; then exit 1; fi\ncurl https://a.example/x'
+    assert not pick(sh(code), "download")[0].flags
+
+
+def test_facts_about_the_computer():
+    code = '. /etc/os-release\ncurl "https://a.example/$ID/$VERSION_ID/$(getconf LONG_BIT)/$(dpkg --print-architecture)"'
+    events = sh(code)
+    assert urls(events) == ["https://a.example/ubuntu/24.04/64/amd64"]
+    assert not pick(events, "execute")
+
+
+def test_a_file_written_by_the_script_gives_its_values():
+    events = sh("echo 'u=https://a.example/x' > v\n. ./v\ncurl $u")
+    assert urls(events) == ["https://a.example/x"]
+
+
+def test_sed_changes_letters():
+    code = "os=$(echo LINUX | sed -e y/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/)\ncurl https://a.example/$os"
+    assert urls(sh(code)) == ["https://a.example/linux"]
+
+
+def test_a_default_value_that_holds_other_values():
+    code = 'R=https://a.example/\nE=.gz\ncurl "${U:-${R%/}/v1/x${E-}}"'
+    assert urls(sh(code)) == ["https://a.example/v1/x.gz"]
+
+
+@pytest.mark.parametrize("options", ["--netrc --connect-timeout 30", "--brand-new-option", "--fail-early -L"])
+def test_the_address_is_found_whatever_the_options(options):
+    assert urls(sh(f"curl {options} https://a.example/x")) == ["https://a.example/x"]
+
+
+def test_an_archive_opened_while_it_arrives():
+    events = sh("curl -L https://a.example/x.tgz | tar -C /opt/t -xz\n/opt/t/run")
+    assert urls(events, "extract") == ["https://a.example/x.tgz"]
+    assert pick(events, "execute")[0].member == "run"
+
+
+def test_options_given_to_the_script():
+    code = (
+        'while getopts ":hb:v:" o; do case $o in h) exit ;; b) d=$OPTARG ;; v) v=$OPTARG ;; esac; done\n'
+        "curl https://a.example/${v:-latest}/${d:-none}"
+    )
+    assert urls(sh(code)) == ["https://a.example/latest/none"]
+    given = sh(f"bash -s -- -v 3 -b /opt <<'E'\n{code}\nE")
+    assert urls(given) == ["https://a.example/3//opt"]
+
+
+def test_many_exits_do_not_hide_what_follows():
+    code = "\n".join(["exit 0"] * 20) + "\ncurl https://a.example/x"
+    assert urls(sh(code)) == ["https://a.example/x"]
+
+
+def test_busybox_runs_other_programs():
+    assert urls(sh("busybox wget -O- http://a.example/x | busybox sh"), "execute") == ["http://a.example/x"]
+
+
+def test_a_command_kept_in_a_variable_with_an_unknown_part():
+    events = sh('cmd="curl -sL -o $(foo) https://a.example/x"\n$cmd && exit 0')
+    assert urls(events) == ["https://a.example/x"]
+
+
+@pytest.mark.parametrize("text", ["$a $b", "${a} ${b}", "$a  $b", "$a $(echo $b)", "$a\n$b"])
+def test_spaces_between_two_values(text):
+    assert urls(sh(f'a=-L; b=https://a.example/x; c="curl {text}"\n$c')) == ["https://a.example/x"]
+
+
+def test_a_loop_that_may_stop_early_keeps_what_it_printed():
+    code = (
+        'good=$(for t in a-b $(uname) c-d; do if [ "$t" = "a-$(foo)" ]; then printf 1; break; fi; done)\n'
+        'if [ "$good" != 1 ]; then exit 1; fi\ncurl https://a.example/x'
+    )
+    assert not pick(sh(code), "download")[0].flags
+
+
+def test_awk_changes_letters():
+    assert urls(sh("curl https://a.example/$(uname -s | awk '{print tolower($0)}')")) == ["https://a.example/linux"]
+
+
+def test_the_folder_of_an_unknown_path_is_unknown():
+    code = 'd=$(dirname $(realpath $(foo)))\nif [ "$d" = . ]; then exit 1; fi\ncurl https://a.example/x'
+    assert not pick(sh(code), "download")[0].flags
+
+
+def test_a_list_that_may_stay_empty():
+    code = 'for t in a b; do if ! has $t; then m="$m $t"; fi; done\nif [ -n "$m" ]; then exit 1; fi\ncurl https://a.example/x'
+    assert not pick(sh(code), "download")[0].flags
+
+
+def test_the_start_of_homebrew():
+    code = 'abort() { printf "%s" "$@"; exit 1; }\nif [ -z "${BASH_VERSION:-}" ]\nthen\n  abort "no"\nfi\ncurl https://a.example/x'
+    assert not pick(sh(code), "download")[0].flags
+
+
+def test_an_unknown_and_an_impossible_condition():
+    code = 'if [ "$(foo)" = 1 ] && [ -n "$NOTHING" ]; then u=; else u=https://a.example/$(foo).gz; fi\ncurl $u'
+    event = pick(sh(code), "download")[0]
+    assert (event.url, event.others) == (f"https://a.example/{HOLE}.gz", ())
+
+
+def test_a_value_that_may_be_missing_is_shown_with_its_content():
+    code = "u=https://a.example/$(foo).gz\nif q; then u=; fi\ncurl $u -o x"
+    assert urls(sh(code)) == [f"https://a.example/{HOLE}.gz"]

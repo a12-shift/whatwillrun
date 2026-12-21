@@ -110,8 +110,14 @@ _CURL_LONG_FLAGS = {
     "--remote-name-all", "--remote-time", "--remote-header-name", "--retry-all-errors",
     "--retry-connrefused", "--show-error", "--silent", "--ssl-no-revoke", "--ssl-reqd",
     "--ssl-revoke-best-effort", "--sslv2", "--sslv3", "--tlsv1", "--tlsv1.0", "--tlsv1.1",
-    "--tlsv1.2", "--tlsv1.3", "--verbose",
-}  # fmt: skip
+    "--tlsv1.2", "--tlsv1.3", "--verbose", "--netrc", "--netrc-optional", "--fail-early", "--tcp-nodelay",
+    "--tcp-fastopen", "--path-as-is", "--raw", "--append", "--use-ascii", "--digest", "--ntlm", "--negotiate",
+    "--http1.0", "--http2-prior-knowledge", "--http3", "--http3-only", "--ca-native", "--crlf", "--next",
+    "--post301", "--post302", "--post303", "--proxytunnel", "--remove-on-error", "--skip-existing", "--clobber",
+    "--styled-output", "--suppress-connect-headers", "--tr-encoding", "--version", "--junk-session-cookies",
+    "--list-only", "--ignore-content-length", "--doh-insecure", "--proxy-insecure", "--disable-epsv", "--xattr",
+}
+_CURL_LONG_WITH_ADDRESS = {"--url", "--proxy", "--referer", "--preproxy", "--doh-url"}  # fmt: skip
 
 
 def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
@@ -129,6 +135,8 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
             if name in _CURL_LONG_FLAGS or name.startswith("--no-"):
                 remote_name |= name.startswith("--remote-name")
                 continue
+            if not glued and name not in _CURL_LONG_WITH_ADDRESS and re.match(r"https?://", following.text):
+                continue  # an option that I do not know, and that takes no value
             value = known(glued) if glued else following
             index += 0 if glued else 1
             if name == "--output":
@@ -297,6 +305,7 @@ def _cmd(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flag
 
 
 def _shell(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    given: list[Val] = []
     for index, arg in enumerate(args):
         text = arg.text
         if re.fullmatch(r"-[a-z]*c", text):
@@ -304,16 +313,18 @@ def _shell(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fl
                 world.execute_text(args[index + 1], "shell", line, flags)
             return Val.unknown()
         if text == "-" or text == "/dev/stdin" or re.fullmatch(r"-[a-z]*s", text):
+            given = args[index + 1 :]
+            given = given[1:] if given and given[0].text == "--" else given
             break
         if text.startswith(("-", "+")):
             continue
         if arg.origin:
             world.execute_text(arg, "shell", line, flags)
         elif pipe is None or not text.startswith(HOLE):
-            world.execute_path(arg, line, flags, "shell")
+            world.execute_path(arg, line, flags, "shell", tuple(args[index + 1 :]))
         return Val.unknown()
     if pipe is not None:
-        world.execute_text(pipe, "shell", line, flags)
+        world.execute_text(pipe, "shell", line, flags, tuple(given))
     return Val.unknown()
 
 
@@ -391,7 +402,7 @@ def _msiexec(world: World, args: list[Val], pipe: Val | None, line: int, flags: 
 def _tar(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
     target = _option(args, "-C", "--directory") or known(".")
     first = args[0].text if args else ""
-    if not (re.match(r"-?[a-zA-Z]*x", first) or any(a.text in ("-x", "--extract") for a in args)):
+    if not (re.match(r"[a-zA-Z]*x", first) or any(re.match(r"-[a-zA-Z]*x|--extract$", a.text) for a in args)):
         return Val.unknown()
     source = _option(args, "-f", "--file")
     for index, arg in enumerate(args[:-1]):
