@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
 
 MAX_HOPS = 5
+KEPT = 80_000_000  # the end of a bigger file is only used for its fingerprint
 AGENTS = {
     "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/143.0.0.0 Safari/537.36",
@@ -79,7 +80,7 @@ class Fetcher:
         offline: bool = False,
         allow_private: bool = False,
         allowed_hosts: set[str] | None = None,
-        max_bytes: int = 150_000_000,
+        max_bytes: int = 600_000_000,
         timeout: float = 15,
         max_seconds: float = 45,
     ):
@@ -178,7 +179,8 @@ class Fetcher:
                 page.data = b"".join(parts)[:1_000_000]
                 return
             digest.update(chunk)
-            parts.append(chunk)
+            if size <= KEPT:
+                parts.append(chunk)
         page.data, page.size, page.sha256, page.complete = b"".join(parts), size, digest.hexdigest(), True
 
 

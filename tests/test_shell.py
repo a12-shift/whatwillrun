@@ -218,3 +218,44 @@ def test_a_program_name_in_the_current_folder_is_not_run_without_its_path():
     events = sh("git clone https://github.com/a/b /o; cd /o; bash -c true; make; ./x")
     assert urls(events, "execute")[-1:] == ["https://raw.githubusercontent.com/a/b/HEAD/x"]
     assert len([e for e in pick(events, "execute") if e.url]) == 1
+
+
+def test_the_most_common_computer_comes_first():
+    code = "t=linux; if grep -q x /proc/y; then t=$t-musl; fi\nu=https://a.example/$t.zip; curl $u"
+    event = pick(sh(code), "download")[0]
+    assert (event.url, event.others) == ("https://a.example/linux.zip", ("https://a.example/linux-musl.zip",))
+
+
+def test_a_value_that_may_be_empty_is_not_taken_for_empty():
+    code = "if q; then c=$(foo); fi\nif [ -z \"$c\" ]; then exit 1; fi\ncurl https://a.example/x | sh"
+    assert not pick(sh(code), "download")[0].flags
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (".tag_name", "v3"),
+        (".assets[0].name", "x"),
+        ('.p["linux-x64"].sum // empty', "abc"),
+        (".assets[] | .name", "x"),
+        (".none // empty", ""),
+    ],
+)
+def test_a_value_taken_from_json(path, value):
+    page = '{"tag_name": "v3", "assets": [{"name": "x"}], "p": {"linux-x64": {"sum": "abc"}}}'
+    events = sh(f"j=$(curl -s https://b.example/j); v=$(echo \"$j\" | jq -r '{path}'); curl https://a.example/$v",
+                {"https://b.example/j": page})  # fmt: skip
+    assert urls(events)[-1] == f"https://a.example/{value}"
+
+
+def test_an_address_without_its_beginning():
+    assert urls(sh("curl a.example/x")) == ["http://a.example/x"]
+    assert urls(read("powershell", "irm a.example/x | iex")) == ["http://a.example/x"]
+
+
+def test_what_an_unknown_text_would_have_given_is_unknown():
+    code = (
+        "f() { if [[ $1 =~ x([0-9]+) ]]; then echo \"${BASH_REMATCH[1]}\"; return 0; fi; return 1; }\n"
+        "c=$(f \"$(foo)\" || true)\nif [ -z \"$c\" ]; then exit 1; fi\ncurl https://a.example/x | sh"
+    )
+    assert not pick(sh(code), "download")[0].flags

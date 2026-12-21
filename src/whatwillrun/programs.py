@@ -158,8 +158,6 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
             urls.append(arg)
     result = Val.unknown()
     for url in urls:
-        if "://" not in url.text and not url.text.startswith(HOLE):
-            url = join(known("https://"), url) if "." in url.text else url
         if sends:
             world.emit("upload", line, url=url.text)
         elif output is not None and output.text not in ("-", "/dev/stdout"):

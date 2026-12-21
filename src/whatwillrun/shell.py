@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import contextlib
+import json
 import re
 from collections.abc import Callable
 from fnmatch import translate
@@ -330,7 +331,7 @@ class Reader:
         value = self.word(node)
         if quoted or node.type not in ("simple_expansion", "expansion", "command_substitution"):
             return [value]
-        if value.origin or not value.is_known:
+        if value.origin or not value.is_known or (value.text and not re.search(r"\s", value.text)):
             return [value]
         return [known(part) for part in value.text.split()]
 
@@ -401,8 +402,8 @@ class Reader:
             start = child.end_byte
         between(end)
         value = join(*[part for part in parts if part.text] or [_NOTHING])
-        if len(node.named_children) == 1 and value.is_known and quoted:
-            return self.literal(value.text, node) if not value.origin else value
+        if quoted and "$" not in self.source(node) and "`" not in self.source(node):
+            return self.literal(value.text, node)
         return value
 
     def substitution(self, node: Node) -> Val:
@@ -464,7 +465,8 @@ class Reader:
             if value.text and value.is_known:
                 return value
             other = self.plain(rest, node)
-            result = other if not value.text else union(value, other)
+            filled = tuple(option for option in value.options if option)
+            result = union(Val(filled), other) if filled else other
             if "=" in change:
                 self.set(name, result)
             return result
@@ -776,10 +778,9 @@ class Reader:
 
     def check(self, sign: str, values: list[Val], pattern: bool = False) -> bool | None:
         first = values[0]
-        if sign == "-z":
-            return not first.text if first.is_known else None
-        if sign == "-n":
-            return bool(first.text) if first.is_known else None
+        if sign in ("-z", "-n"):
+            empty = {None if HOLE in option else not option for option in first.options}
+            return None if len(empty) > 1 or None in empty else empty.pop() == (sign == "-z")
         if len(values) == 1:
             if (
                 sign in ("-f", "-e", "-s", "-r", "-x", "-d", "-w")
@@ -788,6 +789,9 @@ class Reader:
                 return True
             return False if sign in ("-f", "-e", "-d", "-s", "-x", "-r") and not first.text else None
         a, b = _single(first), _single(values[1])
+        if sign == "=~" and (a is None or b is None):
+            self.set("BASH_REMATCH", [_UNKNOWN] * 10)
+            return None
         if a is None or b is None:
             if first.is_known and values[1].is_known and sign in ("=", "==", "!="):
                 same = set(first.options) & set(values[1].options)
@@ -1308,6 +1312,26 @@ class Reader:
         place = int(field[1])
         rows = [row.split(separator[1] if separator else None) for row in pipe.text.strip().split("\n")]
         return known("\n".join(row[place - 1] if 0 < place <= len(row) else "" for row in rows))
+
+    def c_jq(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        texts = [arg.text for arg in args if not re.match(r"-\w|--\w", arg.text)]
+        if not texts or pipe is None or not pipe.is_known:
+            return _UNKNOWN
+        path = re.sub(r"\s*//\s*(empty|\"\")\s*$|\s*\|\s*(?=\.)", "", texts[0]).strip()
+        if not re.fullmatch(r"(\.?[\w-]+|\.?\[(\d*|\"[^\"]*\")\]|\.)+", path):
+            return _UNKNOWN
+        try:
+            value = json.loads(pipe.text)
+            for name, inside in re.findall(r"\.?([\w-]+)|\[([^\]]*)\]", path):
+                if isinstance(value, list):
+                    value = value[int(inside or 0)]
+                else:
+                    value = value.get(name or inside.strip('"')) if value else None
+        except (ValueError, LookupError, AttributeError, RecursionError):
+            return _UNKNOWN
+        if value is None:
+            return _NOTHING
+        return known(value if isinstance(value, (str, int)) else json.dumps(value))
 
     def c_xxd(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         if pipe is None or not pipe.is_known or not any("r" in arg.text for arg in args):

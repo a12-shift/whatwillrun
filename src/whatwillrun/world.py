@@ -101,10 +101,10 @@ _RARE = re.compile(r"(?i)arm|aarch64|i[36]86|(?<!\d)386|x86(?![_-]64)|win32(?!-x
 
 
 def _usual(url: Val) -> Val:
-    """Put first the address that most computers would get."""
-    if len(url.options) == 1:
-        return url
-    options = sorted(url.options, key=lambda o: (HOLE in o, len(_RARE.findall(o))))
+    """Put first the address that most computers would get, with the http:// that programs add."""
+    options = [f"http://{o}" if re.match(r"(?i)(?!localhost)[\w-]+(\.[\w-]+)*\.[a-z]{2,}(/|:\d|\?|$)", o) else o
+               for o in url.options]  # fmt: skip
+    options = sorted(options, key=lambda o: (HOLE in o, len(_RARE.findall(o))))
     return Val(tuple(options), url.origin)
 
 

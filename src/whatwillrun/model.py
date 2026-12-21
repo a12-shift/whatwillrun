@@ -43,12 +43,11 @@ class Step:
     @property
     def verified(self) -> bool:
         """A program is not opened. What is known about it comes from others."""
-        if self.reputation and self.reputation.state == "clean":
-            return True
+        state = self.reputation.state if self.reputation else ""
+        if state == "clean" or (state == "doubt" and self.reputation.engines >= 40):
+            return True  # one or two engines out of sixty are wrong every day
         known_source = self.project is not None and self.project.established
-        return known_source and bool(self.sha256) and not (
-            self.reputation and self.reputation.state in ("malware", "detected", "doubt")
-        )  # fmt: skip
+        return known_source and bool(self.sha256) and state not in ("malware", "detected", "doubt")
 
 
 @dataclass(frozen=True)

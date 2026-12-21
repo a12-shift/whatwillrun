@@ -77,6 +77,16 @@ _ALIASES = {
     "gi": "get-item", "rvpa": "resolve-path", "kill": "stop-process",
     "start-threadjob": "start-job", "invoke-webrequest2": "invoke-webrequest",
 }  # fmt: skip
+# What a script learns when it asks about the computer: a common one, 64 bits.
+_COMPUTER = {
+    "environment::is64bitoperatingsystem": True,
+    "environment::is64bitprocess": True,
+    "environment::newline": known("\n"),
+    "environment::machinename": known("PC"),
+    "environment::username": known("user"),
+    "runtimeinformation::osarchitecture": known("X64"),
+    "runtimeinformation::processarchitecture": known("X64"),
+}
 _WEB = ("uri", "outfile", "method", "body", "infile", "headers", "contenttype", "useragent",
         "timeoutsec", "proxy", "maximumredirection", "sessionvariable", "websession",
         "credential", "certificatethumbprint", "erroraction", "errorvariable", "form",
@@ -794,7 +804,8 @@ class Reader:
         kids = [kid for kid in self.kids(node) if kid.is_named]
         owner, index = self.ev(kids[0]), self.ev(kids[-1])
         if isinstance(owner, dict):
-            return owner.get(_val(index).text.lower(), _UNKNOWN)
+            key = _val(index)
+            return owner.get(key.text.lower()) if key.is_known else _UNKNOWN
         if isinstance(owner, Val):
             owner = [known(c) for c in owner.text] if owner.is_known else None
         if isinstance(owner, bytes):
@@ -823,7 +834,7 @@ class Reader:
             if name in owner:
                 return owner[name]
             return {"keys": [known(k) for k in owner], "count": len(owner),
-                    "values": list(owner.values())}.get(name, _UNKNOWN)  # fmt: skip
+                    "values": list(owner.values())}.get(name)  # fmt: skip
         if name in ("length", "count") and isinstance(owner, (list, bytes, Val)):
             if isinstance(owner, Val):
                 return len(owner.text) if owner.is_known else _UNKNOWN
@@ -832,7 +843,8 @@ class Reader:
             return [self.property(item, name) for item in owner]
         if isinstance(owner, Obj):
             if owner.kind == "type":
-                return Obj("static", {"name": f"{owner.props['name']}::{name}"})
+                full = f"{owner.props['name']}::{name}"
+                return _COMPUTER.get(full.rsplit(".", 1)[-1]) or Obj("static", {"name": full})
             if owner.kind == "executioncontext":
                 return Obj(name)
             return owner.props.get(name, _UNKNOWN)
@@ -873,6 +885,8 @@ class Reader:
         short = kind.rsplit(".", 1)[-1]
         if name == "new":
             return self.create(kind, args, line)
+        if name in ("getproperty", "getfield") and args:
+            return Obj("member", {"value": self.property(Obj("type", {"name": kind}), first.text.lower())})
         if short == "convert":
             if name == "frombase64string":
                 return self._from_base64(first)
@@ -924,6 +938,8 @@ class Reader:
             return self._file_call(name, args, texts, line)
         if short == "process" and name == "start":
             return self.start(first, frozenset(), line, texts[1:])
+        if short == "assembly" and name == "loadwithpartialname":
+            return Obj("assembly")
         if short == "assembly" and name in ("load", "loadfrom", "loadfile", "unsafeloadfrom"):
             self.world.act("memory_program", line, "")
             return Obj("assembly")
@@ -1032,6 +1048,10 @@ class Reader:
 
     def _object_method(self, owner: Obj, name: str, args: list[Any], line: int) -> Any:
         static = owner.props.get("name", "")
+        if owner.kind == "assembly" and name == "gettype" and args:
+            return Obj("type", {"name": _val(args[0]).text.lower().removeprefix("system.")})
+        if owner.kind == "member" and name == "getvalue":
+            return owner.props["value"]
         if (owner.kind == "static" and "encoding::" in static) or owner.kind.endswith("encoding"):
             if name == "getstring" and args:
                 return self._decode(static or owner.kind, args[0])
@@ -1289,8 +1309,62 @@ class Reader:
         return self._single(out)
 
     def n_switch_statement(self, node: Node) -> Any:
+        subject = next((k for k in self.kids(node) if k.type == "switch_condition"), None)
+        options = " ".join(self.source(k).lower() for k in self.kids(node) if k.type.startswith("switch_param"))
         bodies = self._find_all(node, "statement_block")
-        return self.fork([*bodies, None]) if bodies else None
+        value = self.ev(subject) if subject is not None else _UNKNOWN
+        value = _val(value[0] if isinstance(value, list) and value else value)
+        maybe: list[Node | None] = []
+        sure = matched = False
+        previous = bodies[0].start_byte if bodies else 0
+        text = self.text.encode("utf-8", "replace")
+        after = subject.end_byte if subject is not None else 0
+        for index, body in enumerate(bodies):
+            start = after if index == 0 else previous
+            condition = text[start : body.start_byte].decode("utf-8", "replace").strip(" \t\r\n;(){")
+            previous = body.end_byte
+            truth = self._case(value, condition, options)
+            if condition.lower() == "default":
+                truth = None if maybe else not matched
+            elif not condition:  # the condition is itself a block: { $_ -gt 1 } { ... }
+                truth = None
+            if truth is False or sure:
+                self._skip(body)
+                continue
+            if truth and not maybe:
+                matched = True
+                try:
+                    out = self._walk(body)
+                except _Flow as flow:
+                    if flow.kind != "break":
+                        raise
+                    sure = True
+                    continue
+                if out:
+                    for other in bodies[index + 1 :]:
+                        self._skip(other)
+                    return self._single(out)
+                continue
+            maybe.append(body)
+        if maybe:
+            return self.fork([*maybe, None])
+        return None
+
+    @staticmethod
+    def _case(value: Val, condition: str, options: str) -> bool | None:
+        wanted = condition.strip("\"'")
+        if not value.is_known or len(value.options) > 1 or "$" in wanted:
+            return None
+        text = value.text.lower()
+        if "wildcard" in options:
+            pattern = re.escape(wanted.lower()).replace(r"\*", ".*").replace(r"\?", ".")
+            return bool(re.fullmatch(pattern, text, re.DOTALL))
+        if "regex" in options:
+            try:
+                return bool(re.search(_regex(wanted), value.text, re.IGNORECASE))
+            except re.error:
+                return None
+        return text == wanted.lower()
 
     def _find_all(self, node: Node, kind: str) -> list[Node]:
         out = []

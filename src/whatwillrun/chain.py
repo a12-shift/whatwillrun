@@ -167,7 +167,19 @@ class Chain:
             self._script(layer.text, inner.language, inner)
         return opened
 
+    @staticmethod
+    def _uncertain(events: list[Event]) -> list[Event]:
+        """When all that matters seems out of reach, I may have misread a condition: count it."""
+
+        def matters(event: Event) -> bool:
+            return bool(event.url) and (event.kind == "execute" or _installs(event))
+
+        if any(matters(e) and "elsewhere" not in e.flags for e in events) or not any(map(matters, events)):
+            return events
+        return [replace(event, flags=event.flags - {"elsewhere"}) for event in events]
+
     def _events(self, world: World, step: Step, opened: bool, language: str) -> None:
+        world.events = self._uncertain(world.events)
         excluded: list[str] = []
         for event in world.events:
             away = "elsewhere" in event.flags

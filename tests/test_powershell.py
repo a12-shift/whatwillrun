@@ -324,3 +324,25 @@ def test_taking_a_picture_of_the_screen():
 def test_what_follows_an_exit_is_read_and_marked():
     events = ps("echo a\nexit\nirm https://a.example/x")
     assert "elsewhere" in pick(events, "download")[0].flags
+
+
+@pytest.mark.parametrize(
+    ("code", "url"),
+    [
+        ("switch ('b') { 'a' { $v = 1 } 'b' { $v = 2 } default { $v = 3 } }", "https://a.example/2"),
+        ("switch ('z') { 'a' { $v = 1 } default { $v = 3 } }", "https://a.example/3"),
+        ("switch -Wildcard ('x64') { 'x*' { $v = 1; break } '*64' { $v = 2 } }", "https://a.example/1"),
+        ("switch -Regex ('x64') { '^a' { $v = 1 } '6\\d' { $v = 2 } }", "https://a.example/2"),
+        ("$v = switch ($env:PROCESSOR_ARCHITECTURE) { 'AMD64' { 'x64' } 'ARM64' { 'arm64' } }",
+         "https://a.example/x64"),
+        ("if ([Environment]::Is64BitOperatingSystem) { $v = 64 } else { $v = 32 }", "https://a.example/64"),
+        ("$v = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()",
+         "https://a.example/x64"),
+        ("$a = [Reflection.Assembly]::LoadWithPartialName('System.Runtime.InteropServices.RuntimeInformation')\n"
+         "$t = $a.GetType('System.Runtime.InteropServices.RuntimeInformation')\n"
+         "$v = $t.GetProperty('OSArchitecture').GetValue($null).ToString()", "https://a.example/X64"),
+        ("$h = @{a = 1}; $v = if ($null -ne $h['b']) { 5 } else { 6 }", "https://a.example/6"),
+    ],
+)  # fmt: skip
+def test_choices_that_depend_on_the_computer(code, url):
+    assert urls(ps(code + "\nirm https://a.example/$v")) == [url]
