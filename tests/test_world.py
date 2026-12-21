@@ -51,3 +51,11 @@ def test_the_profile_never_contains_anything_from_this_computer():
     values = " ".join([*WINDOWS.variables.values(), *LINUX.variables.values()]).lower()
     assert getpass.getuser().lower() not in values.split("\\")
     assert socket.gethostname().lower() not in values
+
+
+def test_the_usual_processor_is_preferred_and_the_other_choices_are_kept(world):
+    url = Val(("https://a.example/arm64/x.zip", "https://a.example/x64/x.zip"))
+    world.save(url, known("x.zip"), 1)
+    event = world.events[0]
+    assert event.url == "https://a.example/x64/x.zip"
+    assert event.others == ("https://a.example/arm64/x.zip",)
