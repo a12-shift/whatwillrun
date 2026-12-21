@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -220,6 +221,7 @@ _NOT_WORDS = ("comment", "parenthesized_expression", "sub_expression", "array_ex
               "script_block_expression", "hash_literal_expression")  # fmt: skip
 
 
+_LABEL = re.compile(rb"(?i)(?<![\w$.-])(?:break|continue)[ \t]+(\w+)")
 _UNIX_PATH = re.compile(rb"(?m)(?:^|[;|{(]|&&)[ \t]*(?=\.?/[\w~])")
 
 
@@ -249,6 +251,9 @@ def _repair(text: str, root: Node) -> str:
         todo += reversed(node.children)
     if not found:
         return text
+    for match in _LABEL.finditer(data):  # "continue outer" is not understood: the label goes
+        if not any(start <= match.start() < end for start, end in texts):
+            data[match.start(1) : match.end(1)] = b" " * len(match[1])
     for match in reversed(list(_UNIX_PATH.finditer(data))):  # ./a.exe is only understood after "&"
         place = match.end()
         if not any(start <= place < end for start, end in texts):
@@ -347,7 +352,8 @@ class Reader:
                     self._top(node)
                 for name in idle:
                     self.scopes = self.scopes[:1]
-                    self.call(name, [], None)
+                    with contextlib.suppress(_Flow):
+                        self.call(name, [], None)
         finally:
             self.world.marks = marks
 
@@ -446,6 +452,13 @@ class Reader:
         scope = self._find(name)
         if scope is not None:
             return scope[name]
+        if self.world.script and name in ("psscriptroot", "pscommandpath"):
+            script = self.world.script.replace("/", "\\")
+            return known(script.rpartition("\\")[0] if name == "psscriptroot" else script)
+        if self.world.script and name == "myinvocation":
+            script = self.get("pscommandpath")
+            return Obj(name, {"mycommand": Obj("command", {"path": script, "definition": script}),
+                              "invocationname": script})  # fmt: skip
         if name in ("home", "psscriptroot", "pwd"):
             return known(self.world.profile.variables.get("userprofile", "/home/user"))
         if name in ("executioncontext", "host", "psversiontable"):
@@ -940,6 +953,13 @@ class Reader:
         if short == "convert":
             if name == "frombase64string":
                 return self._from_base64(first)
+            if name == "tobase64string":
+                data = bytes(args[0]) if args and isinstance(args[0], (bytes, bytearray)) else None
+                if data is None:
+                    return _UNKNOWN
+                encoded = base64.b64encode(data).decode()
+                self.world.encoded_here.add(encoded)
+                return known(encoded)
             if name.startswith("to") and len(args) == 2:
                 try:
                     return int(first.text, int(_number(args[1]) or 10))
@@ -1932,7 +1952,7 @@ class Reader:
     def c_set_location(self, args: list, pipe: Any, line: int) -> Any:
         found = self.options(args, ("path", "literalpath"), ("path",))
         path = _val(found.get("path", found.get("literalpath")))
-        self.world.cwd = self.world.key(path.text)
+        self.world.enter(path.text)
         return None
 
     def c_get_item(self, args: list, pipe: Any, line: int) -> Any:

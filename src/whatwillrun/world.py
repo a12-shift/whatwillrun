@@ -106,6 +106,8 @@ class Event:
 
 
 _PROGRAM_FOLDER = re.compile(r"(^|/)s?bin(/[^/]+)?$")
+_PASSING_PLACE = re.compile(r"(?i)^\./|(^|/)(tmp|temp|downloads|public)/|^/dev/shm/")
+_SYSTEM_PLACE = re.compile(r"(/usr|/s?bin|/etc|/opt|/lib|/system|/library|/applications|c:/windows|c:/program files)/")
 _RARE = re.compile(r"(?i)arm|aarch64|i[36]86|(?<!\d)386|x86(?![_-]64)|win32(?!-x64)|musl|baseline"
                    r"|riscv|s390|ppc|freebsd|darwin|macos|apple")  # fmt: skip
 
@@ -146,11 +148,20 @@ class World:
     cwd: str = ""
     marks: frozenset[str] = frozenset()
     depth: int = 0
+    encoded_here: set[str] = field(default_factory=set)  # base64 made by the script itself, in plain sight
     failed: bool = False  # as I read it, the script always ends with an error
     agent: str = ""  # the name given by the next request
     accept: str = ""  # the kind of answer asked by the next request
     asked: dict[str, tuple[str, str]] = field(default_factory=dict)  # address -> agent, accept
     outer_line: int = 0  # when a command is read inside another one, the line of the outer one
+
+    script: str = ""  # where the script being read is, when it comes from a copied repository
+
+    def inside(self, repository: str, path: str) -> None:
+        """The script being read is a file of a copied repository, next to all the others."""
+        root = "/repo" if self.profile.system == "linux" else "c:/repo"
+        self.files[root] = _File(url=f"https://github.com/{repository}", folder=True, repository=repository)
+        self.script, self.cwd = f"{root}/{path}", root
 
     def __post_init__(self) -> None:
         for path, text in self.profile.files.items():
@@ -186,7 +197,7 @@ class World:
         """The script only asks where an address leads, often to learn a version."""
         url = _usual(url)
         self.asked[url.text] = self.agent, self.accept
-        self.emit("download", line, url=url.text)
+        self.emit("download", line, url=url.text, name="only_asked")
         found = self.redirect(url.text) if url.is_known else None
         return known(found) if found else Val.unknown()
 
@@ -201,8 +212,9 @@ class World:
     def install(self, path: Val, line: int) -> None:
         """This file is made ready to be started, or put where programs are."""
         found = self.origin_of(path.text)
-        if found is not None and found.url and not found.repository:
-            self.emit("install", line, url=found.url, path=path.text, member=found.member)
+        if found is not None and found.url and not (found.folder and found.repository):
+            copy = frozenset({"clone"}) if found.repository else frozenset()
+            self.emit("install", line, copy, url=found.url, path=path.text, member=found.member)
 
     def write(self, path: Val, content: Val, line: int) -> None:
         text = content.text if content.is_known else None
@@ -227,6 +239,8 @@ class World:
     def extract(self, source: Val, target: Val, line: int, password: str = "") -> None:
         found = self.origin_of(source.text)
         if found is None or not found.url:
+            if found is None or found.text is None:
+                self.gap("unknown_origin", line, source.text)
             return
         self.emit("extract", line, url=found.url, path=source.text, detail=password)
         self.files[self.key(target.text or ".")] = _File(url=found.url, folder=True)
@@ -256,14 +270,21 @@ class World:
         """Returns False when the file does not come from this script."""
         found = self.origin_of(path.text)
         if found is None:
+            if self.lost(path.text) or (lang and not _SYSTEM_PLACE.match(self.key(path.text))):
+                self.gap("unknown_origin", line, path.text)
             return False
         own = found.text is not None and not found.url
         lang = lang or (_language(path.text, found.text or "") if own else "")
-        self.emit("execute", line, flags, url=found.url, path=path.text, member=found.member,
+        own_copy = flags | {"clone"} if found.repository else flags
+        self.emit("execute", line, own_copy, url=found.url, path=path.text, member=found.member,
                   text=found.text, lang=lang, args=args)  # fmt: skip
         if own:
             self._read_inside(found.text or "", lang, line, flags, args)
         return True
+
+    def lost(self, path: str) -> bool:
+        """A file that somebody must have put there, although I did not see it."""
+        return bool(_PASSING_PLACE.search(path.replace("\\", "/")))
 
     def execute_text(self, code: Val, lang: str, line: int, flags: frozenset[str] = frozenset(),
                      args: tuple[Val, ...] = ()) -> None:  # fmt: skip
@@ -301,17 +322,24 @@ class World:
     # Files
 
     def key(self, path: str) -> str:
-        path = path.strip().strip("\"'").replace("\\", "/").lower()
-        absolute = path.startswith(("/", HOLE, "~")) or re.match(r"[a-z]:", path)
+        return self._full(path).lower()
+
+    def enter(self, folder: str) -> None:
+        self.cwd = self._full(folder)
+
+    def _full(self, path: str) -> str:
+        path = path.strip().strip("\"'").replace("\\", "/")
+        absolute = path.startswith(("/", HOLE, "~")) or re.match(r"[A-Za-z]:", path)
         if self.cwd and not absolute:
-            path = f"{self.cwd}/{path}".replace("\\", "/").lower()
+            path = f"{self.cwd}/{path}".replace("\\", "/")
         path = re.sub(r"/(\./)+", "/", path)
         while (shorter := re.sub(r"(^|/)(?!\.\.?/)[^/]+/\.\./", r"\1", path)) != path:
             path = shorter
         return re.sub(r"(?<!:)/{2,}", "/", path).removeprefix("./").rstrip("/")
 
     def origin_of(self, path: str) -> _File | None:
-        key = self.key(path)
+        full = self._full(path)
+        key = full.lower()
         if key in self.files:
             return self.files[key]
         if not re.search(r"[/\\.]", path):  # an ordinary command, not a file
@@ -320,7 +348,8 @@ class World:
             entry = self.files[folder]
             relative = folder in ("", ".") and not re.match(r"/|[a-z]:", key)
             if entry.folder and (key.startswith(folder + "/") or relative):
-                return self._inside(entry, key.removeprefix(folder).lstrip("/"))
+                rest = full[len(folder) :] if key.startswith(folder) else full
+                return self._inside(entry, rest.lstrip("/"))
         name = key.rsplit("/", 1)[-1]
         if not name or HOLE in name:
             return None
@@ -335,8 +364,11 @@ class World:
 
     @staticmethod
     def _inside(folder: _File, rest: str) -> _File:
-        if folder.repository and rest:
-            return _File(url=f"https://raw.githubusercontent.com/{folder.repository}/HEAD/{rest}")
+        if folder.repository and not rest:
+            return folder
+        if folder.repository:
+            url = f"https://raw.githubusercontent.com/{folder.repository}/HEAD/{rest}"
+            return _File(url=url, repository=folder.repository)
         return _File(url=folder.url, member=rest)
 
 

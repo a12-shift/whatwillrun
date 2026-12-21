@@ -1,6 +1,7 @@
 """Measure the tool: real installers must pass, harmless copies of real attacks must not.
 
     python bench/run.py installers    asks the real sites, about a minute
+    python bench/run.py fresh         the same on scripts that were not used to write the tool
     python bench/run.py attacks       no network at all
 
 With --cache FOLDER, the answers of the sites are kept there and used again the next time.
@@ -76,8 +77,12 @@ def follow(command, web):
     return report, time.monotonic() - started
 
 
-def installers(cache=None):
-    rows = [row.split(" | ", 1) for row in (HERE / "installers.txt").read_text(encoding="utf-8").splitlines()
+def fresh(cache=None):
+    return installers(cache, "fresh.txt")
+
+
+def installers(cache=None, file="installers.txt"):
+    rows = [row.split(" | ", 1) for row in (HERE / file).read_text(encoding="utf-8").splitlines()
             if row and not row.startswith("#")]  # fmt: skip
 
     def one(row):
@@ -118,18 +123,18 @@ def attacks(cache=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("installers", "attacks"))
+    parser.add_argument("what", choices=("installers", "fresh", "attacks"))
     parser.add_argument("--json", type=Path, help="also write the results here")
     parser.add_argument("--cache", type=Path, help="keep the pages of the sites in this folder")
     options = parser.parse_args()
-    results = {"installers": installers, "attacks": attacks}[options.what](options.cache)
+    results = {"installers": installers, "fresh": fresh, "attacks": attacks}[options.what](options.cache)
     for row in results:
         details = "; ".join([*row["signals"], *row["missed"]])
         print(f"{row['answer']:<14} {row['name']:<28} {row['steps']:>2} steps {row['seconds']:>5}s  {details[:150]}")
     count = {answer: sum(row["answer"] == answer for row in results) for answer in ("stop", "check", "nothing_found")}
     print(f"\n{len(results)} {options.what}: {count['stop']} stop, {count['check']} check, "
           f"{count['nothing_found']} nothing found")  # fmt: skip
-    if options.what == "installers":
+    if options.what != "attacks":
         followed, total = sum(r["followed"] for r in results), sum(r["steps"] for r in results)
         print(f"steps followed: {followed}/{total} ({100 * followed // max(1, total)} %)")
     if options.json:

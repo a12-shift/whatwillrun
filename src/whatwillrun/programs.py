@@ -179,17 +179,32 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
     for url in urls:
         if sends:
             world.emit("upload", line, url=url.text)
-        elif re.search(r"%\{(url_effective|redirect_url)\}", shown):
-            result = world.follow(url, line)
+        elif re.search(r"%\{(url_effective|redirect_url)\}", shown) and (
+                output is None or output.text == "/dev/null"):  # fmt: skip
+            result = _written_out(shown, world.follow(url, line), None)
         elif head and shown == "" and output is None:
             result = join(known("HTTP/2 302\r\nlocation: "), world.follow(url, line), known("\r\n"))
         elif output is not None and output.text not in ("-", "/dev/stdout"):
             world.save(url, output, line)
+            result = _written_out(shown, Val.unknown(), output) if shown else result
         elif remote_name:
-            world.save(url, known(_file_name(url.text)), line)
+            output = known(_file_name(url.text))
+            world.save(url, output, line)
+            result = _written_out(shown, Val.unknown(), output) if shown else result
         else:
             result = world.read(url, line)
+            if shown:
+                result = join(result, _written_out(shown, Val.unknown(), None))
     return result
+
+
+def _written_out(shown: str, final_url: Val, output: Val | None) -> Val:
+    """What curl -w prints once the answer has arrived. The answer is supposed to be a good one."""
+    values = {"http_code": known("200"), "response_code": known("200"), "url_effective": final_url,
+              "redirect_url": final_url, "filename_effective": output or known("")}  # fmt: skip
+    parts = [values.get(piece[2:-1], Val.unknown()) if piece.startswith("%{") else known(piece.replace("\\n", "\n"))
+             for piece in re.split(r"(%\{[^}]*\})", shown) if piece]  # fmt: skip
+    return join(*parts)
 
 
 def _wget(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
@@ -285,7 +300,8 @@ def _powershell(world: World, args: list[Val], pipe: Val | None, line: int, flag
             from .unwrap import open_blob
 
             layer = open_blob(value.text) if value.is_known else None
-            world.act("encoded_command", line, layer.text[:200] if layer else value.text[:80])
+            if value.is_known and value.text not in world.encoded_here:
+                world.act("encoded_command", line, layer.text[:200] if layer else value.text[:80])
             code = known(layer.text) if layer else Val.unknown()
             world.execute_text(code, "powershell", line, flags)
             return Val.unknown()
@@ -426,6 +442,9 @@ def _tar(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flag
         if source is None and re.fullmatch(r"-?[a-zA-Z]*f", arg.text):
             source = args[index + 1]
     if source is not None and source.text != "-":
+        if any(re.fullmatch(r"-[a-zA-Z]*O[a-zA-Z]*|--to-stdout", arg.text) for arg in args):
+            found = world.origin_of(source.text)
+            return Val.unknown(found.url if found else "")
         world.extract(source, target, line)
     elif pipe is not None and pipe.origin:
         world.save(Val((pipe.origin,)), known("piped.tar"), line)
@@ -445,6 +464,20 @@ def _unzip(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fl
             world.extract(arg, target, line, password.text if password else "")
             break
     return Val.unknown()
+
+
+def _decompress(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    """gunzip x.gz gives x; with -c it prints it."""
+    files = [arg for arg in args if not arg.text.startswith("-")]
+    if not files:
+        return pipe if pipe is not None and pipe.origin else Val.unknown()
+    found = world.origin_of(files[0].text)
+    options = "".join(arg.text for arg in args if re.fullmatch(r"-[a-zA-Z]+", arg.text))
+    if "c" in options:
+        return Val.unknown(found.url if found else "")
+    target = _option(args, "-o") or known(re.sub(r"\.(gz|xz|zst|bz2|lz4)$", "", files[0].text))
+    world.move(files[0], target, line)
+    return known("")
 
 
 def _seven_zip(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
@@ -658,6 +691,8 @@ _PROGRAMS: dict[str, Callable[..., Val]] = {
     "tar": _tar,
     "bsdtar": _tar,
     "unzip": _unzip,
+    **{name: _decompress for name in ("gunzip", "gzip", "unxz", "xz", "zstd", "unzstd", "bunzip2", "bzip2", "lz4")},
+    "zcat": lambda world, args, pipe, line, flags: _decompress(world, [known("-c"), *args], pipe, line, flags),
     "7z": _seven_zip,
     "7za": _seven_zip,
     "7zr": _seven_zip,

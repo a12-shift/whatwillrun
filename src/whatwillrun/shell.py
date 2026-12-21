@@ -109,9 +109,23 @@ _WORD = re.compile(
 _CHOICE = re.compile(r"(?m)^[ \t]*(?:[^()\n'\"#]|'[^'\n]*'|\"[^\"\n]*\")+\)")
 
 
-def _repair_choices(text: str) -> str:
-    """In a "case", the grammar understands --a=*\\ * but not --a=*' '*."""
-    return _CHOICE.sub(lambda match: re.sub(r"(?<=[*\]])' '", r"\\ ", match[0]), text) if "*' '" in text else text
+# What a shell accepts and the grammar refuses, with another way of writing it on the same line.
+_FORMS: list[tuple[str, Any]] = [
+    (r"\bfor[ \t]+(\w+)[ \t]+do\b", r"for \1; do"),
+    (r"(=~[ \t]+)\"([^\"$`\\]*)\"(?=[(\[.\w*^])", lambda m: m[1] + re.sub(r"(\W)", r"\\\1", m[2])),
+    (r"(\$\{\w+(?:##?|%%?)[^}\s'\"]*)\\'(\*?\})", r"\1[\\']\2"),
+    (r"(\[ [^\]\n]*? )(?:\\[<>]|'[<>]'|\"[<>]\") ", r"\1-nt "),
+    (r"(\[ [^\]\n]*?)\\\(( [^\]\n]*? )\\\)(?= )", r"\1(\2)"),
+    (r"(?<=[\w.*\]])\$(?=[;)\n|]| [|;&])", r"\\$"),
+    (r"(\d)<>", r"\1< "),
+]
+
+
+def _repair_forms(text: str) -> str:
+    text = _CHOICE.sub(lambda match: re.sub(r"(?<=[*\]])' '", r"\\ ", match[0]), text)
+    for old, new in _FORMS:
+        text = re.sub(old, new, text)
+    return text
 
 
 def _repair(text: str, root: Node) -> str:
@@ -141,7 +155,7 @@ def _repair(text: str, root: Node) -> str:
 
 class Reader:
     def __init__(self, text: str, world: World, arguments: Sequence[Val] = ()):
-        self.text = _repair_choices(text.replace("\r\n", "\n"))
+        self.text = text.replace("\r\n", "\n")
         self.world = world
         self.scopes: list[dict[str, Any]] = [{k: known(v) for k, v in world.profile.variables.items()}]
         self.functions: dict[str, Node] = {}
@@ -162,14 +176,27 @@ class Reader:
 
     def read(self) -> None:
         root = self._parse(self.text)
+        if root.has_error:
+            self.text = _repair_forms(self.text)
+            root = self._parse(self.text)
         repaired = _repair(self.text, root)
         if repaired != self.text:
             root = self._parse(repaired)
+        self._unreadable(root)
         try:
             self._top(root)
             self._read_the_rest()
         except (_TooComplex, RecursionError):
             self.world.gap("too_complex", 1)
+
+    def _unreadable(self, node: Node) -> None:
+        """Say where the grammar gave up: what follows may be misread."""
+        if node.type == "ERROR" and re.search(r"\w", self.source(node)):
+            self.world.failed = self.world.failed or node.parent is None
+            self.world.gap("unreadable_part", self.line(node), self.source(node)[:120])
+        elif node.has_error:
+            for child in node.children:
+                self._unreadable(child)
 
     def _parse(self, text: str) -> Node:
         tree = _parser().parse(text.encode("utf-8", "replace"))
@@ -271,12 +298,14 @@ class Reader:
         if name.isdigit():
             index = int(name)
             if index == 0:
-                return known("sh")
+                return known(self.world.script or "sh")
             return self.arguments[index - 1] if index <= len(self.arguments) else _NOTHING
         if name in "@*":
             return list(self.arguments)
         if name == "#":
             return known(len(self.arguments))
+        if name == "BASH_SOURCE" and self.world.script:
+            return known(self.world.script)
         if name in ("BASH_VERSION", "BASH") and self._find(name) is None:
             return Val((HOLE, ""))  # sh does not have it, bash does
         if name in "?$!-_":
@@ -475,7 +504,7 @@ class Reader:
 
     def expansion(self, node: Node, text: str) -> Val:
         found = re.fullmatch(
-            r"\$\{([!#]?)([A-Za-z_]\w*|[@*#?0-9]+)(?:\[([^\]]*)\])?"
+            r"\$\{([!#]?)([A-Za-z_]\w*|[0-9]+|[@*#?])(?:\[([^\]]*)\])?"
             r"(:-|:=|:\+|:\?|-|=|\+|\?|%%|%|##|#|//|/|\^\^|\^|,,|,|:|@)?(.*)\}",
             text,
             re.DOTALL,
@@ -838,7 +867,7 @@ class Reader:
             inside = self.truth(kids[-1])
             return None if inside is None else not inside
         if node.type == "unary_expression" and len(kids) == 2:
-            return self.check(self.source(kids[0]), [self.word(kids[1])])
+            return self._unary(self.source(kids[0]), kids[1])
         if node.type == "binary_expression" and len(kids) >= 3:
             sign = self.source(kids[1])
             if sign in ("&&", "||", "-a", "-o"):
@@ -860,6 +889,16 @@ class Reader:
         value = self.word(node)
         return bool(value.text) if value.is_known else None
 
+    def _unary(self, sign: str, node: Node) -> bool | None:
+        """The grammar reads [ -n a -a b ] as "-n (a -a b)"."""
+        kids = node.children
+        if node.type == "binary_expression" and len(kids) == 3 and self.source(kids[1]) in ("-a", "-o"):
+            a, b = self._unary(sign, kids[0]), self.truth(kids[2])
+            if self.source(kids[1]) == "-a":
+                return False if a is False or b is False else None if None in (a, b) else True
+            return True if a or b else None if None in (a, b) else False
+        return self.check(sign, [self.word(node)])
+
     def check(self, sign: str, values: list[Val], pattern: bool = False) -> bool | None:
         first = values[0]
         if sign in ("-z", "-n"):
@@ -871,6 +910,9 @@ class Reader:
                 return True
             if sign in ("-f", "-e", "-s", "-r", "-x", "-d", "-w") and path in {*self.world.files, *_FOLDERS}:
                 return True
+            copied = self.world.origin_of(first.text) if sign in ("-L", "-h") else None
+            if copied is not None and copied.repository:
+                return False
             return False if sign in ("-f", "-e", "-d", "-s", "-x", "-r") and not first.text else None
         a, b = _single(first), _single(values[1])
         if sign == "=~" and (a is None or b is None):
@@ -1083,14 +1125,14 @@ class Reader:
                 self.world.act("disguised_command", line, raw[:80])
         return self.dispatch(words[0], words[1:], pipe, line)
 
-    def dispatch(self, program: Val, args: list[Val], pipe: Val | None, line: int) -> Val:
+    def dispatch(self, program: Val, args: list[Val], pipe: Val | None, line: int, direct: bool = False) -> Val:
         self.status = None
         if not program.is_known:
             if not self.world.execute_path(program, line):
                 self.world.gap("unknown_program", line, program.text)
             return _UNKNOWN
         name = program.text
-        if name in self.functions:
+        if name in self.functions and not direct:
             return self.call(name, args, pipe)
         if name in ("command", "builtin", "exec", "sudo", "doas", "env", "time", "nohup", "xargs", "busybox"):
             handled = self._launcher(name, args, pipe, line)
@@ -1133,7 +1175,8 @@ class Reader:
             inner = rest[0].text
             if inner not in self.functions and not hasattr(self, "c_" + base_name(inner)):
                 return None
-        return self.dispatch(rest[0], rest[1:], pipe, line)
+        # "command curl" is the program, even when the script has a function called curl
+        return self.dispatch(rest[0], rest[1:], pipe, line, direct=name not in ("sudo", "doas", "time"))
 
     def _which(self, args: list[Val]) -> bool | None:
         names = [arg.text for arg in args if not arg.text.startswith("-")]
@@ -1231,7 +1274,7 @@ class Reader:
     def c_cd(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         plain = [arg for arg in args if not arg.text.startswith("-")]
         home = known(self.world.profile.variables.get("HOME", "/home/user"))
-        self.world.cwd = self.world.key((plain[0] if plain else home).text)
+        self.world.enter((plain[0] if plain else home).text)
         self.status = True
         return _NOTHING
 
@@ -1256,7 +1299,9 @@ class Reader:
 
     def c_eval(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         code = join(*[part for arg in args for part in (arg, known(" "))][:-1]) if args else _NOTHING
-        if code.origin or not code.is_known or len(self.trees) > 60:
+        # x='...' with something unknown inside the quotes is still only a value
+        value = re.fullmatch(r"""\s*\w+=(?:'[^']*'|"[^"$`]*")\s*""", code.text)
+        if (code.origin or not code.is_known) and not value or len(self.trees) > 60:
             self.world.execute_text(code, "shell", line)
             self.status = None
             return _UNKNOWN
@@ -1274,7 +1319,7 @@ class Reader:
                 return self.block(self._parse(found.text), pipe)  # the script gets its values
             finally:
                 self.first_line = outer
-        if args:
+        if args and (found is not None or self.world.lost(args[0].text)):
             self.world.execute_path(args[0], line, lang="shell")
         return _NOTHING
 
@@ -1474,11 +1519,14 @@ class Reader:
         way = re.search(r"\{\s*print\s+to(lower|upper)\(\$0\)\s*;?\s*\}", text)
         if way and pipe is not None and pipe.is_known:
             return _each(pipe, str.lower if way[1] == "lower" else str.upper)
+        row = re.search(r"NR\s*==\s*(\d+)\s*(?=\{)", text)
         field = re.search(r"\{\s*print\s+\$(\d+|NF)\s*;?\s*(?:exit\s*)?\}", text)
         separator = re.search(r"-F\s*(\S)", text)
         if pipe is None or not pipe.is_known or not field:
             return _UNKNOWN
-        rows = [row.split(separator[1] if separator else None) for row in pipe.text.strip().split("\n")]
+        lines = pipe.text.strip().split("\n")
+        lines = lines[int(row[1]) - 1 : int(row[1])] if row else lines
+        rows = [line.split(separator[1] if separator else None) for line in lines]
         if field[1] == "NF":
             return known("\n".join(row[-1] if row else "" for row in rows))
         place = int(field[1])

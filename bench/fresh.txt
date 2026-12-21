@@ -1,0 +1,32 @@
+# Installers that I did not look at while writing the tool: the first measure tells what to expect
+# from a script that it has never seen.
+Nix | curl -L https://nixos.org/nix/install | sh
+Rye | curl -sSf https://rye.astral.sh/get | bash
+pyenv | curl https://pyenv.run | bash
+golangci-lint | curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b $(go env GOPATH)/bin v2.1.6
+Trivy | curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+Syft | curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+lazydocker | curl https://raw.githubusercontent.com/jesseduffield/lazydocker/master/scripts/install_update_linux.sh | bash
+Dapr | wget -q https://raw.githubusercontent.com/dapr/cli/master/install/install.sh -O - | /bin/bash
+Linkerd | curl --proto '=https' --tlsv1.2 -sSfL https://run.linkerd.io/install | sh
+Istio | curl -L https://istio.io/downloadIstio | sh -
+Turso | curl -sSfL https://get.tur.so/install.sh | bash
+Wasmtime | curl https://wasmtime.dev/install.sh -sSf | bash
+Wasmer | curl https://get.wasmer.io -sSfL | sh
+Devbox | curl -fsSL https://get.jetify.com/devbox | bash
+Railway | bash <(curl -fsSL https://cli.new)
+Netdata | wget -O /tmp/netdata-kickstart.sh https://get.netdata.cloud/kickstart.sh && sh /tmp/netdata-kickstart.sh
+Vector | curl --proto '=https' --tlsv1.2 -sSfL https://sh.vector.dev | bash
+Meilisearch | curl -L https://install.meilisearch.com | sh
+rclone | sudo -v ; curl https://rclone.org/install.sh | sudo bash
+croc | curl https://getcroc.schollz.com | bash
+Zed | curl -f https://zed.dev/install.sh | sh
+Foundry | curl -L https://foundry.paradigm.xyz | bash
+Solana | sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)"
+Dagger | curl -fsSL https://dl.dagger.io/dagger/install.sh | BIN_DIR=$HOME/.local/bin sh
+Arduino CLI | curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
+act | curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/nektos/act/master/install.sh | sudo bash
+OpenTofu | curl --proto '=https' --tlsv1.2 -fsSL https://get.opentofu.org/install-opentofu.sh -o install-opentofu.sh && chmod +x install-opentofu.sh && ./install-opentofu.sh --install-method standalone
+.NET (Windows) | &powershell -NoProfile -ExecutionPolicy unrestricted -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; &([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://dot.net/v1/dotnet-install.ps1')))"
+pyenv-win (Windows) | Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/pyenv-win/pyenv-win/master/pyenv-win/install-pyenv-win.ps1" -OutFile "./install-pyenv-win.ps1"; &"./install-pyenv-win.ps1"
+winutil (Windows) | irm "https://christitus.com/win" | iex

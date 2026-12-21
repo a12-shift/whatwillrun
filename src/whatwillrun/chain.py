@@ -7,6 +7,7 @@ import re
 import time
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import urljoin
 
 from . import languages
 from .fetch import Fetched, decode
@@ -37,6 +38,7 @@ _WRITTEN_ADDRESS = re.compile(
     rf"(?im)(?:^|[|;&({{]|\b(?:then|do|else)\b)[ \t]*(?:sudo\s+|command\s+)*(?:{_DOWNLOADERS})\s[^\n|;]*?"
     r"(https?://[^\s'\"`$%|;&<>(){}]+)"
 )
+_LINK = re.compile(r"(?=\S*[./])(?:\.\.?/)*[\w.-]+(?:/[\w.-]+)*")
 _ONLY_TEXT = re.compile(r"(?i)^\s*(#|::|rem\b|echo\b|printf\b|write-(host|output|warning|error)\b)")
 _PROGRAM_NAME = re.compile(
     r"(?i)\.(exe|msi|msix|scr|dll|zip|7z|rar|tar|tgz|tar\.\w+|gz|xz|zst|dmg|pkg|deb|rpm|appimage|apk|jar|vsix)$"
@@ -142,6 +144,9 @@ class Chain:
             return
         world = World(LINUX if language == "shell" else WINDOWS, reader=lambda url: None)
         world.reader = lambda url: self._content_for(url, *world.asked.get(url, ("", "")), language)
+        copied = re.match(r"https://raw\.githubusercontent\.com/([^/]+/[^/]+)/[^/]+/(.+)", step.url)
+        if copied and "clone" in step.flags:
+            world.inside(copied[1], copied[2])
         world.redirect = lambda url: self._leads_to(url, *world.asked.get(url, ("", "")))
         try:
             languages.read(language, cleaned.text, world, args)
@@ -203,14 +208,15 @@ class Chain:
 
     @staticmethod
     def _uncertain(events: list[Event], failed: bool) -> list[Event]:
-        """When all that matters seems out of reach, or when the script would always fail, I may have
-        misread a condition: count everything."""
+        """When all that matters seems out of reach, when nothing happens, or when the script would
+        always fail, I may have misread a condition: count everything."""
 
         def matters(event: Event) -> bool:
             return bool(event.url) and (event.kind == "execute" or _installs(event))
 
-        near = any(matters(event) and "elsewhere" not in event.flags for event in events)
-        if not any(map(matters, events)) or (near and not failed):
+        near = [event for event in events if "elsewhere" not in event.flags]
+        wanted = matters if any(map(matters, events)) else lambda event: bool(event.url)
+        if not failed and any(wanted(event) or event.kind == "package" for event in near):
             return events
         return [replace(event, flags=event.flags - {"elsewhere"}) for event in events]
 
@@ -239,8 +245,7 @@ class Chain:
             if event.kind == "execute":
                 self._execute(event, step, language, opened)
             elif event.kind == "package" and "elsewhere" not in event.flags:
-                self._step("package", step, line=event.line, name=f"{event.name} {event.detail}".strip(),
-                           flags=event.flags, reason="" if "store" in event.flags else "package_not_opened")  # fmt: skip
+                self._package(event, step)
         for event in world.events:
             if event.name == "repository" and "elsewhere" not in event.flags and (event.url, "") not in self.done:
                 found = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", event.url)
@@ -253,6 +258,23 @@ class Chain:
             if event.url not in ran and "elsewhere" not in event.flags:
                 ran.add(event.url)
                 self._run(replace(event, flags=event.flags | {"installed"}), step)
+
+    def _package(self, event: Event, step: Step) -> None:
+        """One step for each package, and one for all those that a script chooses between."""
+        name = f"{event.name} {event.detail}".strip()
+        for other in self.report.steps:
+            if (other.kind, other.parent) != ("package", step.number) or other.flags != event.flags:
+                continue
+            if name in other.name.split(", ") or name == other.name:
+                return
+            if "maybe" in event.flags and other.name.startswith(f"{event.name} "):
+                if other.name.count(", ") < 3:
+                    other.name += f", {event.detail}"
+                elif not other.name.endswith("…"):
+                    other.name += ", …"
+                return
+        self._step("package", step, line=event.line, name=name, flags=event.flags,
+                   reason="" if "store" in event.flags else "package_not_opened")  # fmt: skip
 
     def _excluded(self, world: World, step: Step, folders: list[str]) -> None:
         """A program started from a folder that the antivirus was told to ignore."""
@@ -277,7 +299,8 @@ class Chain:
             self._run(event, step)
         elif event.text is None:
             if not away and not opened:
-                self._gap("unknown_code", step, event.line, event.detail or event.path)
+                reason = "unknown_origin" if event.path else "unknown_code"
+                self._gap(reason, step, event.line, event.detail or event.path)
         elif event.lang not in languages.READERS:
             if _harmless(event.text):
                 return
@@ -318,6 +341,10 @@ class Chain:
         for other in event.others[:3]:
             if page is not None and page.error == "http_404":
                 step.url, page = other, self._get(other, agent)
+        link = _LINK.fullmatch(page.text or "") if page is not None and "clone" in flags else None
+        if link and urljoin(step.url, link[0]).split("/")[:6] == step.url.split("/")[:6]:
+            step.url = urljoin(step.url, link[0])  # a file of the repository that only points to another
+            page = self._get(step.url, agent)
         if page is None:
             step.reason = "too_long"
             return
@@ -462,7 +489,7 @@ def _agent(name: str) -> str:
 def _installs(event: Event) -> bool:
     if event.kind in ("extract", "install"):
         return True
-    return event.kind == "download" and bool(event.path) and bool(
+    return event.kind == "download" and event.name != "only_asked" and bool(
         _PROGRAM_NAME.search(event.url.split("?")[0]) or _PROGRAM_NAME.search(event.path))  # fmt: skip
 
 

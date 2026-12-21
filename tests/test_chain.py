@@ -417,3 +417,115 @@ def test_a_script_that_always_fails_was_misread(code, language):
     report = check(code, {"https://a.example/a.exe": b"MZ" + bytes(300)}, language=language)
     assert not report.steps[-1].elsewhere
     assert "installed" not in report.steps[-1].flags
+
+
+@pytest.mark.parametrize(
+    ("code", "language"),
+    [
+        ("strange > /tmp/x.tgz; tar xf /tmp/x.tgz -C /tmp", "shell"),
+        ("strange > /tmp/x; chmod +x /tmp/x; /tmp/x", "shell"),
+        ("strange --to /tmp/x; /tmp/x --go", "shell"),
+        ("strange a.zip; Expand-Archive $env:TEMP\\a.zip -DestinationPath b", "powershell"),
+        ("strange $env:TEMP\\a.exe; Start-Process $env:TEMP\\a.exe", "powershell"),
+        ("strange %TEMP%\\a.exe\n%TEMP%\\a.exe /S", "batch"),
+    ],
+)
+def test_a_file_whose_origin_i_did_not_see(code, language):
+    report = check(code, language=language)
+    assert (report.answer, [gap.reason for gap in report.gaps]) == ("check", ["unknown_origin"])
+
+
+def test_a_program_already_on_the_computer_is_not_a_mystery():
+    code = "/usr/bin/git --version; /opt/homebrew/bin/brew list; $HOME/.cargo/bin/rustc -V"
+    assert check(code, language="shell").answer == "nothing_found"
+
+
+def test_a_program_downloaded_in_a_way_that_i_lost():
+    code = "$c = New-Object Net.Http.HttpClient\n$r = $c.GetAsync('https://a.example/x.zip').Result\nSave-It $r"
+    report = check(code, {"https://a.example/x.zip": b"PK\x03\x04" + bytes(200)}, language="powershell")
+    assert [step.name for step in report.steps[1:]] == ["x.zip"]
+
+
+def test_a_script_that_seems_to_do_nothing_was_misread():
+    code = "f() { curl -o /tmp/x https://a.example/x; }\nif [ -n \"$NOTHING\" ]; then f; fi"
+    report = check(code, {"https://a.example/x": "hello"}, language="shell")
+    assert report.steps[0].contacts == ["https://a.example/x"]
+
+
+RAW = "https://raw.githubusercontent.com/a/b/HEAD/"
+
+
+@pytest.mark.parametrize(
+    ("command", "language", "first", "script"),
+    [
+        ("git clone https://github.com/a/b && cd b && ./install.sh", "shell", "install.sh",
+         'DIR="$(cd "$(dirname "$0")" && pwd)"\n. "$DIR/lib/x.sh"'),
+        ("git clone https://github.com/a/b && cd b && bash install.sh", "shell", "install.sh", "bash lib/x.sh"),
+        ("git clone https://github.com/a/b && cd b && bash install.sh", "shell", "install.sh",
+         'cd "${BASH_SOURCE%/*}"; ./lib/x.sh'),
+        ("git clone https://github.com/a/b; cd b; .\\install.ps1", "powershell", "install.ps1",
+         '& "$PSScriptRoot\\lib\\x.sh"'),
+        ("git clone https://github.com/a/b\ncd b\ninstall.bat", "batch", "install.bat", 'call "%~dp0lib\\x.sh"'),
+    ],
+)  # fmt: skip
+def test_the_other_files_of_a_copied_repository(command, language, first, script):
+    pages = {RAW + first: script, RAW + "lib/x.sh": "curl https://b.example/y | sh", "https://b.example/y": "true"}
+    urls = [step.url for step in check(command, pages, language=language).steps]
+    assert RAW + "lib/x.sh" in urls
+
+
+def test_the_address_of_a_copied_file_keeps_its_capital_letters():
+    pages = {RAW + "Setup/Run.sh": "true"}
+    steps = check("git clone https://github.com/a/b && cd b && ./Setup/Run.sh", pages).steps
+    assert [step.reason for step in steps if step.url == RAW + "Setup/Run.sh"] == [""]
+
+
+def test_the_packages_a_script_chooses_between_are_one_step():
+    choices = " ".join(f"{n}) npm install -g x@{n};;" for n in range(9))
+    steps = check(f"case $(node -v) in {choices} esac; npm install -g y").steps
+    assert [step.name for step in steps[1:]] == ["npm x@0, x@1, x@2, x@3, …", "npm y"]
+
+
+def test_a_copied_file_that_points_to_another():
+    pages = {RAW + "bin/run": "../lib/run.sh", RAW + "lib/run.sh": "#!/bin/sh\ncurl https://b.example/y | sh",
+             "https://b.example/y": "true"}  # fmt: skip
+    steps = check("git clone https://github.com/a/b && ./b/bin/run", pages).steps
+    assert [step.url for step in steps if step.kind == "script"] == [RAW + "lib/run.sh", "https://b.example/y"]
+
+
+def test_a_copied_script_goes_back_to_the_root_of_its_repository():
+    script = """#!/bin/bash
+go() { cd "$@" >/dev/null || return; }
+D="$(go "${0%/*}/" && pwd -P)"
+B="${D%/}/${0##*/}"
+R="${B%/*/*}"
+if [[ -L "$B" ]]; then R="${D%/*}/other"; fi
+exec "$R/Library/run.sh"
+"""
+    pages = {RAW + "bin/brew": script, RAW + "Library/run.sh": "true"}
+    steps = check("git clone https://github.com/a/b && ./b/bin/brew", pages).steps
+    assert [step.url for step in steps if step.kind == "script"] == [RAW + "bin/brew", RAW + "Library/run.sh"]
+
+
+def test_a_program_installed_from_a_copied_repository():
+    steps = check("git clone https://github.com/a/b && install -m755 b/bin/x /usr/local/bin/x").steps
+    assert RAW + "bin/x" in [step.url for step in steps]
+
+
+@pytest.mark.parametrize(("followers", "answer"), [(900, "nothing_found"), (1, "check")])
+def test_what_is_not_read_in_a_copied_project(followers, answer):
+    pages = {RAW + "run.sh": "$(date +%N | rev)", **established("a/b", followers=followers)}
+    assert check("git clone https://github.com/a/b && ./b/run.sh", pages).answer == answer
+
+
+def test_a_powershell_script_finds_its_own_folder():
+    script = "$here = Split-Path -Parent $MyInvocation.MyCommand.Path\n& (Join-Path $here 'lib/x.ps1')"
+    pages = {RAW + "install.ps1": script, RAW + "lib/x.ps1": "'ok'"}
+    steps = check("git clone https://github.com/a/b; cd b; .\\install.ps1", pages, language="powershell").steps
+    assert RAW + "lib/x.ps1" in [step.url for step in steps]
+
+
+def test_the_neighbours_of_a_script_read_from_the_web_do_not_exist():
+    pages = {RAW + "install.sh": "./lib/x.sh", RAW + "lib/x.sh": "true"}
+    report = check(f"curl {RAW}install.sh | sh", pages, language="shell")
+    assert [gap.reason for gap in report.gaps] == ["unknown_origin"]

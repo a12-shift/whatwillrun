@@ -132,6 +132,10 @@ REASONS = {
         "its address is only known when the script runs",
         "son adresse n'est connue qu'au moment où le script tourne",
     ),
+    "unknown_origin": (
+        "uses a file and I did not see where it comes from",
+        "se sert d'un fichier dont je n'ai pas vu l'origine",
+    ),
     "unknown_program": (
         "starts a program whose name is only known at that moment",
         "lance un programme dont le nom n'est connu qu'à ce moment-là",

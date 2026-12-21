@@ -476,10 +476,11 @@ class Reader:
                 else known("")
             )
         if digit == "0":
-            folder, _, name = _SCRIPT.rpartition("\\")
+            script = self.world.script.replace("/", "\\") or _SCRIPT
+            folder, _, name = script.rpartition("\\")
             if "p" in letters:
                 return known(folder + "\\" + (name if "n" in letters else ""))
-            return known(_SCRIPT)
+            return known(script)
         index = int(digit) - 1
         value = self.arguments[index] if index < len(self.arguments) else known("")
         return (
@@ -637,7 +638,7 @@ class Reader:
     def c_cd(self, rest: Val, line: int) -> None:
         words = [word for word in self.words(rest) if word.text.lower() != "/d"]
         if words:
-            self.world.cwd = self.world.key(words[0].text)
+            self.world.enter(words[0].text)
 
     c_chdir = c_pushd = c_cd
 
