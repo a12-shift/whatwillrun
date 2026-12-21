@@ -1,6 +1,6 @@
 nothing_found  Task                          3 steps   5.7s  
 nothing_found  Determinate Nix               3 steps   3.3s  
-check          Coolify                      27 steps  10.2s  opens_the_door; docker docker.io/coollabsio/coolify-helper:latest: package_not_opened; docker : package_not_opened; docker postgres:18-alpine: packag
+check          Coolify                      27 steps  10.2s  opens_the_door; docker docker.io/coollabsio/coolify-helper:latest: package_not_opened; docker <?>: package_not_opened; docker postgres:18-alpine: packag
 nothing_found  SurrealDB                     3 steps   3.4s  
 nothing_found  Encore                        3 steps   3.1s  
 nothing_found  pkgx                          3 steps   6.0s  

@@ -33,6 +33,7 @@ from whatwillrun.fetch import Fetched, Fetcher  # noqa: E402
 from whatwillrun.github import GitHub  # noqa: E402
 from whatwillrun.reputation import Reputation  # noqa: E402
 from whatwillrun.target import parse  # noqa: E402
+from whatwillrun.values import show  # noqa: E402
 from whatwillrun.verdict import missing_variant  # noqa: E402
 
 REACHED = {"", "too_big", "too_slow"}  # a program found but not downloaded to the end
@@ -99,7 +100,7 @@ def installers(cache=None, file="installers.txt"):
         web = Light(timeout=8, max_seconds=10)
         report, seconds = follow(row[1], Remembered(web, cache) if cache else web)
         steps = [s for s in report.steps if not s.elsewhere and not missing_variant(s, report)]
-        missed = [f"{step.name}: {step.reason}" for step in steps if step.reason not in REACHED]
+        missed = [f"{show(step.name)}: {step.reason}" for step in steps if step.reason not in REACHED]
         only_size = report.answer == "check" and not missed and not report.gaps and not report.reasons
         return {
             "name": row[0],
