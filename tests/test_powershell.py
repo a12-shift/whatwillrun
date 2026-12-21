@@ -346,3 +346,55 @@ def test_what_follows_an_exit_is_read_and_marked():
 )  # fmt: skip
 def test_choices_that_depend_on_the_computer(code, url):
     assert urls(ps(code + "\nirm https://a.example/$v")) == [url]
+
+
+def test_a_value_taken_from_an_xml_page():
+    page = '<feed xmlns="http://w3.org/a"><entry><content type="z" src="https://b.example/c.nupkg"/></entry></feed>'
+    code = "[xml]$r = (New-Object Net.WebClient).DownloadString('https://a.example/f')\nirm $r.feed.entry.content.src"
+    assert urls(read("powershell", code, {"https://a.example/f": page}))[-1] == "https://b.example/c.nupkg"
+
+
+def test_names_and_values_of_a_json_page():
+    page = '{"dist-tags": {"latest": "3.1", "next": "4"}}'
+    code = (
+        "$j = irm https://a.example/j\n$tags = $j.'dist-tags' | Get-Member -Type NoteProperty | Select -Expand Name\n"
+        "if ('latest' -in $tags) { $v = $j.'dist-tags' | Select-Object -ExpandProperty latest }\nirm https://a.example/$v"
+    )
+    event = read("powershell", code, {"https://a.example/j": page})[-1]
+    assert (event.url, event.flags) == ("https://a.example/3.1", frozenset())
+
+
+def test_the_steps_of_an_unknown_choice_are_marked():
+    events = read("powershell", "if (Test-X) { irm https://a.example/1 }; irm https://a.example/2")
+    assert ["maybe" in event.flags for event in events if event.kind == "download"] == [True, False]
+
+
+def test_a_value_given_and_used_at_once():
+    code = "$d = if (($b = $HOME)) { \"$b/x\" }\nif (-not $d) { throw 'no' }\nif ($p = 'https://a.example/x') { irm $p | iex }"
+    assert pick(read("powershell", code), "execute")[0].flags == frozenset()
+
+
+def test_an_address_escaped_by_net():
+    code = "$q = [uri]::EscapeUriString(\"Id eq 'a b'\")\nirm ('https://a.example/P()?$f={0}' -f $q)"
+    assert urls(read("powershell", code)) == ["https://a.example/P()?$f=Id%20eq%20'a%20b'"]
+
+
+def test_one_line_printed_by_a_program():
+    pages = {"https://a.example/v": "v3\n"}
+    code = '$v = curl.exe -s "https://a.example/v"\ncurl.exe -Lo x.zip "https://a.example/$v/x.zip"'
+    assert urls(read("powershell", code, pages))[-1] == "https://a.example/v3/x.zip"
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["./a.exe", "./a.exe -s | Out-Null", "if (1) { ./a.exe }", "cd .; ./a.exe", "true && ./a.exe", "$x = 1\n  ./a.exe /S"],
+)
+def test_a_program_started_with_a_unix_path(code):
+    events = read("powershell", f"iwr https://a.example/a.exe -OutFile a.exe\n{code}")
+    assert urls(events, "execute") == ["https://a.example/a.exe"]
+
+
+def test_a_line_that_the_grammar_does_not_know_is_reported():
+    assert "unreadable_part" in gaps(read("powershell", "irm https://a.example/x -OutFile a\n./a b < > c) }{ d"))
+    text = '"./a.exe"; \'; ./b\' # ./c.exe\n@"\n./d.exe\n"@'
+    assert not read("powershell", text)

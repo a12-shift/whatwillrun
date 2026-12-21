@@ -16,6 +16,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -30,6 +31,7 @@ from whatwillrun.fetch import Fetched, Fetcher  # noqa: E402
 from whatwillrun.github import GitHub  # noqa: E402
 from whatwillrun.reputation import Reputation  # noqa: E402
 from whatwillrun.target import parse  # noqa: E402
+from whatwillrun.verdict import missing_variant  # noqa: E402
 
 REACHED = {"", "too_big", "too_slow"}  # a program found but not downloaded to the end
 
@@ -49,7 +51,7 @@ class Remembered:
         folder.mkdir(parents=True, exist_ok=True)
 
     def get(self, url, agent="", headers=None):
-        place = self.folder / hashlib.sha256(f"{agent} {url}".encode()).hexdigest()[:32]
+        place = self.folder / hashlib.sha256(f"{agent} {url} {sorted((headers or {}).keys() - {'Authorization'})}".encode()).hexdigest()[:32]
         if place.exists():
             kept = json.loads(place.read_text(encoding="utf-8"))
             return Fetched(**kept | {"data": base64.b64decode(kept["data"])})
@@ -58,6 +60,14 @@ class Remembered:
             kept = asdict(page) | {"data": base64.b64encode(page.data).decode()}
             place.write_text(json.dumps(kept), encoding="utf-8")
         return page
+
+
+class Light(Fetcher):
+    """Pages are read whole, but only the beginning of the programs."""
+
+    def _body(self, answer, page, deadline):
+        self.max_bytes = 20_000_000 if re.search(r"text|json|xml|script", page.content_type) else 1_500_000
+        super()._body(answer, page, deadline)
 
 
 def follow(command, web):
@@ -71,9 +81,9 @@ def installers(cache=None):
             if row and not row.startswith("#")]  # fmt: skip
 
     def one(row):
-        web = Fetcher(max_bytes=1_500_000, timeout=8, max_seconds=10)
+        web = Light(timeout=8, max_seconds=10)
         report, seconds = follow(row[1], Remembered(web, cache) if cache else web)
-        steps = [step for step in report.steps if not step.elsewhere]
+        steps = [s for s in report.steps if not s.elsewhere and not missing_variant(s, report)]
         missed = [f"{step.name}: {step.reason}" for step in steps if step.reason not in REACHED]
         only_size = report.answer == "check" and not missed and not report.gaps and not report.reasons
         return {

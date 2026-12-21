@@ -14,7 +14,8 @@ import re
 from dataclasses import dataclass, field
 from functools import cache
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
+from xml.etree import ElementTree
 
 import tree_sitter_powershell
 from tree_sitter import Language, Node, Parser
@@ -171,8 +172,25 @@ def _from_json(data: Any) -> Any:
     return known(data) if isinstance(data, str) else data
 
 
+def _from_xml(node: ElementTree.Element) -> Any:
+    found: dict[str, Any] = {name.rpartition("}")[2].lower(): known(value) for name, value in node.attrib.items()}
+    for child in node:
+        name, value = child.tag.rpartition("}")[2].lower(), _from_xml(child)
+        old = found.get(name)
+        found[name] = value if old is None else [*(old if isinstance(old, list) else [old]), value]
+    return found or known((node.text or "").strip())
+
+
 def _json(value: Any) -> Any:
+    """The content of a JSON or XML page."""
     text = _val(value)
+    if text.is_known and re.match(r"\s*<(\?xml|feed|rss|package|\w+[^>]*xmlns)", text.text) and (
+            "<!ENTITY" not in text.text):  # fmt: skip
+        try:
+            root = ElementTree.fromstring(text.text.strip())
+        except (ElementTree.ParseError, ValueError, RecursionError):
+            return None
+        return {root.tag.rpartition("}")[2].lower(): _from_xml(root)}
     if text.is_known and text.text.lstrip()[:1] in ("{", "["):
         try:
             return _from_json(json.loads(text.text))
@@ -195,15 +213,21 @@ _NOT_WORDS = ("comment", "parenthesized_expression", "sub_expression", "array_ex
               "script_block_expression", "hash_literal_expression")  # fmt: skip
 
 
+_UNIX_PATH = re.compile(rb"(?m)(?:^|[;|{(]|&&)[ \t]*(?=\.?/[\w~])")
+
+
 def _repair(text: str, root: Node) -> str:
     """Rewrite what the grammar misreads: quotes around $base/file or -oC:\\dir, 2L without its L."""
     data = bytearray(text.encode("utf-8", "replace"))
     words_allowed = bytearray(len(data) + 1)
     found = False
+    texts: list[tuple[int, int]] = []
     todo = [root]
     while todo:  # a parent is always marked before its children
         node = todo.pop()
         start, end = node.start_byte, node.end_byte
+        if node.type == "comment" or "string" in node.type:
+            texts.append((start, end))
         if node.type in ("command", "ERROR"):
             found = True
             end = data.find(b"\n", end)
@@ -218,6 +242,11 @@ def _repair(text: str, root: Node) -> str:
         todo += reversed(node.children)
     if not found:
         return text
+    for match in reversed(list(_UNIX_PATH.finditer(data))):  # ./a.exe is only understood after "&"
+        place = match.end()
+        if not any(start <= place < end for start, end in texts):
+            data[place:place] = b"& "
+            words_allowed[place:place] = b"\0\0"
     text = data.decode("utf-8", "replace")
     out, last, place, seen = [], 0, 0, 0
     for match in _WORD.finditer(text):
@@ -253,6 +282,7 @@ class Reader:
         self.returns: list[list[Any]] = []
         self.active: list[int] = []
         self.pipe: Any = None
+        self.assigned: Any = None
         self.rescuing = False
         self.children: dict[int, list[Node]] = {}
         self.cores: dict[int, Node] = {}
@@ -290,6 +320,8 @@ class Reader:
         try:
             return self.block(node) if node.type in blocks else _list(self.ev(node))
         except _Flow as flow:
+            if flow.kind == "throw" and not self.world.depth and "elsewhere" not in self.world.marks:
+                self.world.failed = True
             return _list(flow.value)
 
     def _read_the_rest(self) -> None:
@@ -439,6 +471,12 @@ class Reader:
             old = self.ev(target)
             value = value if op == "??=" else self.arithmetic(op[:-1], old, value)
         self.assign(target, value)
+        self.assigned = value
+
+    def value(self, node: Node) -> Any:
+        """Unlike a statement, an assignment used as a value gives what it assigns: if ($x = f)."""
+        found = self.ev(node)
+        return self.assigned if self.core(node).type == "assignment_expression" else found
 
     def assign(self, target: Node, value: Any) -> None:
         target = self.core(target)
@@ -580,7 +618,7 @@ class Reader:
         value = None
         for child in self.kids(node):
             if child.is_named:
-                value = self.ev(child)
+                value = self.value(child)
         return value
 
     def n_sub_expression(self, node: Node) -> Any:
@@ -801,7 +839,8 @@ class Reader:
             truth = _truth(value)
             return _UNKNOWN if truth is None else truth
         if name == "xml":
-            return _UNKNOWN
+            page = _json(value)
+            return _UNKNOWN if page is None else page
         return value
 
     def n_element_access(self, node: Node) -> Any:
@@ -953,6 +992,9 @@ class Reader:
             return first
         if short in ("uri", "webutility", "httputility") and name.startswith(("unescape", "urldecode")):
             return Val(tuple(unquote(option) for option in first.options))
+        if short == "uri" and name in ("escapeuristring", "escapedatastring"):
+            safe = "-_.~" if name == "escapedatastring" else ";/?:@&=+$,-_.!~*'()#[]" + HOLE
+            return Val(tuple(quote(option, safe=safe) for option in first.options))
         if short == "array" and name == "reverse" and args and isinstance(args[0], list):
             args[0].reverse()
             return None
@@ -1163,7 +1205,8 @@ class Reader:
         for choice in choices:
             self.scopes = [dict(scope) for scope in before]
             try:
-                value = self._either(value, self._single(self._walk(choice)))
+                with self.world.maybe():
+                    value = self._either(value, self._single(self._walk(choice)))
                 ends.append(self.scopes)
             except _Flow as stop:
                 if stop.kind == "return" and flow is not None and flow.kind == "return":
@@ -1218,7 +1261,7 @@ class Reader:
                 condition = child
         maybe: list[Node | None] = []
         for index, (test, body) in enumerate(pairs):
-            truth = True if test is None else _truth(self.ev(test))
+            truth = True if test is None else _truth(self.value(test))
             if truth is False:
                 self._skip(body)
                 continue
@@ -1260,7 +1303,7 @@ class Reader:
 
     def n_while_statement(self, node: Node) -> Any:
         condition = node.child_by_field_name("condition")
-        return self._loop(self._body(node), lambda: _truth(self.ev(condition)))
+        return self._loop(self._body(node), lambda: _truth(self.value(condition)))
 
     def n_do_statement(self, node: Node) -> Any:
         condition = node.child_by_field_name("condition")
@@ -1612,6 +1655,8 @@ class Reader:
                 words += [_val(item) for item in _list(value)]
         piped = None if pipe is None else _val(pipe)
         result = run_program(self.world, key, words, piped, line)
+        if result is not None and result.text.count("\n") == 1 and result.text.endswith("\n"):
+            return Val(tuple(option.rstrip("\r\n") for option in result.options), result.origin)
         return _UNKNOWN if result is None else result
 
     def options(self, args: list[tuple[str, Any]], names: tuple[str, ...], places: tuple[str, ...] = (),
@@ -1692,7 +1737,7 @@ class Reader:
                              "disablekeepalive", "passthru", "skipcertificatecheck"))  # fmt: skip
         url = _val(found.get("uri", pipe))
         agent = _val(found["useragent"]) if "useragent" in found else known("powershell")
-        self.world.agent = agent.text if agent.is_known else "powershell"
+        self.world.agent, self.world.accept = agent.text if agent.is_known else "powershell", ""
         method = _val(found.get("method", known("get"))).text.lower()
         if method in ("post", "put", "patch") or "infile" in found or "form" in found:
             self.world.emit("upload", line, url=url.text)
@@ -1788,6 +1833,11 @@ class Reader:
             value = value[: int(count)] if "first" in found else value[-int(count) :]
             return value[0] if len(value) == 1 else value
         return value
+
+    def c_get_member(self, args: list, pipe: Any, line: int) -> Any:
+        found = self.options(args, ("inputobject", "type", "membertype", "name"), ("name",))
+        owner = found.get("inputobject", pipe)
+        return [{"name": known(name)} for name in owner] if isinstance(owner, dict) else _UNKNOWN
 
     def _pass(self, args: list, pipe: Any, line: int) -> Any:
         return pipe
@@ -1998,7 +2048,11 @@ class Reader:
                     self.first_line = first + node.start_point[0] + number
                     self._keep = _parser().parse(piece.encode("utf-8", "replace"))
                     self.children, self.cores = {}, {}
+                    known_before = len(self.world.events)
                     self._top(self._keep.root_node)
+                    lost = self._keep.root_node.type == "ERROR" and re.search(r"\w{2,}", piece)
+                    if lost and len(self.world.events) == known_before:
+                        self.world.gap("unreadable_part", self.line(self._keep.root_node), piece.strip()[:120])
         finally:
             self.rescuing, self.first_line, self.scopes = False, first, scopes
             self.children, self.cores = {}, {}

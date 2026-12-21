@@ -18,6 +18,15 @@ def unverified(step: Step) -> bool:
     return bool(step.reason) or step.kind in ("unknown", "package")
 
 
+def missing_variant(step: Step, report: Report) -> bool:
+    """An address that does not exist, in a choice where another one does."""
+    return step.reason == "http_404" and "maybe" in step.flags and any(
+        other.parent == step.parent and "maybe" in other.flags and not other.elsewhere and (
+            other.reason in ("", "too_big", "too_slow"))
+        for other in report.steps
+    )  # fmt: skip
+
+
 def decide(report: Report) -> None:
     """Fill in the answer and the signals that explain it."""
     by_level: dict[str, list[Signal]] = {PROOF: [], SERIOUS: [], NOTE: []}
@@ -27,7 +36,9 @@ def decide(report: Report) -> None:
     families = {RULES[signal.rule].family for signal in serious if not signal.elsewhere}
     if by_level[PROOF] or len(families) >= 2:
         report.answer = STOP
-    elif serious or report.gaps or any(unverified(step) for step in report.steps):
+    elif serious or report.gaps or any(
+        unverified(step) and not missing_variant(step, report) for step in report.steps
+    ):
         report.answer = CHECK
     else:
         report.answer = NOTHING

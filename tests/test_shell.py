@@ -1,10 +1,13 @@
 import base64
+import re
 
 import pytest
 
 from reading import acts, gaps, pick, read, urls
 
+from whatwillrun import languages
 from whatwillrun.values import HOLE
+from whatwillrun.world import LINUX, World
 
 U = "https://a.example/s.sh"
 
@@ -387,3 +390,83 @@ def test_an_unknown_and_an_impossible_condition():
 def test_a_value_that_may_be_missing_is_shown_with_its_content():
     code = "u=https://a.example/$(foo).gz\nif q; then u=; fi\ncurl $u -o x"
     assert urls(sh(code)) == [f"https://a.example/{HOLE}.gz"]
+
+
+def test_an_address_with_a_command_inside():
+    code = "a() { curl -o $T/c.deb https://a.example/r/$1$2/$(uname -m | sed -e 's/x86_64/amd64/')/c.deb; }\na ubuntu 24"
+    assert urls(sh(code)) == ["https://a.example/r/ubuntu24/amd64/c.deb"]
+    assert urls(sh("eval $(curl https://a.example/x)"), "execute") == ["https://a.example/x"]
+
+
+def test_asking_a_shell_for_its_version_runs_nothing():
+    assert not pick(sh("v=$(${SHELL} --version </dev/null | head -n 1)"), "gap")
+    assert not pick(sh("v=$(bash --version)"), "execute")
+
+
+def test_a_path_that_goes_back_up():
+    code = (
+        "git clone https://github.com/a/b /opt/p/Homebrew\ncd /opt/p\nln -sf ../p/Homebrew/bin/brew bin/brew\n"
+        "/opt/p/bin/brew update"
+    )
+    assert urls(sh(code), "execute") == ["https://raw.githubusercontent.com/a/b/HEAD/bin/brew"]
+
+
+def test_the_date_is_not_a_reason_to_lose_an_address():
+    address = urls(sh("curl https://a.example/version?ts=$(date +%s)"))[0]
+    assert re.fullmatch(r"https://a\.example/version\?ts=\d{10}", address)
+
+
+def test_a_program_found_by_its_name():
+    code = 'f() { while read -r e; do "$e" --version; done < <(type -P "$@"); }\nf -a ruby'
+    assert not pick(sh(code), "gap")
+
+
+def test_a_page_that_gives_garbage_instead_of_a_version():
+    pages = {"https://a.example/v": "<html>\n<body class=x>"}
+    code = "v=$(curl https://a.example/v)\ncurl https://a.example/$v/x.gz -o x"
+    assert urls(sh(code, pages))[-1] == f"https://a.example/{HOLE}"
+
+
+def test_the_steps_of_an_unknown_choice_are_marked():
+    events = sh("if q; then curl https://a.example/1; else curl https://a.example/2; fi; curl https://a.example/3")
+    assert ["maybe" in event.flags for event in pick(events, "download")] == [True, True, False]
+
+
+def test_what_a_script_accepts_from_the_site():
+    code = "curl -fsSL -H 'Accept: application/json' https://a.example/x"
+    assert pick(sh(code), "download")[0].accept == "application/json"
+
+
+@pytest.mark.parametrize(
+    ("command", "package"),
+    [
+        ("uv tool install --force --python python3.12 --with pip aider-chat@latest", "aider-chat@latest"),
+        ("uvx --from git+https://github.com/a/b tool", "git+https://github.com/a/b"),
+        ("npm install -g --registry https://r.example thing", "thing"),
+        ("pip install --index-url https://i.example thing", "thing"),
+    ],
+)
+def test_the_package_among_the_options(command, package):
+    assert pick(sh(command), "package")[0].detail == package
+
+
+def test_a_choice_that_the_grammar_cuts():
+    code = "f() { case \"$1\" in\n  --lts=*' '*) curl https://a.example/1 | sh ;;\n  '--x '* | --y=*' '*) true ;;\nesac; }\nf a\ncurl https://a.example/2"
+    events = pick(sh(code), "download")
+    assert [(e.url, "elsewhere" in e.flags) for e in events] == [
+        ("https://a.example/2", False), ("https://a.example/1", True)]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "v=$(curl -Ls -o /dev/null -w '%{url_effective}' https://a.example/latest)",
+        "v=$(curl -w '%{url_effective}' -L -s -S https://a.example/latest -o /dev/null | sed -e 's|.*/||')",
+        "v=$(curl -sI https://a.example/latest | grep -i '^location:' | tr -d '\\r' | sed 's|.*/||')",
+        "v=$(curl --silent --head https://a.example/latest | grep -i location | awk -F/ '{print $NF}' | tr -d '\\r')",
+    ],
+)
+def test_a_version_read_in_a_redirection(code):
+    world = World(LINUX, reader=lambda url: None, redirect=lambda url: "https://a.example/tag/v7")
+    languages.read("shell", code + "\ncurl https://a.example/dl/${v##*/}", world)
+    assert urls(world.events)[-1] == "https://a.example/dl/v7"

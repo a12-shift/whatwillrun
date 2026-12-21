@@ -11,7 +11,7 @@ _LOOKALIKES = str.maketrans(
     "аеорсухіјѕһԁԛԝкмтвнАВЕКМНОРСТХІЈЅοαερυνικτχΑΒΕΖΗΙΚΜΝΟΡΤΥΧ",
     "aeopcyxijshdqwkmtbhABEKMHOPCTXIJSoaepuvikrxABEZHIKMNOPTYX",
 )
-_WORD = re.compile(r"[^\W\d_]{2,}")
+_WORD = re.compile(r"(?:(?![\u2100-\u214f])[^\W\d_]){2,}")  # without symbols such as the "i" of information
 _BLANK_LINES = re.compile(r"(?:[ \t]*\n){500,}[ \t]*(?=\S)")
 _LONG_SPACE = re.compile(r"[ \t]{500,}(?=\S)")
 _BIDI = set("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200e\u200f")

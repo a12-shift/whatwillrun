@@ -141,7 +141,8 @@ class Chain:
             step.reason = "language_not_followed"
             return
         world = World(LINUX if language == "shell" else WINDOWS, reader=lambda url: None)
-        world.reader = lambda url: self._content_for(url, world.agents.get(url) or language)
+        world.reader = lambda url: self._content_for(url, *world.asked.get(url, ("", "")), language)
+        world.redirect = lambda url: self._leads_to(url, *world.asked.get(url, ("", "")))
         try:
             languages.read(language, cleaned.text, world, args)
         except Exception as error:  # a script made to break the reader must not avoid the answer
@@ -165,16 +166,20 @@ class Chain:
                 if before.count('"') % 2 == 0 and not any(match[1] in url for url in seen):
                     self._gap("download_not_followed", step, place, match[1])
 
-    def _content_for(self, url: str, agent: str) -> str | None:
+    def _content_for(self, url: str, agent: str, accept: str, language: str) -> str | None:
         """The script asks for a page while it is being read."""
-        page = self._get(url, agent)
+        page = self._get(url, agent or language, accept)
         return page.text if page else None
 
-    def _get(self, url: str, agent: str) -> Fetched | None:
+    def _leads_to(self, url: str, agent: str, accept: str) -> str | None:
+        page = self._get(url, agent, accept)
+        return page.final_url if page and not page.error else None
+
+    def _get(self, url: str, agent: str, accept: str = "") -> Fetched | None:
         if self.reads >= MAX_READS or time.monotonic() > self.deadline:
             return None
         self.reads += 1
-        return self.web.get(url, _agent(agent))
+        return self.web.get(url, _agent(agent), {"Accept": accept} if accept else None)
 
     def _hidden(self, world: World, step: Step) -> bool:
         """Open the long texts that hold more code."""
@@ -197,18 +202,20 @@ class Chain:
         return opened
 
     @staticmethod
-    def _uncertain(events: list[Event]) -> list[Event]:
-        """When all that matters seems out of reach, I may have misread a condition: count it."""
+    def _uncertain(events: list[Event], failed: bool) -> list[Event]:
+        """When all that matters seems out of reach, or when the script would always fail, I may have
+        misread a condition: count everything."""
 
         def matters(event: Event) -> bool:
             return bool(event.url) and (event.kind == "execute" or _installs(event))
 
-        if any(matters(e) and "elsewhere" not in e.flags for e in events) or not any(map(matters, events)):
+        near = any(matters(event) and "elsewhere" not in event.flags for event in events)
+        if not any(map(matters, events)) or (near and not failed):
             return events
         return [replace(event, flags=event.flags - {"elsewhere"}) for event in events]
 
     def _events(self, world: World, step: Step, opened: bool, language: str) -> None:
-        world.events = self._uncertain(world.events)
+        world.events = self._uncertain(world.events, world.failed)
         excluded: list[str] = []
         for event in world.events:
             away = "elsewhere" in event.flags
@@ -227,7 +234,7 @@ class Chain:
                 step.contacts.append(event.url)
         self._excluded(world, step, excluded)
         installs = [e for e in world.events if _installs(e)]
-        ran = {event.url for event in world.events if event.kind == "execute" and event.url}
+        ran = {e.url for e in world.events if e.kind == "execute" and e.url and "elsewhere" not in e.flags}
         for event in world.events:
             if event.kind == "execute":
                 self._execute(event, step, language, opened)
@@ -272,6 +279,8 @@ class Chain:
             if not away and not opened:
                 self._gap("unknown_code", step, event.line, event.detail or event.path)
         elif event.lang not in languages.READERS:
+            if _harmless(event.text):
+                return
             for rule, _, evidence in scan_text(event.text):
                 self._signal(rule, step, event.line, evidence, away)
             if not away and event.lang:
@@ -285,7 +294,8 @@ class Chain:
         if key in self.done:
             known = self.done[key]
             known.elsewhere &= away
-            known.flags |= flags
+            certain = "maybe" not in flags and "elsewhere" not in event.flags
+            known.flags = (known.flags | flags) - ({"maybe"} if certain else set())
             return
         step = self._step("unknown", parent, line=event.line, url=event.url, member=event.member, flags=flags,
                           elsewhere=away, name=_name(event.member or event.url))  # fmt: skip
@@ -304,7 +314,7 @@ class Chain:
             self._reputation(step)
             return
         agent = event.agent or event.lang or (parent.language if parent else "browser")
-        page = self._get(event.url, agent)
+        page = self._get(event.url, agent, event.accept)
         for other in event.others[:3]:
             if page is not None and page.error == "http_404":
                 step.url, page = other, self._get(other, agent)
@@ -323,7 +333,7 @@ class Chain:
             return
         self._content(step, page.data, event.url, event.lang, event.args)
         if step.kind == "script" and step.depth <= 2:
-            self._compare(step, page, agent)
+            self._compare(step, page, agent, event.accept)
 
     @staticmethod
     def _by_fingerprint(asset: Asset, event: Event) -> bool:
@@ -374,11 +384,11 @@ class Chain:
             inner.member = ""
             self._content(inner, body, member.name, "")
 
-    def _compare(self, step: Step, page: Fetched, agent: str) -> None:
+    def _compare(self, step: Step, page: Fetched, agent: str, accept: str = "") -> None:
         """Does a browser get the same script? A trap often shows something harmless to the curious."""
         if _agent(agent) == "browser":
             return
-        other = self._get(step.url, "browser")
+        other = self._get(step.url, "browser", accept)
         if other is None or other.sha256 == page.sha256 or other.error in ("offline", "no_answer", "http_429"):
             return
         if other.error:
@@ -431,12 +441,26 @@ class Chain:
                 self._signal("steals_and_sends", step, rules["reads_secrets"].line, rules["reads_secrets"].evidence)
 
 
+# Enough to ask for a version or to read a value. Any other word needs a real look.
+_PLAIN_WORDS = set(
+    "import from as sys json platform sysconfig print puts say require erb rbconfig abort if unless else elif end and "
+    "or not in is for new gem version ruby_version version_info major minor micro machine load loads stdin read strip "
+    "split join get get_platform name tag_name latest str int len exit true false none nil e g v x i data".split()
+)
+
+
+def _harmless(code: str) -> bool:
+    """One short line of Python, Ruby or Perl that only asks something."""
+    words = re.findall(r"[^\W\d]\w*", code)
+    return len(code) < 300 and HOLE not in code and "`" not in code and all(w.lower() in _PLAIN_WORDS for w in words)
+
+
 def _agent(name: str) -> str:
     return {"shell": "curl", "batch": "curl", "python": "", "javascript": ""}.get(name, name)
 
 
 def _installs(event: Event) -> bool:
-    if event.kind == "extract":
+    if event.kind in ("extract", "install"):
         return True
     return event.kind == "download" and bool(event.path) and bool(
         _PROGRAM_NAME.search(event.url.split("?")[0]) or _PROGRAM_NAME.search(event.path))  # fmt: skip

@@ -353,3 +353,67 @@ def test_a_repository_that_is_copied_is_shown():
     report = check("git clone https://github.com/a/b ~/.b", language="shell")
     assert [step.kind for step in report.steps] == ["command", "repository"]
     assert report.steps[1].name == "a/b"
+
+
+def test_a_missing_variant_does_not_matter_when_another_one_answers():
+    code = (
+        "if curl -fI https://a.example/x.zst; then curl -o a.exe https://a.example/x.exe\n"
+        "else curl -o a.zip https://a.example/x.zip; fi"
+    )
+    pages = {"https://a.example/x.exe": b"MZ" + bytes(300)}
+    assert check(code, pages, language="shell").answer == "nothing_found"
+    assert check(code, {}, language="shell").answer == "check"
+
+
+def test_a_program_installed_then_run_elsewhere_counts_as_installed():
+    code = "curl -o x.tgz https://a.example/x.tgz\ntar -xzf x.tgz -C /opt\nif false; then /opt/x; fi"
+    report = check(code, {}, language="shell")
+    assert [step.reason for step in report.steps if not step.elsewhere] == ["", "http_404"]
+
+
+@pytest.mark.parametrize(
+    ("command", "answer"),
+    [
+        ("ruby -e \"require 'erb'\"", "nothing_found"),
+        ("python3 -c 'import sys; print(sys.version_info[0])'", "nothing_found"),
+        ("python3 -c 'import os; os.remove(\"x\")'", "check"),
+        ("ruby -e \"require 'open-uri'; eval(x)\"", "check"),
+    ],
+)
+def test_one_harmless_line_of_another_language(command, answer):
+    assert check(command, language="shell").answer == answer
+
+
+def test_the_script_asks_for_a_kind_of_answer():
+    report = check("curl -H 'Accept: application/json' https://a.example/x | sh", {"https://a.example/x": "true"})
+    assert report.web.headers["https://a.example/x"] == {"Accept": "application/json"}
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "curl -o /tmp/k https://a.example/k; chmod 755 /tmp/k",
+        "curl -o /tmp/k https://a.example/k; chmod +x /tmp/k; mv -f /tmp/k /usr/local/bin/k",
+        "curl -o /tmp/k https://a.example/k; sudo install -m 755 /tmp/k /usr/local/bin/k",
+        "curl -o /tmp/k https://a.example/k; mv /tmp/k ~/.local/bin/",
+        "curl -o ~/bin/k https://a.example/k",
+    ],
+)
+def test_a_program_put_in_place_without_being_started(code):
+    report = check(code, {"https://a.example/k": b"\x7fELF" + bytes(300)}, language="shell")
+    step = report.steps[-1]
+    assert (step.kind, step.name, "installed" in step.flags) == ("program", "k", True)
+
+
+@pytest.mark.parametrize(
+    ("code", "language"),
+    [
+        ("curl -o a.exe https://a.example/a.exe; [ -n \"$X\" ] || { echo no; exit 1; }; ./a.exe", "shell"),
+        ("iwr https://a.example/a.exe -OutFile a.exe; if (-not $x) { throw 'no' }; ./a.exe", "powershell"),
+        ("curl -o a.exe https://a.example/a.exe\nif not defined X exit /b 1\na.exe", "batch"),
+    ],
+)
+def test_a_script_that_always_fails_was_misread(code, language):
+    report = check(code, {"https://a.example/a.exe": b"MZ" + bytes(300)}, language=language)
+    assert not report.steps[-1].elsewhere
+    assert "installed" not in report.steps[-1].flags

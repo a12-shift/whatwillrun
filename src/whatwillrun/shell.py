@@ -6,6 +6,7 @@ import codecs
 import contextlib
 import json
 import re
+import time
 from collections.abc import Callable, Sequence
 from fnmatch import translate
 from functools import cache
@@ -18,7 +19,8 @@ from .programs import base_name, check_startup_file, run_program
 from .values import HOLE, Val, join, known, union
 from .world import World
 
-MAX_STEPS = 300_000
+MAX_STEPS = 200_000
+LONG = 20_000  # from there on, the calls that repeat an earlier one are not read again
 MAX_TURNS = 60
 MAX_CALLS = 40
 _NOTHING = known("")
@@ -48,7 +50,7 @@ class _TooComplex(Exception):
 
 # Programs that print nothing, and that are on every computer.
 _QUIET = {
-    "mkdir", "chmod", "chown", "touch", "sleep", "set", "shopt", "ulimit", "umask", "wait", "clear",
+    "mkdir", "chown", "touch", "sleep", "set", "shopt", "ulimit", "umask", "wait", "clear",
     "sync", "kill", "pkill", "killall", "tput", "stty", "unset", "alias", "unalias", "bind", "disown",
     "jobs", "fg", "bg", "logger", "rmdir", "hash", "complete", "autoload", "setopt", "unsetopt", "trap",
     "launchd", "ldconfig", "update-ca-certificates", "groupadd", "useradd", "usermod", "xdg-open", "open",
@@ -99,8 +101,17 @@ def _posix(pattern: str, extended: bool) -> str:
 
 _WORD = re.compile(
     r"(?:(?<=[ \t])|(?<![^\n;]))(?P<name>[A-Za-z_]\w*=)?"
-    r"(?P<value>(?=[^\s]*\$)[\w:/.%@+=,\-]*(?:\$\{[^{}\s]*\}|\$\w+|\$[@#*]|[\w:/.%@+=,\-])++)(?=[\s;)]|$)"
+    r"(?P<value>(?=[^\s]*\$)[\w:/.%@+=,\-]*"
+    r"(?:\$\{[^{}\s]*\}|\$\w+|\$[@#*]|\$\((?:[^()\n]|\([^()\n]*\))*\)|[\w:/.%@+=,\-])++)(?=[\s;)]|$)"
 )
+
+
+_CHOICE = re.compile(r"(?m)^[ \t]*(?:[^()\n'\"#]|'[^'\n]*'|\"[^\"\n]*\")+\)")
+
+
+def _repair_choices(text: str) -> str:
+    """In a "case", the grammar understands --a=*\\ * but not --a=*' '*."""
+    return _CHOICE.sub(lambda match: re.sub(r"(?<=[*\]])' '", r"\\ ", match[0]), text) if "*' '" in text else text
 
 
 def _repair(text: str, root: Node) -> str:
@@ -118,7 +129,7 @@ def _repair(text: str, root: Node) -> str:
     out, last, place, seen = [], 0, 0, 0
     for match in _WORD.finditer(text):
         value = match["value"]
-        if not match["name"] and ("/" not in value or value.startswith("-")):
+        if not match["name"] and ("/" not in value or value.startswith(("-", "$("))):
             continue
         place += len(text[seen : match.start()].encode("utf-8", "replace"))
         seen = match.start()
@@ -130,7 +141,7 @@ def _repair(text: str, root: Node) -> str:
 
 class Reader:
     def __init__(self, text: str, world: World, arguments: Sequence[Val] = ()):
-        self.text = text.replace("\r\n", "\n")
+        self.text = _repair_choices(text.replace("\r\n", "\n"))
         self.world = world
         self.scopes: list[dict[str, Any]] = [{k: known(v) for k, v in world.profile.variables.items()}]
         self.functions: dict[str, Node] = {}
@@ -141,6 +152,7 @@ class Reader:
         self.skipped: dict[int, tuple[Node, list[dict[str, Any]], list[Val]]] = {}
         self.called: set[str] = set()
         self.active: list[str] = []
+        self.calls: dict[tuple[Any, ...], tuple[int, Val]] = {}  # how many times, and the last output
         self.trees: list[Any] = []
         # How the functions being read may already have ended: values, text printed, status.
         self.returns: list[list[tuple[list[dict[str, Any]], Val, bool | None]]] = []
@@ -165,8 +177,12 @@ class Reader:
         return tree.root_node
 
     def _top(self, node: Node) -> None:
-        with contextlib.suppress(_Flow):
+        try:
             self.run(node)
+        except _Flow as flow:
+            if flow.kind == "exit" and flow.status is False and not self.world.depth and (
+                    "elsewhere" not in self.world.marks):  # fmt: skip
+                self.world.failed = True
 
     def _read_the_rest(self) -> None:
         marks = self.world.marks
@@ -560,7 +576,8 @@ class Reader:
         for choice in choices:
             self.scopes, self.world.cwd = [dict(scope) for scope in before], cwd
             try:
-                output = choice()
+                with self.world.maybe():
+                    output = choice()
                 ends.append((self.scopes, output, self.world.cwd))
             except _Flow as stop:
                 stops.append((self.scopes, stop))
@@ -907,6 +924,11 @@ class Reader:
         if len(self.active) >= MAX_CALLS or self.active.count(name) >= 2:
             self.status = None
             return _UNKNOWN
+        same = (name, *(arg.options for arg in args))
+        times, last_output = self.calls.get(same, (0, _UNKNOWN))
+        if self.steps > LONG and times >= 3:  # nothing new to learn from it
+            self.status = None
+            return last_output
         saved, self.arguments = self.arguments, args
         self.scopes.append({})
         self.active.append(name)
@@ -932,7 +954,9 @@ class Reader:
                 self.scopes = self._merge([scopes for scopes, *_ in ends])
             del self.scopes[depth - 1 :]
         self.status = ends[0][2] if len({status for *_, status in ends}) == 1 else None
-        return self._either([output for _, output, _ in ends])
+        output = self._either([output for _, output, _ in ends])
+        self.calls[same] = times + 1, output
+        return output
 
     # Commands
 
@@ -963,7 +987,8 @@ class Reader:
             if redirect.type == "herestring_redirect":
                 pipe = self.word(redirect.named_children[-1])
             elif redirect.type == "file_redirect" and redirect.children[0].type == "<":
-                pipe = self.world.content(self._target(redirect))
+                source = self._target(redirect)
+                pipe = _NOTHING if source.text == "/dev/null" else self.world.content(source)
         output = self.run(body, pipe) if body is not None else _NOTHING
         output = self.redirect(flat, output)
         if after is not None:
@@ -1072,7 +1097,7 @@ class Reader:
         if handler:
             return handler(args, pipe, line)
         if name in _QUIET:
-            self.status = True if name in ("set", "mkdir", "chmod") else None
+            self.status = True if name in ("set", "mkdir") else None
             return _NOTHING
         if self.world.execute_path(program, line):
             return _UNKNOWN
@@ -1116,7 +1141,10 @@ class Reader:
     def c_which(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         self.status = self._which(args)
         words = [arg for arg in args if not arg.text.startswith("-")]
-        return known(f"/usr/bin/{words[-1].text}\n") if self.status and words else _UNKNOWN
+        if not words or not words[-1].is_known:
+            return _UNKNOWN
+        path = known(f"/usr/bin/{words[-1].text}\n")
+        return path if self.status else union(path, _NOTHING)  # it may not be there
 
     c_type = c_hash = c_which
 
@@ -1277,12 +1305,26 @@ class Reader:
             self.world.execute_path(installed, line)
         return _UNKNOWN
 
+    def c_date(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        wanted = next((arg.text[1:] for arg in args if arg.text.startswith("+")), "")
+        if wanted == "%s":
+            return known(f"{int(time.time())}\n")
+        plain = re.fullmatch(r"(%[YmdHMSjyFT]|[^%])+", wanted)
+        return known(time.strftime(wanted) + "\n") if plain else _UNKNOWN
+
     def c_arch(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         return known("x86_64\n")
 
     def c_rm(self, args: list[Val], pipe: Val | None, line: int) -> Val:
         if any(re.search(r"\.(ba|z)sh_history$|/var/log(/|$)", arg.text) for arg in args):
             self.world.act("erases_traces", line, " ".join(arg.text for arg in args))
+        self.status = True
+        return _NOTHING
+
+    def c_chmod(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if any(re.fullmatch(r"[ugoa]*\+[rwXst]*x[rwXst]*|[0-7]?[0-7]*[1357][0-7]*", arg.text) for arg in args):
+            for arg in args:
+                self.world.install(arg, line)
         self.status = True
         return _NOTHING
 
@@ -1429,12 +1471,14 @@ class Reader:
         way = re.search(r"\{\s*print\s+to(lower|upper)\(\$0\)\s*;?\s*\}", text)
         if way and pipe is not None and pipe.is_known:
             return _each(pipe, str.lower if way[1] == "lower" else str.upper)
-        field = re.search(r"\{\s*print\s+\$(\d+)\s*;?\s*(?:exit\s*)?\}", text)
+        field = re.search(r"\{\s*print\s+\$(\d+|NF)\s*;?\s*(?:exit\s*)?\}", text)
         separator = re.search(r"-F\s*(\S)", text)
         if pipe is None or not pipe.is_known or not field:
             return _UNKNOWN
-        place = int(field[1])
         rows = [row.split(separator[1] if separator else None) for row in pipe.text.strip().split("\n")]
+        if field[1] == "NF":
+            return known("\n".join(row[-1] if row else "" for row in rows))
+        place = int(field[1])
         return known("\n".join(row[place - 1] if 0 < place <= len(row) else "" for row in rows))
 
     def c_jq(self, args: list[Val], pipe: Val | None, line: int) -> Val:

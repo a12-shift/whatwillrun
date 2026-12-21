@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 from .values import HOLE, Val, known
@@ -85,7 +86,7 @@ LINUX = Profile(
 class Event:
     """One thing the script does.
 
-    kind: download, execute, extract, package, act, upload or gap.
+    kind: download, execute, extract, install, package, act, upload or gap.
     """
 
     kind: str
@@ -100,17 +101,20 @@ class Event:
     flags: frozenset[str] = frozenset()
     others: tuple[str, ...] = ()  # the same address on other computers
     agent: str = ""  # the name that the script gives itself when it asks for a page
+    accept: str = ""  # the kind of answer that it asks for
     args: tuple[Val, ...] = ()  # what is given to the script that runs
 
 
+_PROGRAM_FOLDER = re.compile(r"(^|/)s?bin(/[^/]+)?$")
 _RARE = re.compile(r"(?i)arm|aarch64|i[36]86|(?<!\d)386|x86(?![_-]64)|win32(?!-x64)|musl|baseline"
                    r"|riscv|s390|ppc|freebsd|darwin|macos|apple")  # fmt: skip
 
 
 def _usual(url: Val) -> Val:
     """Put first the address that most computers would get, with the http:// that programs add."""
+    options = [re.sub(r"[\s<>\"].*", HOLE, o.strip(), flags=re.DOTALL) for o in url.options]  # a page instead of a version
     options = [f"http://{o}" if re.match(r"(?i)(?!localhost)[\w-]+(\.[\w-]+)*\.[a-z]{2,}(/|:\d|\?|$)", o) else o
-               for o in url.options if o] or [""]  # fmt: skip
+               for o in options if o] or [""]  # fmt: skip
     options = sorted(options, key=lambda o: (HOLE in o, len(_RARE.findall(o))))
     return Val(tuple(options), url.origin)
 
@@ -135,14 +139,17 @@ def _language(path: str, text: str) -> str:
 class World:
     profile: Profile
     reader: Reader
+    redirect: Reader = lambda url: None  # noqa: E731  where an address leads
     events: list[Event] = field(default_factory=list)
     files: dict[str, _File] = field(default_factory=dict)
     blobs: list[tuple[str, int]] = field(default_factory=list)
     cwd: str = ""
     marks: frozenset[str] = frozenset()
     depth: int = 0
+    failed: bool = False  # as I read it, the script always ends with an error
     agent: str = ""  # the name given by the next request
-    agents: dict[str, str] = field(default_factory=dict)
+    accept: str = ""  # the kind of answer asked by the next request
+    asked: dict[str, tuple[str, str]] = field(default_factory=dict)  # address -> agent, accept
     outer_line: int = 0  # when a command is read inside another one, the line of the outer one
 
     def __post_init__(self) -> None:
@@ -150,26 +157,52 @@ class World:
             self.files.setdefault(path, _File(text=text))
 
     def emit(self, kind: str, line: int, flags: frozenset[str] = frozenset(), **data) -> None:
-        data["agent"] = self.agents.get(data.get("url", ""), "")
+        data["agent"], data["accept"] = self.asked.get(data.get("url", ""), ("", ""))
         event = Event(kind, self.outer_line or line, flags=flags | self.marks, **data)
         if event not in self.events:
             self.events.append(event)
+
+    @contextlib.contextmanager
+    def maybe(self) -> Iterator[None]:
+        """What happens inside depends on something unknown."""
+        marks = self.marks
+        self.marks = marks | {"maybe"}
+        try:
+            yield
+        finally:
+            self.marks = marks
 
     # Reading and saving
 
     def read(self, url: Val, line: int) -> Val:
         """The script asks for the content of an address."""
         url = _usual(url)
-        self.agents[url.text] = self.agent
+        self.asked[url.text] = self.agent, self.accept
         self.emit("download", line, url=url.text, others=url.options[1:])
         content = self.reader(url.text) if url.is_known else None
         return Val((content,), url.text) if content is not None else Val.unknown(url.text)
 
+    def follow(self, url: Val, line: int) -> Val:
+        """The script only asks where an address leads, often to learn a version."""
+        url = _usual(url)
+        self.asked[url.text] = self.agent, self.accept
+        self.emit("download", line, url=url.text)
+        found = self.redirect(url.text) if url.is_known else None
+        return known(found) if found else Val.unknown()
+
     def save(self, url: Val, path: Val, line: int) -> None:
         url = _usual(url)
-        self.agents[url.text] = self.agent
+        self.asked[url.text] = self.agent, self.accept
         self.emit("download", line, url=url.text, path=path.text, others=url.options[1:])
         self.files[self.key(path.text)] = _File(url=url.text)
+        if _PROGRAM_FOLDER.search(self.key(path.text)):
+            self.install(path, line)
+
+    def install(self, path: Val, line: int) -> None:
+        """This file is made ready to be started, or put where programs are."""
+        found = self.origin_of(path.text)
+        if found is not None and found.url and not found.repository:
+            self.emit("install", line, url=found.url, path=path.text, member=found.member)
 
     def write(self, path: Val, content: Val, line: int) -> None:
         text = content.text if content.is_known else None
@@ -205,7 +238,7 @@ class World:
         folder = _File(url=url.text, folder=True, repository=repository)
         self.files[self.key(target.text)] = folder
 
-    def move(self, source: Val, target: Val) -> None:
+    def move(self, source: Val, target: Val, line: int = 0) -> None:
         found = self.origin_of(source.text)
         if not found:
             return
@@ -213,6 +246,8 @@ class World:
         self.files[key] = found
         name = self.key(source.text).rsplit("/", 1)[-1]
         self.files.setdefault(f"{key}/{name}", found)
+        if _PROGRAM_FOLDER.search(key):
+            self.install(target, line)
 
     # Running
 
@@ -271,6 +306,8 @@ class World:
         if self.cwd and not absolute:
             path = f"{self.cwd}/{path}".replace("\\", "/").lower()
         path = re.sub(r"/(\./)+", "/", path)
+        while (shorter := re.sub(r"(^|/)(?!\.\.?/)[^/]+/\.\./", r"\1", path)) != path:
+            path = shorter
         return re.sub(r"(?<!:)/{2,}", "/", path).removeprefix("./").rstrip("/")
 
     def origin_of(self, path: str) -> _File | None:

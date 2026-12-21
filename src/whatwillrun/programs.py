@@ -123,8 +123,9 @@ _CURL_LONG_WITH_ADDRESS = {"--url", "--proxy", "--referer", "--preproxy", "--doh
 def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
     urls: list[Val] = []
     output: Val | None = None
-    remote_name = sends = False
-    world.agent = "curl"
+    remote_name = sends = head = False
+    shown = ""
+    world.agent, world.accept = "curl", ""
     index = 0
     while index < len(args):
         arg, text = args[index], args[index].text
@@ -134,6 +135,7 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
             name, _, glued = text.partition("=")
             if name in _CURL_LONG_FLAGS or name.startswith("--no-"):
                 remote_name |= name.startswith("--remote-name")
+                head |= name == "--head"
                 continue
             if not glued and name not in _CURL_LONG_WITH_ADDRESS and re.match(r"https?://", following.text):
                 continue  # an option that I do not know, and that takes no value
@@ -143,13 +145,18 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
                 output = value
             elif name == "--url":
                 urls.append(value)
+            elif name == "--write-out":
+                shown = value.text
             elif name == "--user-agent" and value.is_known:
                 world.agent = value.text
+            elif name == "--header" and re.match(r"(?i)accept:", value.text) and value.is_known:
+                world.accept = value.text[7:].strip()
             elif name.startswith(("--data", "--form", "--upload", "--json")):
                 sends = True
         elif text.startswith("-") and len(text) > 1:
             for place, letter in enumerate(text[1:], 2):
                 remote_name |= letter == "O"
+                head |= letter == "I"
                 if letter not in _CURL_WITH_VALUE:
                     continue
                 if text[place:]:
@@ -158,8 +165,12 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
                     value, index = following, index + 1
                 if letter == "o":
                     output = value
+                if letter == "w":
+                    shown = value.text
                 if letter == "A" and value.is_known:
                     world.agent = value.text
+                if letter == "H" and re.match(r"(?i)accept:", value.text) and value.is_known:
+                    world.accept = value.text[7:].strip()
                 sends |= letter in "dFT"
                 break
         elif text:
@@ -168,6 +179,10 @@ def _curl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
     for url in urls:
         if sends:
             world.emit("upload", line, url=url.text)
+        elif re.search(r"%\{(url_effective|redirect_url)\}", shown):
+            result = world.follow(url, line)
+        elif head and shown == "" and output is None:
+            result = join(known("HTTP/2 302\r\nlocation: "), world.follow(url, line), known("\r\n"))
         elif output is not None and output.text not in ("-", "/dev/stdout"):
             world.save(url, output, line)
         elif remote_name:
@@ -181,7 +196,7 @@ def _wget(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
     urls: list[Val] = []
     output: Val | None = None
     folder = ""
-    world.agent = "curl"
+    world.agent, world.accept = "curl", ""
     index = 0
     while index < len(args):
         arg, text = args[index], args[index].text
@@ -311,6 +326,8 @@ def _shell(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fl
         if re.fullmatch(r"-[a-z]*c", text):
             if index + 1 < len(args):
                 world.execute_text(args[index + 1], "shell", line, flags)
+            return Val.unknown()
+        if text in ("--version", "--help", "-n"):
             return Val.unknown()
         if text == "-" or text == "/dev/stdin" or re.fullmatch(r"-[a-z]*s", text):
             given = args[index + 1 :]
@@ -445,7 +462,7 @@ def _move(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
     if len(plain) >= 2:
         target = folder or plain[-1]
         for source in plain[:-1]:
-            world.move(source, target)
+            world.move(source, target, line)
     return Val.unknown()
 
 
@@ -593,8 +610,19 @@ def _netcat(world: World, args: list[Val], pipe: Val | None, line: int, flags: F
 # Packages
 
 
+_PACKAGE_OPTIONS = {
+    "--python", "-p", "--with", "--index-url", "-i", "--extra-index-url", "--index", "--registry", "--prefix",
+    "--target", "-t", "--root", "--version", "--constraint", "-c", "--find-links", "-f", "--cache", "--loglevel",
+}  # fmt: skip
+
+
 def _package(world: World, name: str, args: list[Val], line: int) -> Val | None:
-    words = [arg.text for arg in args if not arg.text.startswith("-")]
+    asked = _option(args, "--from", "--package")  # uvx --from PACKAGE program
+    if asked is not None and name in ("uv", "uvx", "npx", "pipx"):
+        world.emit("package", line, name=name, detail=asked.text)
+        return Val.unknown()
+    words = [arg.text for before, arg in zip([known(""), *args], args, strict=False)
+             if not arg.text.startswith("-") and before.text not in _PACKAGE_OPTIONS]  # fmt: skip
     if name in _RUN_PACKAGE:
         if words:
             world.emit("package", line, name=name, detail=words[0])
