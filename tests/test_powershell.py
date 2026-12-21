@@ -319,3 +319,8 @@ def test_an_archiver_in_a_folder_with_a_random_name():
 def test_taking_a_picture_of_the_screen():
     code = "$g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($a.Location, $c, $a.Size)"
     assert acts(ps(code)) == ["takes_screenshot"]
+
+
+def test_what_follows_an_exit_is_read_and_marked():
+    events = ps("echo a\nexit\nirm https://a.example/x")
+    assert "elsewhere" in pick(events, "download")[0].flags

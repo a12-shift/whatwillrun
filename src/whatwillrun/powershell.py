@@ -265,8 +265,16 @@ class Reader:
                 self.scopes[0][name] = self.ev(default) if default else False
 
     def _top(self, node: Node) -> list[Any]:
+        blocks = (
+            "program",
+            "script_block",
+            "script_block_body",
+            "statement_list",
+            "statement_block",
+            "ERROR",
+        )
         try:
-            return self.block(node)
+            return self.block(node) if node.type in blocks else _list(self.ev(node))
         except _Flow as flow:
             return _list(flow.value)
 
@@ -337,20 +345,27 @@ class Reader:
         """Run the statements one after the other and keep what they print."""
         self.reached.add(node.id)
         out: list[Any] = []
-        for child in self.kids(node):
-            if not child.is_named or child.type in ("param_block", "empty_statement"):
-                continue
-            if child.type in ("statement_list", "script_block_body", "script_block",
-                              "named_block_list", "statement_block"):  # fmt: skip
-                out += self.block(child)
-            elif child.type == "named_block":
-                for part in self.kids(child):
-                    if part.type == "statement_block":
-                        out += self.block(part)
-            else:
-                value = self.ev(child)
-                if value is not None and not self._silent(child):
-                    out.append(value)
+        children = [
+            c for c in self.kids(node) if c.is_named and c.type not in ("param_block", "empty_statement")
+        ]
+        for place, child in enumerate(children):
+            try:
+                if child.type in ("statement_list", "script_block_body", "script_block",
+                                  "named_block_list", "statement_block"):  # fmt: skip
+                    out += self.block(child)
+                elif child.type == "named_block":
+                    for part in self.kids(child):
+                        if part.type == "statement_block":
+                            out += self.block(part)
+                else:
+                    self.reached.add(child.id)
+                    value = self.ev(child)
+                    if value is not None and not self._silent(child):
+                        out.append(value)
+            except _Flow:
+                for other in children[place + 1 :]:
+                    self._skip(other)
+                raise
         return out
 
     def _silent(self, node: Node) -> bool:

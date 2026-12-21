@@ -1,0 +1,1333 @@
+"""Read a shell script (sh, bash, zsh): work out its values and record what it would do."""
+
+from __future__ import annotations
+
+import codecs
+import re
+from collections.abc import Callable
+from fnmatch import translate
+from functools import cache
+from typing import Any
+
+import tree_sitter_bash
+from tree_sitter import Language, Node, Parser
+
+from .programs import base_name, check_startup_file, run_program
+from .values import HOLE, Val, join, known, union
+from .world import World
+
+MAX_STEPS = 300_000
+MAX_TURNS = 60
+MAX_CALLS = 40
+_NOTHING = known("")
+_UNKNOWN = Val.unknown()
+
+
+@cache
+def _parser() -> Parser:
+    return Parser(Language(tree_sitter_bash.language()))
+
+
+class _Flow(Exception):
+    """return, break, continue or exit."""
+
+    def __init__(self, kind: str, status: bool | None = True):
+        self.kind, self.status = kind, status
+        self.output = _NOTHING  # what was printed before leaving
+
+
+class _TooComplex(Exception):
+    pass
+
+
+# Programs that print nothing, and that are on every computer.
+_QUIET = {
+    "mkdir", "chmod", "chown", "touch", "sleep", "set", "shopt", "ulimit", "umask", "wait", "clear",
+    "sync", "kill", "pkill", "killall", "tput", "stty", "unset", "alias", "unalias", "bind", "disown",
+    "jobs", "fg", "bg", "logger", "rmdir", "hash", "complete", "autoload", "setopt", "unsetopt", "trap",
+    "launchd", "ldconfig", "update-ca-certificates", "groupadd", "useradd", "usermod", "xdg-open", "open",
+}  # fmt: skip
+_USUAL = {
+    "curl", "tar", "unzip", "gzip", "uname", "mktemp", "chmod", "mkdir", "rm", "rmdir", "sed", "grep",
+    "awk", "tr", "cut", "head", "tail", "cat", "sha256sum", "id", "sudo", "bash", "sh", "git", "openssl",
+    "install", "mv", "cp", "ln", "dirname", "basename", "printf", "xz", "systemctl", "local", "find",
+}  # fmt: skip
+_ENDINGS = {
+    "gunzip", "gzip", "zcat", "zstd", "unzstd", "xz", "unxz", "xzcat", "bzip2", "bunzip2", "lz4", "sort",
+    "uniq", "pv", "tail", "head", "column", "fold", "iconv", "dos2unix", "nl",
+}  # fmt: skip
+
+
+def _single(value: Val) -> str | None:
+    return value.text if value.is_known and len(value.options) == 1 else None
+
+
+def _each(value: Val, change: Callable[[str], str]) -> Val:
+    return Val(tuple(dict.fromkeys(change(option) for option in value.options)), value.origin)
+
+
+def _pattern(text: str, longest: bool = True) -> str:
+    """A shell pattern as a regular expression."""
+    text = re.sub(r"[@?*+!]\(([^()]*)\)", lambda m: "\ue010" + m[1].replace("|", "\ue011") + "\ue012", text)
+    body = translate(text).removeprefix("(?s:").removesuffix(")\\Z").removesuffix(")\\z")
+    body = body.replace("\ue010", "(?:").replace("\ue011", "|").replace("\ue012", ")")
+    return body if longest else body.replace(".*", ".*?")
+
+
+def _posix(pattern: str, extended: bool) -> str:
+    """A grep or sed pattern as a Python one."""
+    if not extended:
+        pattern = re.sub(r"\\?[(){}+?|]", lambda m: m[0][1] if len(m[0]) == 2 else "\\" + m[0], pattern)
+    for name, group in {"digit": "0-9", "alpha": "a-zA-Z", "alnum": "a-zA-Z0-9", "space": r"\s",
+                        "upper": "A-Z", "lower": "a-z", "blank": r" \t"}.items():  # fmt: skip
+        pattern = pattern.replace(f"[:{name}:]", group)
+    return re.sub(r"\[\]", r"[\\]", pattern)
+
+
+_WORD = re.compile(
+    r"(?:(?<=[ \t])|(?<![^\n;]))(?P<name>[A-Za-z_]\w*=)?"
+    r"(?P<value>(?=[^\s]*\$)[\w:/.%@+=,\-]*(?:\$\{[^{}\s]*\}|\$\w+|\$[@#*]|[\w:/.%@+=,\-])++)(?=[\s;)]|$)"
+)
+
+
+def _repair(text: str, root: Node) -> str:
+    """Put quotes around the unquoted words that the grammar cuts in two: u=$a/x-$b.zip."""
+    data = text.encode("utf-8", "replace")
+    quoted = bytearray(len(data) + 1)
+    todo = [root]
+    while todo:
+        node = todo.pop()
+        if node.type in ("string", "raw_string", "heredoc_body", "comment", "ansi_c_string", "regex",
+                         "test_command", "arithmetic_expansion"):  # fmt: skip
+            quoted[node.start_byte : node.end_byte] = b"\1" * (node.end_byte - node.start_byte)
+        else:
+            todo += node.children
+    out, last, place, seen = [], 0, 0, 0
+    for match in _WORD.finditer(text):
+        value = match["value"]
+        if not match["name"] and ("/" not in value or value.startswith("-")):
+            continue
+        place += len(text[seen : match.start()].encode("utf-8", "replace"))
+        seen = match.start()
+        if not quoted[place]:
+            out += [text[last : match.start("value")], '"', value, '"']
+            last = match.end("value")
+    return "".join([*out, text[last:]])
+
+
+class Reader:
+    def __init__(self, text: str, world: World):
+        self.text = text.replace("\r\n", "\n")
+        self.world = world
+        self.scopes: list[dict[str, Any]] = [{k: known(v) for k, v in world.profile.variables.items()}]
+        self.functions: dict[str, Node] = {}
+        self.arguments: list[Val] = []
+        self.status: bool | None = True
+        self.steps = self.first_line = self.files = 0
+        self.reached: set[int] = set()
+        self.skipped: dict[int, tuple[Node, list[dict[str, Any]], list[Val]]] = {}
+        self.called: set[str] = set()
+        self.active: list[str] = []
+        self.trees: list[Any] = []
+        self.returns: list[list[Val]] = []  # what the functions being read may have printed
+
+    # Walking
+
+    def read(self) -> None:
+        root = self._parse(self.text)
+        repaired = _repair(self.text, root)
+        if repaired != self.text:
+            root = self._parse(repaired)
+        try:
+            self._top(root)
+            self._read_the_rest()
+        except (_TooComplex, RecursionError):
+            self.world.gap("too_complex", 1)
+
+    def _parse(self, text: str) -> Node:
+        tree = _parser().parse(text.encode("utf-8", "replace"))
+        self.trees.append(tree)  # the nodes are only valid while their tree is alive
+        return tree.root_node
+
+    def _top(self, node: Node) -> None:
+        try:
+            self.run(node)
+        except _Flow:
+            pass
+
+    def _read_the_rest(self) -> None:
+        marks = self.world.marks
+        self.world.marks = marks | {"elsewhere"}
+        try:
+            for _ in range(6):
+                pending = [item for key, item in self.skipped.items() if key not in self.reached]
+                idle = [name for name in self.functions if name not in self.called]
+                if not pending and not idle:
+                    break
+                self.skipped = {}
+                for node, scopes, arguments in pending:
+                    self.scopes = [dict(scope) for scope in scopes]
+                    self.arguments = arguments
+                    self._top(node)
+                for name in idle:
+                    self.scopes = self.scopes[:1]
+                    try:
+                        self.call(name, [], None)
+                    except _Flow:
+                        pass
+        finally:
+            self.world.marks = marks
+
+    def line(self, node: Node) -> int:
+        return node.start_point[0] + 1 + self.first_line
+
+    @staticmethod
+    def source(node: Node) -> str:
+        return node.text.decode("utf-8", "replace")
+
+    def run(self, node: Node, pipe: Val | None = None) -> Val:
+        """Run one statement and return what it prints."""
+        self.steps += 1
+        if self.steps > MAX_STEPS:
+            raise _TooComplex
+        self.reached.add(node.id)
+        handler = getattr(self, "n_" + node.type, None)
+        if handler:
+            return handler(node, pipe)
+        if node.type in ("word", "simple_expansion", "expansion", "string", "command_name"):
+            return self.command(node, [node], [], pipe)  # a command without arguments
+        return self.block(node, pipe) if node.named_children else _NOTHING
+
+    def block(self, node: Node, pipe: Val | None = None) -> Val:
+        self.reached.add(node.id)
+        skip = ("comment", "heredoc_body", "heredoc_end")
+        return self.sequence([child for child in node.named_children if child.type not in skip], pipe)
+
+    def sequence(self, nodes: list[Node], pipe: Val | None = None) -> Val:
+        outputs: list[Val] = []
+        for place, node in enumerate(nodes):
+            try:
+                outputs.append(self.run(node, pipe))
+            except _Flow as flow:
+                flow.output = self._lines([*outputs, flow.output])
+                for other in nodes[place + 1 :]:
+                    self._skip(other)
+                raise
+        return self._lines(outputs)
+
+    n_program = n_do_group = n_compound_statement = n_else_clause = n_ERROR = block
+
+    def n_subshell(self, node: Node, pipe: Val | None) -> Val:
+        scopes, cwd = self.scopes, self.world.cwd
+        self.scopes = [dict(scope) for scope in scopes]
+        try:
+            return self.block(node, pipe)
+        except _Flow as flow:
+            self.status = flow.status
+            return flow.output
+        finally:
+            self.scopes, self.world.cwd = scopes, cwd
+
+    @staticmethod
+    def _lines(outputs: list[Val]) -> Val:
+        kept = [output for output in outputs if output.text]
+        if len(kept) > 1:
+            kept = [output for output in kept if output.text.strip(HOLE + "\n")] or kept[:1]
+        return join(*kept) if kept else _NOTHING
+
+    # Variables and words
+
+    def _find(self, name: str) -> dict[str, Any] | None:
+        return next((scope for scope in reversed(self.scopes) if name in scope), None)
+
+    def get(self, name: str) -> Any:
+        if name.isdigit():
+            index = int(name)
+            if index == 0:
+                return known("sh")
+            return self.arguments[index - 1] if index <= len(self.arguments) else _NOTHING
+        if name in "@*":
+            return list(self.arguments)
+        if name == "#":
+            return known(len(self.arguments))
+        if name in "?$!-_":
+            return {"?": known({True: "0", False: "1"}.get(self.status, HOLE))}.get(name, _UNKNOWN)
+        scope = self._find(name)
+        if scope is not None:
+            return scope[name]
+        return _UNKNOWN if name in ("RANDOM", "SECONDS", "EPOCHSECONDS", "PPID") else _NOTHING
+
+    def text_of(self, name: str) -> Val:
+        value = self.get(name)
+        if isinstance(value, list):
+            return join(*[p for item in value for p in (item, known(" "))][:-1]) if value else _NOTHING
+        return value
+
+    def set(self, name: str, value: Any) -> None:
+        (self._find(name) or self.scopes[0])[name] = value
+
+    def n_variable_assignment(self, node: Node, pipe: Val | None = None) -> Val:
+        self.assign(node)
+        self.status = True
+        return _NOTHING
+
+    def assign(self, node: Node, scope: dict[str, Any] | None = None) -> None:
+        name, value = node.child_by_field_name("name"), node.child_by_field_name("value")
+        if name is None:
+            return
+        given: Any = _NOTHING
+        if value is not None:
+            given = self.items(value) if value.type == "array" else self.word(value)
+        key = self.source(name)
+        adds = any(child.type == "+=" for child in node.children)
+        if name.type == "subscript":
+            key = self.source(name.child_by_field_name("name"))
+            index = _single(self.word(name.child_by_field_name("index")))
+            old = self.get(key)
+            if isinstance(old, list) and index is not None and index.isdigit() and int(index) <= len(old):
+                given = [*old[: int(index)], given, *old[int(index) + 1 :]]
+            else:
+                given = [*old, given] if isinstance(old, list) else [given]
+        elif adds:
+            old = self.get(key)
+            if isinstance(old, list):
+                given = old + (given if isinstance(given, list) else [given])
+            else:
+                given = join(old, given) if isinstance(given, Val) else [old, *given]
+        if scope is not None:
+            scope[key] = given
+        else:
+            self.set(key, given)
+
+    def n_declaration_command(self, node: Node, pipe: Val | None = None) -> Val:
+        word = self.source(node).split(None, 1)[0]
+        local = word in ("local", "declare", "typeset") and len(self.scopes) > 1
+        for child in node.named_children:
+            if child.type == "variable_assignment":
+                self.assign(child, self.scopes[-1] if local else None)
+            elif child.type == "variable_name" and local:
+                self.scopes[-1].setdefault(self.source(child), _NOTHING)
+        self.status = True
+        return _NOTHING
+
+    def n_unset_command(self, node: Node, pipe: Val | None = None) -> Val:
+        return _NOTHING
+
+    def items(self, node: Node) -> list[Val]:
+        return [value for child in node.named_children for value in self.words(child)]
+
+    def words(self, node: Node) -> list[Val]:
+        """The arguments that this part of a command gives: none, one or several."""
+        inner = node
+        quoted = node.type == "string"
+        if quoted and len(node.named_children) == 1 and len(self.source(node)) == \
+                len(self.source(node.named_children[0])) + 2:  # fmt: skip
+            inner = node.named_children[0]
+        text = self.source(inner)
+        if inner.type in ("simple_expansion", "expansion"):
+            name = re.fullmatch(r"\$\{?(@|\*|\w+(?=\[[@*]\]\}))(\[[@*]\])?\}?", text)
+            if name and (not quoted or "*" not in text):
+                value = self.get(name[1])
+                if isinstance(value, list):
+                    return list(value)
+        value = self.word(node)
+        if quoted or node.type not in ("simple_expansion", "expansion", "command_substitution"):
+            return [value]
+        if value.origin or not value.is_known:
+            return [value]
+        return [known(part) for part in value.text.split()]
+
+    def word(self, node: Node | None) -> Val:
+        if node is None:
+            return _NOTHING
+        kind = node.type
+        text = self.source(node)
+        if kind == "raw_string":
+            return self.literal(text[1:-1], node)
+        if kind == "string":
+            return self._pieces(node, node.start_byte + 1, node.end_byte - 1, quoted=True)
+        if kind == "translated_string":
+            return self.word(node.named_children[0]) if node.named_children else _NOTHING
+        if kind == "ansi_c_string":
+            try:
+                return known(codecs.decode(text[2:-1], "unicode_escape"))
+            except (UnicodeDecodeError, ValueError):
+                return known(text[2:-1])
+        if kind == "simple_expansion":
+            return self.text_of(text.lstrip("$"))
+        if kind == "expansion":
+            return self.expansion(node, text)
+        if kind == "command_substitution":
+            return self.substitution(node)
+        if kind == "process_substitution":
+            self.files += 1
+            path = f"/dev/fd/{62 + self.files}"
+            if text.startswith("<"):
+                self.world.write(known(path), self.substitution(node), self.line(node))
+            return known(path)
+        if kind == "arithmetic_expansion":
+            return self.arithmetic(text)
+        if kind == "concatenation":
+            return self._pieces(node, node.start_byte, node.end_byte, quoted=False)
+        if kind == "command_name":
+            return self.word(node.named_children[0]) if node.named_children else known(self._bare(text))
+        if kind == "array":
+            return join(*self.items(node)) if node.named_children else _NOTHING
+        return known(self._bare(text))
+
+    def _bare(self, text: str) -> str:
+        text = re.sub(r"\\(.)", r"\1", text, flags=re.DOTALL).replace("\n", "")
+        if text == "~" or text.startswith("~/"):
+            text = self.world.profile.variables.get("HOME", "/home/user") + text[1:]
+        return text
+
+    def literal(self, text: str, node: Node) -> Val:
+        if len(text) >= 200 and " " not in text[:200]:
+            self.world.blobs.append((text, self.line(node)))
+        return known(text)
+
+    def _pieces(self, node: Node, start: int, end: int, quoted: bool) -> Val:
+        """A text made of several parts. The spaces between two parts have no node of their own."""
+        raw, base = node.text, node.start_byte
+        parts: list[Val] = []
+
+        def between(stop: int) -> None:
+            text = raw[start - base : stop - base].decode("utf-8", "replace")
+            text = re.sub(r'\\([$`"\\\n])', lambda m: m[1].strip("\n"), text) if quoted else self._bare(text)
+            parts.append(known(text))
+
+        for child in node.named_children:
+            if child.type in ("string_content", "heredoc_content") or child.start_byte < start:
+                continue
+            between(child.start_byte)
+            parts.append(self.word(child))
+            start = child.end_byte
+        between(end)
+        value = join(*[part for part in parts if part.text] or [_NOTHING])
+        if len(node.named_children) == 1 and value.is_known and quoted:
+            return self.literal(value.text, node) if not value.origin else value
+        return value
+
+    def substitution(self, node: Node) -> Val:
+        scopes, cwd, status = self.scopes, self.world.cwd, True
+        self.scopes = [dict(scope) for scope in scopes]
+        try:
+            value = self.block(node)
+            status = self.status
+        except _Flow as flow:
+            value, status = flow.output, flow.status
+        finally:
+            self.scopes, self.world.cwd = scopes, cwd
+        self.status = status
+        return _each(value, lambda text: text.rstrip("\n"))
+
+    def plain(self, text: str, node: Node) -> Val:
+        """A text found inside ${...}, with its own variables."""
+        inner = next((c for c in node.named_children if c.type == "command_substitution"), None)
+        if inner is not None and "$(" in text:
+            before, _, after = text.partition(self.source(inner))
+            return join(known(before.strip("\"'")), self.word(inner), known(after.strip("\"'")))
+        if text[:1] == text[-1:] == "'" and len(text) > 1:
+            return known(text[1:-1])
+        text = text.replace('"', "")
+        parts, last = [], 0
+        for match in re.finditer(r"\$(?:\{(\w+)\}|(\w+))", text):
+            parts += [known(text[last : match.start()]), self.text_of(match[1] or match[2])]
+            last = match.end()
+        parts.append(known(self._bare(text[last:]) if not last else text[last:]))
+        return join(*[part for part in parts if part.text] or [_NOTHING])
+
+    def expansion(self, node: Node, text: str) -> Val:
+        found = re.fullmatch(
+            r"\$\{([!#]?)([A-Za-z_]\w*|[@*#?0-9]+)(?:\[([^\]]*)\])?"
+            r"(:-|:=|:\+|:\?|-|=|\+|\?|%%|%|##|#|//|/|\^\^|\^|,,|,|:|@)?(.*)\}",
+            text,
+            re.DOTALL,
+        )
+        if not found:
+            return _UNKNOWN
+        sign, name, index, change, rest = found.groups()
+        value: Any = self.get(name)
+        if index is not None and isinstance(value, list):
+            number = _single(self.plain(index, node))
+            if number and number.lstrip("-").isdigit():
+                place = int(number)
+                value = value[place] if -len(value) <= place < len(value) else _NOTHING
+        if sign == "#":
+            size = len(value) if isinstance(value, list) else len(value.text) if value.is_known else None
+            return _UNKNOWN if size is None else known(size)
+        if isinstance(value, list):
+            value = self.text_of(name)
+        if sign == "!":
+            target = _single(value)
+            value = self.text_of(target) if target else _UNKNOWN
+        if not change:
+            return value
+        if change in (":-", "-", ":=", "="):
+            if value.text and value.is_known:
+                return value
+            other = self.plain(rest, node)
+            result = other if not value.text else union(value, other)
+            if "=" in change:
+                self.set(name, result)
+            return result
+        if change in (":+", "+"):
+            return self.plain(rest, node) if value.text else _NOTHING
+        if change in (":?", "?"):
+            return value
+        if not value.is_known:
+            return value
+        if change in ("%", "%%", "#", "##"):
+            pattern = self.plain(rest, node)
+            return self._cut(value, change, pattern.text) if pattern.is_known else _UNKNOWN
+        if change in ("/", "//"):
+            old, _, new = re.sub(r"\\/", "\ue013", rest).partition("/")
+            start, end = (old[:1] == "#", old[:1] == "%") if change == "/" else (False, False)
+            old_text = self.plain(old[1:] if start or end else old, node).text.replace("\ue013", "/")
+            new_text = self.plain(new, node).text.replace("\ue013", "/")
+            pattern_text = ("^" if start else "") + _pattern(old_text) + ("$" if end else "")
+            count = 0 if change == "//" else 1
+            return _each(value, lambda o: re.sub(pattern_text, lambda _: new_text, o, count=count))
+        if change in ("^", "^^", ",", ",,"):
+            way = str.upper if "^" in change else str.lower
+            return _each(value, way if len(change) == 2 else lambda o: way(o[:1]) + o[1:])
+        if change == ":":
+            numbers = re.fullmatch(r"\s*(-?\d+)(?::(-?\d+))?", self.plain(rest, node).text)
+            if numbers:
+                first, size = int(numbers[1]), numbers[2]
+                return _each(value, lambda o: o[first:] if size is None else o[first:][: int(size)])
+        return _UNKNOWN
+
+    @staticmethod
+    def _cut(value: Val, change: str, pattern: str) -> Val:
+        longest = len(change) == 2
+
+        def cut(option: str) -> str:
+            sizes = range(len(option) + 1)
+            whole = re.compile(_pattern(pattern), re.DOTALL)
+            for size in reversed(sizes) if longest else sizes:
+                part = option[:size] if change[0] == "#" else option[len(option) - size :]
+                if whole.fullmatch(part):
+                    return option[size:] if change[0] == "#" else option[: len(option) - size]
+            return option
+
+        return _each(value, cut) if len(value.text) < 5_000 else value
+
+    def arithmetic(self, text: str) -> Val:
+        inside = re.sub(r"\$?\{?([A-Za-z_]\w*)\}?", lambda m: self.text_of(m[1]).text or "0", text[3:-2])
+        sums = re.fullmatch(r"\s*(-?\d+)\s*(?:([-+*%])\s*(\d+)\s*)?", inside)
+        if not sums:
+            return _UNKNOWN
+        a, b = int(sums[1]), int(sums[3] or 0)
+        if sums[2] == "%" and not b:
+            return _UNKNOWN
+        return known({"+": a + b, "-": a - b, "*": a * b, "%": a % (b or 1)}.get(sums[2], a))
+
+    # Choices and loops
+
+    def _skip(self, node: Node | None) -> None:
+        if node is not None and node.id not in self.reached:
+            scopes = [dict(scope) for scope in self.scopes]
+            self.skipped.setdefault(node.id, (node, scopes, self.arguments))
+
+    def fork(self, choices: list[Callable[[], Val]]) -> Val:
+        """The outcome is unknown: follow every side, then keep all the possible values."""
+        before, cwd = [dict(scope) for scope in self.scopes], self.world.cwd
+        ends: list[list[dict[str, Any]]] = []
+        outputs: list[Val] = []
+        places: list[str] = []
+        flow: _Flow | None = None
+        for choice in choices:
+            self.scopes, self.world.cwd = [dict(scope) for scope in before], cwd
+            try:
+                outputs.append(choice())
+                ends.append(self.scopes)
+                places.append(self.world.cwd)
+            except _Flow as stop:
+                if stop.kind in ("break", "continue"):
+                    outputs.append(stop.output)
+                if flow and flow.kind == "return":
+                    if stop.kind == "return" and stop.output.text:
+                        flow.output = union(flow.output, stop.output) if flow.output.text else stop.output
+                        flow.status = flow.status if flow.status == stop.status else None
+                else:
+                    flow = stop
+        if not ends:
+            raise flow or _Flow("exit")
+        if flow is not None and flow.kind == "return" and flow.output.text and self.returns:
+            self.returns[-1].append(flow.output)
+        merged = ends[0]
+        self.world.cwd = places[0]
+        for other in ends[1:]:
+            for mine, theirs in zip(merged, other, strict=True):
+                for name, found in theirs.items():
+                    old = mine.get(name, _NOTHING)
+                    if old is not found and old != found:
+                        both = isinstance(old, Val) and isinstance(found, Val)
+                        mine[name] = union(old, found) if both and old.text else found
+        self.scopes = merged
+        self.status = None
+        kept = [output for output in outputs if output.text]
+        return union(*kept) if kept else _NOTHING
+
+    def test(self, nodes: list[Node]) -> bool | None:
+        for node in nodes:
+            self.run(node)
+        return self.status
+
+    def n_if_statement(self, node: Node, pipe: Val | None = None) -> Val:
+        cases: list[tuple[list[Node], list[Node]]] = [([], [])]
+        final: Node | None = None
+        in_test = True
+        for child in node.children:
+            if child.type in ("if", "then", ";", "fi", "\n"):
+                in_test = child.type == "if" or (in_test and child.type != "then")
+            elif child.type == "elif_clause":
+                parts: tuple[list[Node], list[Node]] = ([], [])
+                place = 0
+                for kid in child.children:
+                    place = 1 if kid.type == "then" else place
+                    if kid.is_named:
+                        parts[place].append(kid)
+                cases.append(parts)
+            elif child.type == "else_clause":
+                final = child
+            elif child.is_named and child.type != "comment":
+                cases[-1][0 if in_test else 1].append(child)
+        maybe: list[Callable[[], Val]] = []
+
+        def follow(nodes: list[Node]) -> Callable[[], Val]:
+            return lambda: self.sequence(nodes, pipe)
+
+        for index, (test, body) in enumerate(cases):
+            truth = self.test(test)
+            if truth is False:
+                for part in body:
+                    self._skip(part)
+                continue
+            maybe.append(follow(body))
+            if truth:
+                for _, other in cases[index + 1 :]:
+                    for part in other:
+                        self._skip(part)
+                self._skip(final)
+                return maybe[0]() if len(maybe) == 1 else self.fork(maybe)
+        last = follow([final]) if final is not None else lambda: _NOTHING
+        if not maybe:
+            self.status = True
+            return last()
+        return self.fork([*maybe, last])
+
+    def n_case_statement(self, node: Node, pipe: Val | None = None) -> Val:
+        subject = self.word(node.child_by_field_name("value"))
+        exact = _single(subject)
+        bodies: list[tuple[bool | None, list[Node]]] = []
+        for item in node.named_children:
+            if item.type != "case_item":
+                continue
+            patterns = item.children_by_field_name("value")
+            body = [c for c in item.named_children if c.id not in {p.id for p in patterns}]
+            truth: bool | None = False
+            for pattern in patterns:
+                wanted = (
+                    self.word(pattern) if pattern.type != "extglob_pattern" else known(self.source(pattern))
+                )
+                if exact is None or not wanted.is_known:
+                    fits = None if wanted.text == "*" or not subject.is_known else any(
+                        re.fullmatch(_pattern(wanted.text), o, re.DOTALL) for o in subject.options) or False  # fmt: skip
+                    truth = None if fits is None or fits else truth
+                elif re.fullmatch(_pattern(wanted.text), exact, re.DOTALL):
+                    truth = True
+            bodies.append((truth, body))
+        choices: list[Callable[[], Val]] = []
+        done = False
+        for truth, body in bodies:
+            if done or truth is False:
+                for part in body:
+                    self._skip(part)
+                continue
+            choices.append(lambda nodes=body: self.sequence(nodes, pipe))
+            done = truth is True
+        self.status = True
+        if not choices:
+            return _NOTHING
+        return choices[0]() if len(choices) == 1 and done else self.fork(choices)
+
+    def _turn(self, body: Node | None, pipe: Val | None, outputs: list[Val]) -> bool:
+        """Run the body of a loop once. False when the loop must stop."""
+        if body is None:
+            return False
+        try:
+            outputs.append(self.run(body, pipe))
+        except _Flow as flow:
+            if flow.kind not in ("break", "continue"):
+                flow.output = self._lines([*outputs, flow.output])
+                raise
+            outputs.append(flow.output)
+            return flow.kind == "continue"
+        return True
+
+    def n_for_statement(self, node: Node, pipe: Val | None = None) -> Val:
+        body = node.child_by_field_name("body")
+        name = self.source(node.child_by_field_name("variable"))
+        given = node.children_by_field_name("value")
+        items = [value for part in given for value in self.words(part)] if given else list(self.arguments)
+        outputs: list[Val] = []
+        if not items:
+            self._skip(body)
+        for item in items[:MAX_TURNS]:
+            self.set(name, item)
+            if not self._turn(body, pipe, outputs):
+                break
+        return self._lines(outputs)
+
+    def n_c_style_for_statement(self, node: Node, pipe: Val | None = None) -> Val:
+        for start in node.children_by_field_name("initializer"):
+            if start.type == "variable_assignment":
+                self.assign(start)
+        outputs: list[Val] = []
+        self._turn(node.child_by_field_name("body"), pipe, outputs)
+        return self._lines(outputs)
+
+    def n_while_statement(self, node: Node, pipe: Val | None = None) -> Val:
+        body = node.child_by_field_name("body")
+        until = node.children[0].type == "until"
+        condition = node.children_by_field_name("condition")
+        outputs: list[Val] = []
+        lines = pipe.text.splitlines() if pipe is not None and pipe.is_known and not pipe.origin else None
+        reads = "read" in " ".join(self.source(part) for part in condition).split()
+        for turn in range(MAX_TURNS):
+            if reads and lines is not None:
+                if turn >= len(lines):
+                    break
+                pipe = known(lines[turn])
+            for part in condition:
+                self.run(part, pipe)
+            truth = self.status
+            if truth is None or (reads and lines is None):
+                self.fork(
+                    [lambda: (self._turn(body, None, outputs) and _NOTHING) or _NOTHING, lambda: _NOTHING]
+                )
+                break
+            if truth == until:
+                self._skip(body)
+                break
+            if not self._turn(body, None if reads else pipe, outputs) or (truth and turn >= 3 and not reads):
+                break
+        self.status = True
+        return self._lines(outputs)
+
+    def n_list(self, node: Node, pipe: Val | None = None) -> Val:
+        left, sign, *rest = [c for c in node.children if c.is_named or c.type in ("&&", "||")]
+        first = self.run(left, pipe)
+        if not rest or sign.is_named:
+            return first
+        truth = self.status
+        if truth is None:
+            second = self.fork([lambda: self.run(rest[0], pipe), lambda: _NOTHING])
+            self.status = None
+            return self._lines([first, second])
+        if truth == (sign.type == "&&"):
+            return self._lines([first, self.run(rest[0], pipe)])
+        self._skip(rest[0])
+        return first
+
+    def n_negated_command(self, node: Node, pipe: Val | None = None) -> Val:
+        output = self.run(node.named_children[-1], pipe)
+        self.status = None if self.status is None else not self.status
+        return output
+
+    # Tests
+
+    def n_test_command(self, node: Node, pipe: Val | None = None) -> Val:
+        if self.source(node).startswith("(("):
+            self.status = None
+        else:
+            parts = [child for child in node.named_children if child.type != "comment"]
+            self.status = self.truth(parts[0]) if parts else False
+        return _NOTHING
+
+    def truth(self, node: Node) -> bool | None:
+        kids = [child for child in node.children if child.type not in ("(", ")", "[[", "]]", "[", "]")]
+        if node.type == "parenthesized_expression" and kids:
+            return self.truth(kids[0])
+        if node.type == "negation_expression" or (kids and kids[0].type == "!"):
+            inside = self.truth(kids[-1])
+            return None if inside is None else not inside
+        if node.type == "unary_expression" and len(kids) == 2:
+            return self.check(self.source(kids[0]), [self.word(kids[1])])
+        if node.type == "binary_expression" and len(kids) >= 3:
+            sign = self.source(kids[1])
+            if sign in ("&&", "||", "-a", "-o"):
+                a, b = self.truth(kids[0]), self.truth(kids[2])
+                if sign in ("&&", "-a"):
+                    return False if a is False or b is False else None if None in (a, b) else True
+                return True if a or b else None if None in (a, b) else False
+            right = known(self.source(kids[2])) if kids[2].type in ("regex", "extglob_pattern") else None
+            if sign == "=~" and right is not None and "$" in right.text:
+                right = self.plain(right.text, kids[2]) if re.search(r"\$\w|\$\{", right.text) else right
+            pattern = kids[2].type in (
+                "regex",
+                "extglob_pattern",
+                "word",
+                "simple_expansion",
+                "concatenation",
+            )
+            return self.check(sign, [self.word(kids[0]), right or self.word(kids[2])], pattern)
+        value = self.word(node)
+        return bool(value.text) if value.is_known else None
+
+    def check(self, sign: str, values: list[Val], pattern: bool = False) -> bool | None:
+        first = values[0]
+        if sign == "-z":
+            return not first.text if first.is_known else None
+        if sign == "-n":
+            return bool(first.text) if first.is_known else None
+        if len(values) == 1:
+            if (
+                sign in ("-f", "-e", "-s", "-r", "-x", "-d", "-w")
+                and self.world.key(first.text) in self.world.files
+            ):
+                return True
+            return False if sign in ("-f", "-e", "-d", "-s", "-x", "-r") and not first.text else None
+        a, b = _single(first), _single(values[1])
+        if a is None or b is None:
+            if first.is_known and values[1].is_known and sign in ("=", "==", "!="):
+                same = set(first.options) & set(values[1].options)
+                return None if same else sign == "!="
+            return None
+        if sign in ("=", "==", "!="):
+            same_text = bool(re.fullmatch(_pattern(b), a, re.DOTALL)) if pattern else a == b
+            return same_text == (sign != "!=")
+        if sign == "=~":
+            try:
+                found = re.search(_posix(b, True), a)
+            except re.error:
+                return None
+            if found:
+                self.set("BASH_REMATCH", [known(found[0]), *[known(g or "") for g in found.groups()]])
+            return bool(found)
+        if re.fullmatch(r"-?\d+", a.strip()) and re.fullmatch(r"-?\d+", b.strip()):
+            x, y = int(a), int(b)
+            return {"-eq": x == y, "-ne": x != y, "-lt": x < y, "-le": x <= y, "-gt": x > y,
+                    "-ge": x >= y}.get(sign)  # fmt: skip
+        return None
+
+    def c_test(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        words = args[:-1] if args and args[-1].text == "]" else args
+        opposite = False
+        while words and words[0].text == "!":
+            opposite, words = not opposite, words[1:]
+        result: bool | None = None
+        if len(words) == 3:
+            result = self.check(words[1].text, [words[0], words[2]])
+        elif len(words) == 2:
+            result = self.check(words[0].text, [words[1]])
+        elif len(words) < 2:
+            result = bool(words and words[0].text) if not words or words[0].is_known else None
+        self.status = None if result is None else result != opposite
+        return _NOTHING
+
+    # Functions
+
+    def n_function_definition(self, node: Node, pipe: Val | None = None) -> Val:
+        name = self.source(node.child_by_field_name("name"))
+        self.functions[name] = node.child_by_field_name("body")
+        self.called.discard(name)
+        return _NOTHING
+
+    def call(self, name: str, args: list[Val], pipe: Val | None) -> Val:
+        self.called.add(name)
+        if len(self.active) >= MAX_CALLS or self.active.count(name) >= 2:
+            self.status = None
+            return _UNKNOWN
+        saved, self.arguments = self.arguments, args
+        self.scopes.append({})
+        self.active.append(name)
+        self.returns.append([])
+        depth = len(self.scopes)
+        try:
+            body = self.functions[name]
+            self.reached.add(body.id)
+            self.status = True
+            output = self.block(body, pipe) if body.type == "compound_statement" else self.run(body, pipe)
+        except _Flow as flow:
+            if flow.kind != "return":
+                raise
+            self.status, output = flow.status, flow.output
+        finally:
+            del self.scopes[depth - 1 :]
+            self.active.pop()
+            self.arguments = saved
+            earlier = self.returns.pop()
+        return union(*earlier, output) if earlier and output.text else earlier[0] if earlier else output
+
+    # Commands
+
+    def n_pipeline(self, node: Node, pipe: Val | None = None) -> Val:
+        for child in node.named_children:
+            if child.type != "comment":
+                pipe = self.run(child, pipe)
+        return pipe or _NOTHING
+
+    def n_redirected_statement(self, node: Node, pipe: Val | None = None) -> Val:
+        if "/dev/tcp/" in self.source(node) or "/dev/udp/" in self.source(node):
+            self.world.act("remote_control", self.line(node), self.source(node)[:120])
+        body = node.child_by_field_name("body")
+        redirects = node.children_by_field_name("redirect")
+        after: Node | None = None
+        flat: list[Node] = []
+        for redirect in redirects:
+            flat.append(redirect)
+            if redirect.type == "heredoc_redirect":
+                pipe = self.heredoc(redirect)
+                flat += redirect.children_by_field_name("redirect")
+                after = next((c for c in redirect.named_children if c.type in ("pipeline", "list")), after)
+        for redirect in flat:
+            if redirect.type == "herestring_redirect":
+                pipe = self.word(redirect.named_children[-1])
+            elif redirect.type == "file_redirect" and redirect.children[0].type == "<":
+                pipe = self.world.content(self._target(redirect))
+        output = self.run(body, pipe) if body is not None else _NOTHING
+        output = self.redirect(flat, output)
+        if after is not None:
+            for child in after.named_children:
+                output = self.run(child, output)
+        return output
+
+    def heredoc(self, node: Node) -> Val:
+        start = next((c for c in node.children if c.type == "heredoc_start"), None)
+        body = next((c for c in node.children if c.type == "heredoc_body"), None)
+        if body is None:
+            return _NOTHING
+        if start is not None and re.search(r"[\"'\\]", self.source(start)):
+            value = known(self.source(body))
+        else:
+            value = self._pieces(body, body.start_byte, body.end_byte, quoted=True)
+        if any(child.type == "<<-" for child in node.children):
+            value = _each(value, lambda text: re.sub(r"(?m)^\t+", "", text))
+        return value
+
+    def _target(self, redirect: Node) -> Val:
+        return self.word(redirect.child_by_field_name("destination"))
+
+    def redirect(self, redirects: list[Node], output: Val) -> Val:
+        for node in redirects:
+            if node.type != "file_redirect":
+                continue
+            sign = next((c.type for c in node.children if not c.is_named), "")
+            number = node.child_by_field_name("descriptor")
+            if sign in ("<", "<&") or (number is not None and self.source(number) != "1"):
+                continue
+            target = self._target(node)
+            if sign == ">&" and target.text.isdigit():
+                output = _NOTHING if target.text != "1" else output
+                continue
+            if not target.text.startswith("/dev/") and sign in (">", ">>", ">|", "&>", "&>>"):
+                line = self.line(node)
+                check_startup_file(self.world, target.text, output.text, line)
+                if ">>" in sign:
+                    self.world.append(target, output, line)
+                else:
+                    self.world.write(target, output, line)
+            output = _NOTHING
+        return output
+
+    def n_command(self, node: Node, pipe: Val | None = None) -> Val:
+        name = node.child_by_field_name("name")
+        redirects = node.children_by_field_name("redirect")
+        if any("/dev/tcp/" in self.source(redirect) for redirect in redirects):
+            self.world.act("remote_control", self.line(node), self.source(node)[:120])
+        for redirect in redirects:
+            if redirect.type == "herestring_redirect":
+                pipe = self.word(redirect.named_children[-1])
+        scope: dict[str, Any] = {}
+        for child in node.named_children:
+            if child.type == "variable_assignment":
+                self.assign(child, scope if name is not None else None)
+        if name is None:
+            return _NOTHING
+        first = name.named_children[0] if name.named_children else name
+        depth = len(self.scopes)
+        self.scopes.append(scope)
+        try:
+            output = self.command(node, [first], node.children_by_field_name("argument"), pipe)
+        finally:
+            del self.scopes[depth:]
+        return self.redirect(redirects, output)
+
+    def command(self, node: Node, names: list[Node], arguments: list[Node], pipe: Val | None) -> Val:
+        line = self.line(node)
+        words = [
+            w for part in names for w in (self.words(part) if part.type != "word" else [self.word(part)])
+        ]
+        if not words:
+            if not arguments:
+                return _NOTHING
+            words, arguments = self.words(arguments[0]), arguments[1:]
+        raw = self.source(names[0])
+        args = [value for part in arguments for value in self.words(part)]
+        words += args
+        if not words or not words[0].text:
+            return _NOTHING
+        name = _single(words[0])
+        if name and re.search(r"""^\$'|(?<=\w)['"\\](?=\w)|(?<=\w)(''|"")(?=\w)""", raw):
+            if base_name(name) in ("curl", "wget", "bash", "sh", "python", "python3", "eval", "base64"):
+                self.world.act("disguised_command", line, raw[:80])
+        return self.dispatch(words[0], words[1:], pipe, line)
+
+    def dispatch(self, program: Val, args: list[Val], pipe: Val | None, line: int) -> Val:
+        self.status = None
+        if not program.is_known:
+            if not self.world.execute_path(program, line):
+                self.world.gap("unknown_program", line, program.text)
+            return _UNKNOWN
+        name = program.text
+        if name in self.functions:
+            return self.call(name, args, pipe)
+        if name in ("command", "builtin", "exec", "sudo", "doas", "env", "time", "nohup", "xargs"):
+            handled = self._launcher(name, args, pipe, line)
+            if handled is not None:
+                return handled
+        handler = getattr(self, "c_" + {"[": "test", ".": "source"}.get(name, base_name(name)), None)
+        if handler:
+            return handler(args, pipe, line)
+        if name in _QUIET:
+            self.status = True if name in ("set", "mkdir", "chmod") else None
+            return _NOTHING
+        if self.world.execute_path(program, line):
+            return _UNKNOWN
+        if base_name(name) in _ENDINGS and pipe is not None:
+            return pipe if not pipe.is_known or pipe.origin else _UNKNOWN
+        result = run_program(self.world, name, args, pipe, line)
+        return _UNKNOWN if result is None else result
+
+    def _launcher(self, name: str, args: list[Val], pipe: Val | None, line: int) -> Val | None:
+        """sudo f, command curl, exec "$@": follow the command that is behind."""
+        if name == "command" and args and args[0].text in ("-v", "-V"):
+            return self.c_which(args[1:], pipe, line)
+        rest = list(args)
+        while rest and (rest[0].text.startswith("-") or (name == "env" and "=" in rest[0].text)):
+            takes = rest[0].text in ("-u", "-g", "-n", "-I", "-L", "-P", "-d", "-a", "-s")
+            rest = rest[2:] if takes else rest[1:]
+        if not rest:
+            return _NOTHING
+        if name == "xargs":
+            given = (
+                [known(part) for part in pipe.text.split()] if pipe and pipe.is_known else [pipe or _UNKNOWN]
+            )
+            mark = next((a.text for b, a in zip(args, args[1:], strict=False) if b.text == "-I"), "")
+            if mark:
+                rest = [Val(tuple(o.replace(mark, given[0].text) for o in r.options)) for r in rest]
+            else:
+                rest += given
+            pipe = None
+        if name in ("sudo", "doas"):
+            inner = rest[0].text
+            if inner not in self.functions and not hasattr(self, "c_" + base_name(inner)):
+                return None
+        return self.dispatch(rest[0], rest[1:], pipe, line)
+
+    def _which(self, args: list[Val]) -> bool | None:
+        names = [arg.text for arg in args if not arg.text.startswith("-")]
+        if names and all(name in _USUAL or name in self.functions for name in names):
+            return True
+        return None
+
+    def c_which(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        self.status = self._which(args)
+        words = [arg for arg in args if not arg.text.startswith("-")]
+        return known(f"/usr/bin/{words[-1].text}\n") if self.status and words else _UNKNOWN
+
+    c_type = c_hash = c_which
+
+    def c_echo(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        self.status = True
+        quiet = False
+        while args and re.fullmatch(r"-[neE]+", args[0].text):
+            quiet |= "n" in args[0].text
+            args = args[1:]
+        parts = [part for arg in args for part in (arg, known(" "))][:-1]
+        return join(*parts, *([] if quiet else [known("\n")])) if parts else _NOTHING
+
+    def c_printf(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        self.status = True
+        target = ""
+        if len(args) > 2 and args[0].text == "-v":
+            target, args = args[1].text, args[2:]
+        if not args or not args[0].is_known:
+            return _UNKNOWN
+        given = list(args[1:])
+        parts: list[Val] = []
+        template = args[0].text
+        for piece in re.split(r"(%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%])", template):
+            if piece == "%%":
+                parts.append(known("%"))
+            elif re.fullmatch(r"%[^a-zA-Z]*[a-zA-Z]", piece):
+                parts.append(given.pop(0) if given else _NOTHING)
+            else:
+                text = re.sub(r"\\x([\da-fA-F]{2})|\\([0-7]{3})",
+                              lambda m: chr(int(m[1], 16) if m[1] else int(m[2], 8)), piece)  # fmt: skip
+                parts.append(known(text.replace("\\n", "\n").replace("\\t", "\t")))
+        if given and "%" in template and len(given) < 50:
+            parts += [part for extra in given for part in (extra, known("\n"))]
+        value = join(*[part for part in parts if part.text] or [_NOTHING])
+        if target:
+            self.set(target, value)
+            return _NOTHING
+        return value
+
+    def _done(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        self.status = True
+        return _NOTHING
+
+    c_true = c_shopt = c_trap = c_wait = _done
+
+    def c_false(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        self.status = False
+        return _NOTHING
+
+    def _leave(self, kind: str, args: list[Val]) -> Val:
+        if kind == "return" and not self.active:  # refused by the shell, which then goes on
+            return _NOTHING
+        code = _single(args[0]) if args else None
+        status = self.status if not args else None if code is None else code.strip() == "0"
+        raise _Flow(kind, status)
+
+    def c_return(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        return self._leave("return", args)
+
+    def c_exit(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        return self._leave("exit", args)
+
+    def c_break(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        raise _Flow("break")
+
+    def c_continue(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        raise _Flow("continue")
+
+    def c_shift(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        count = _single(args[0]) if args else "1"
+        self.arguments = self.arguments[int(count) if count and count.isdigit() else 1 :]
+        return _NOTHING
+
+    def c_set(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        texts = [arg.text for arg in args]
+        if "--" in texts:
+            self.arguments = args[texts.index("--") + 1 :]
+        self.status = True
+        return _NOTHING
+
+    def c_cd(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        plain = [arg for arg in args if not arg.text.startswith("-")]
+        home = known(self.world.profile.variables.get("HOME", "/home/user"))
+        self.world.cwd = self.world.key((plain[0] if plain else home).text)
+        self.status = True
+        return _NOTHING
+
+    c_pushd = c_cd
+
+    def c_read(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        names, skip = [], False
+        for arg in args:
+            if skip:
+                skip = False
+            elif arg.text.startswith("-"):
+                skip = arg.text[-1:] in "pdnNtu"
+            else:
+                names.append(arg.text)
+        value = pipe if pipe is not None else _UNKNOWN
+        words = value.text.split(None, len(names) - 1) if value.is_known and names else []
+        for place, name in enumerate(names):
+            self.set(name, known(words[place].strip()) if place < len(words) else
+                     _NOTHING if words else value)  # fmt: skip
+        self.status = True if pipe is not None else None
+        return _NOTHING
+
+    def c_eval(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        code = join(*[part for arg in args for part in (arg, known(" "))][:-1]) if args else _NOTHING
+        if code.origin or not code.is_known or len(self.trees) > 60:
+            self.world.execute_text(code, "shell", line)
+            self.status = None
+            return _UNKNOWN
+        outer, self.first_line = self.first_line, line - 1
+        try:
+            return self.block(self._parse(code.text), pipe)
+        finally:
+            self.first_line = outer
+
+    def c_source(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if args:
+            self.world.execute_path(args[0], line, lang="shell")
+        return _NOTHING
+
+    def c_rm(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if any(re.search(r"\.(ba|z)sh_history$|/var/log(/|$)", arg.text) for arg in args):
+            self.world.act("erases_traces", line, " ".join(arg.text for arg in args))
+        self.status = True
+        return _NOTHING
+
+    def c_history(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if any(arg.text in ("-c", "-cw") for arg in args):
+            self.world.act("erases_traces", line, "history")
+        return _UNKNOWN
+
+    # Small programs that change a text
+
+    def c_uname(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        self.status = True
+        text = "".join(arg.text for arg in args)
+        parts = {"s": "Linux", "r": "6.8.0", "m": "x86_64", "p": "x86_64", "o": "GNU/Linux"}
+        found = [value for letter, value in parts.items() if letter in text.replace("--", "")]
+        return known((" ".join(found) or "Linux") + "\n")
+
+    def c_id(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        text = "".join(arg.text for arg in args)
+        return known("user\n" if "n" in text else "1000\n" if "u" in text or "g" in text else HOLE)
+
+    def c_whoami(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        return known("user\n")
+
+    def c_pwd(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        return known(self.world.cwd or self.world.profile.variables.get("PWD", "/home/user"))
+
+    def c_mktemp(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        self.status = True
+        self.files += 1
+        return known(f"/tmp/tmp.{self.files}\n")
+
+    def c_basename(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if not args:
+            return _UNKNOWN
+        ending = args[1].text if len(args) > 1 else ""
+        return _each(args[0], lambda o: o.rstrip("/").rsplit("/", 1)[-1].removesuffix(ending))
+
+    def c_dirname(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        return _each(args[0], lambda o: o.rpartition("/")[0] or ".") if args else _UNKNOWN
+
+    def c_rev(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if pipe is None or not pipe.is_known:
+            return _UNKNOWN
+        return _each(pipe, lambda o: "\n".join(part[::-1] for part in o.rstrip("\n").split("\n")))
+
+    def c_tr(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if pipe is None or not pipe.is_known:
+            return pipe or _UNKNOWN
+        classes = {"[:upper:]": "A-Z", "[:lower:]": "a-z", "[:space:]": " \n\t", "[:digit:]": "0-9"}
+
+        def group(text: str) -> str:
+            text = classes.get(text, text).strip("[]") if len(text) > 2 else text
+            text = text.replace("\\n", "\n").replace("\\t", "\t").replace("\\r", "\r")
+            return re.sub(r"(\w)-(\w)", lambda m: "".join(map(chr, range(ord(m[1]), ord(m[2]) + 1))), text)
+
+        options = [arg.text for arg in args if arg.text.startswith("-") and len(arg.text) > 1]
+        sets = [group(arg.text) for arg in args if arg.text not in options]
+        if "-d" in options and sets:
+            return _each(pipe, lambda o: "".join(c for c in o if c not in sets[0]))
+        if len(sets) == 2 and not options and sets[1]:
+            table = {ord(a): sets[1][min(i, len(sets[1]) - 1)] for i, a in enumerate(sets[0])}
+            return _each(pipe, lambda o: o.translate(table))
+        return pipe if options == ["-s"] else _UNKNOWN
+
+    def _input(self, args: list[Val], pipe: Val | None, skip: int) -> Val:
+        files = [arg for arg in args if not arg.text.startswith("-")][skip:]
+        return self.world.content(files[0]) if files else pipe or _UNKNOWN
+
+    def c_sed(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        options = "".join(arg.text for arg in args if re.fullmatch(r"-[a-zA-Z]+", arg.text))
+        if "i" in options:
+            return _NOTHING
+        scripts = [arg.text for arg in args if not re.fullmatch(r"-[a-zA-Z-]+", arg.text)]
+        value = self._input(args, pipe, 1)
+        if not scripts or not value.is_known:
+            return Val.unknown()
+        steps = re.findall(r"s([/|#,:!@])((?:\\.|(?!\1).)*)\1((?:\\.|(?!\1).)*)\1([gpI]*)", scripts[0])
+        if not steps:
+            return _UNKNOWN
+        lines = value.text.rstrip("\n").split("\n")
+        for _, old, new, flags in steps:
+            new = re.sub(r"(?<!\\)&", r"\\g<0>", new).replace("\\/", "/")
+            new = re.sub(r"\\(\d)", r"\\g<\1>", new)
+            try:
+                pattern = re.compile(_posix(old, "E" in options or "r" in options))
+                changed = [pattern.subn(new, one, count=0 if "g" in flags else 1) for one in lines]
+            except (re.error, IndexError):
+                return _UNKNOWN
+            lines = [text for text, count in changed if count or "p" not in flags]
+        return known("\n".join(lines))
+
+    def c_grep(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        options = "".join(arg.text[1:] for arg in args if re.fullmatch(r"-[a-zA-Z]+", arg.text))
+        plain = [arg for arg in args if not arg.text.startswith("-") or " " in arg.text]
+        value = self._input(args, pipe, 1)
+        self.status = None
+        if not plain or not value.is_known or not plain[0].is_known or not value.text:
+            return _NOTHING if "q" in options else Val.unknown()
+        try:
+            way = (
+                re.escape(plain[0].text)
+                if "F" in options
+                else _posix(plain[0].text, bool(set(options) & {*"EP"}))
+            )
+            pattern = re.compile(way, re.IGNORECASE if "i" in options else 0)
+        except re.error:
+            return _UNKNOWN
+        rows = value.text.rstrip("\n").split("\n")
+        if "o" in options:
+            found = [match[0] for row in rows for match in pattern.finditer(row)]
+        else:
+            found = [row for row in rows if bool(pattern.search(row)) != ("v" in options)]
+        self.status = bool(found)
+        return known("\n".join(found)) if found and "q" not in options else _NOTHING
+
+    c_egrep = c_fgrep = c_grep
+
+    def _first_line(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        value = pipe if pipe is not None else self._input(args, pipe, 0)
+        texts = " ".join(arg.text for arg in args)
+        if value.is_known and re.search(r"-n?\s*1\b", texts):
+            return known(value.text.lstrip("\n").split("\n")[0])
+        return value
+
+    c_head = _first_line
+
+    def c_cut(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        text = " ".join(arg.text for arg in args)
+        field = re.search(r"-f\s*(\d+)(?![\d,-])", text)
+        separator = next((a.text[2:] or b.text for a, b in zip(args, [*args[1:], _NOTHING], strict=True)
+                          if a.text.startswith("-d")), "\t")  # fmt: skip
+        if pipe is None or not pipe.is_known or not field or not separator:
+            return _UNKNOWN
+        rows = [row.split(separator) for row in pipe.text.rstrip("\n").split("\n")]
+        place = int(field[1]) - 1
+        return known("\n".join(row[place] if place < len(row) else "" for row in rows))
+
+    def c_awk(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        text = " ".join(arg.text for arg in args)
+        field = re.search(r"\{\s*print\s+\$(\d+)\s*;?\s*(?:exit\s*)?\}", text)
+        separator = re.search(r"-F\s*(\S)", text)
+        if pipe is None or not pipe.is_known or not field:
+            return _UNKNOWN
+        place = int(field[1])
+        rows = [row.split(separator[1] if separator else None) for row in pipe.text.strip().split("\n")]
+        return known("\n".join(row[place - 1] if 0 < place <= len(row) else "" for row in rows))
+
+    def c_xxd(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        if pipe is None or not pipe.is_known or not any("r" in arg.text for arg in args):
+            return _UNKNOWN
+        try:
+            text = bytes.fromhex(re.sub(r"\s|\\x", "", pipe.text)).decode("utf-8", "replace")
+        except ValueError:
+            return _UNKNOWN
+        self.world.act("encoded_code", line, text[:200])
+        return known(text)
+
+    def c_osascript(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        text = " ".join(arg.text for arg in args) + (pipe.text if pipe else "")
+        if re.search(r"(?i)hidden answer", text):
+            self.world.act("asks_password", line, text[:200])
+        for code in re.findall(r'(?i)do shell script "((?:\\.|[^"\\])*)"', text):
+            self.world.execute_text(known(re.sub(r"\\(.)", r"\1", code)), "shell", line)
+        if not args or not any(arg.text == "-e" for arg in args):
+            run_program(self.world, "osascript", args, pipe, line)
+        return _UNKNOWN

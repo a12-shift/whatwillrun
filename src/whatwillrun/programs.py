@@ -404,6 +404,9 @@ def _tar(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flag
 def _unzip(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
     password = _option(args, "-P")
     target = _option(args, "-d") or known(".")
+    for index, arg in enumerate(args[:-1]):
+        if re.fullmatch(r"-[a-zA-Z]*d", arg.text):
+            target = args[index + 1]
     skip = {id(password), id(target)}
     for arg in args:
         if not arg.text.startswith("-") and id(arg) not in skip:
@@ -432,15 +435,26 @@ def _move(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fla
 
 
 def _git(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
-    words = [arg for arg in args if not arg.text.startswith("-")]
-    texts = [arg.text for arg in words]
-    if "clone" in texts:
-        rest = [a for a in words[texts.index("clone") + 1 :] if a.text not in ("1", "main")]
-        source = next((a for a in rest if "/" in a.text), None)
-        if source is not None:
-            after = rest[rest.index(source) + 1 :]
-            name = _file_name(source.text).removesuffix(".git")
-            world.clone(source, after[0] if after else known(name), line)
+    folder = known(world.cwd)
+    index = 0
+    while index < len(args) and args[index].text.startswith("-"):  # git -C dir clone...
+        text = args[index].text
+        if text.startswith("--git-dir="):
+            folder = known(text.partition("=")[2].removesuffix("/.git"))
+        if text in ("-C", "-c", "--git-dir", "--work-tree") and index + 1 < len(args):
+            folder = args[index + 1] if text == "-C" else folder
+            index += 1
+        index += 1
+    verb, rest = (args[index].text, args[index + 1 :]) if index < len(args) else ("", [])
+    words = [arg for arg in rest if not arg.text.startswith("-")]
+    source = next((a for a in words if re.search(r"://|^[\w.-]+@|^[^\s+*]+/[^\s*]+$", a.text)), None)
+    if source is None:
+        return Val.unknown()
+    if verb == "clone":
+        after = words[words.index(source) + 1 :]
+        world.clone(source, after[-1] if after else known(_file_name(source.text).removesuffix(".git")), line)
+    elif verb == "remote" or (verb == "config" and any("remote." in arg.text for arg in words)):
+        world.clone(source, folder, line)
     return Val.unknown()
 
 
@@ -455,7 +469,7 @@ def _tee(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flag
     content = pipe or Val.unknown()
     for arg in args:
         if not arg.text.startswith("-"):
-            _check_startup_file(world, arg.text, content.text, line)
+            check_startup_file(world, arg.text, content.text, line)
             world.write(arg, content, line)
     return content
 
@@ -486,7 +500,7 @@ def check_startup_folder(world: World, path: str, line: int) -> None:
         world.act("starts_with_computer", line, path)
 
 
-def _check_startup_file(world: World, path: str, content: str, line: int) -> None:
+def check_startup_file(world: World, path: str, content: str, line: int) -> None:
     path = path.replace("\\", "/")
     if not _STARTUP_FILES.search(path):
         return

@@ -11,6 +11,9 @@ from .values import HOLE, Val, known
 Reader = Callable[[str], str | None]
 
 
+MAX_DEPTH = 5
+
+
 @dataclass(frozen=True)
 class Profile:
     """A made-up computer. Scripts are read as if they ran there, never with real names."""
@@ -61,6 +64,13 @@ LINUX = Profile(
         "HOSTTYPE": "x86_64",
         "MACHTYPE": "x86_64-pc-linux-gnu",
         "IFS": " ",
+        "BASH": "/bin/bash",
+        "BASH_VERSION": "5.2.21(1)-release",
+        "EUID": "1000",
+        "UID": "1000",
+        "HOSTNAME": "pc",
+        "LANG": "en_US.UTF-8",
+        "PATH": "/usr/local/bin:/usr/bin:/bin",
     },
 )
 
@@ -106,6 +116,13 @@ class _File:
     member: str = ""
 
 
+def _language(path: str, text: str) -> str:
+    ending = path.rsplit(".", 1)[-1].lower().strip("\"'")
+    known_endings = {"ps1": "powershell", "psm1": "powershell", "bat": "batch", "cmd": "batch", "sh": "shell",
+                     "py": "python", "js": "javascript", "vbs": "vbscript"}  # fmt: skip
+    return known_endings.get(ending, "shell" if re.match(r"#!.*\b(ba|z|da)?sh\b", text) else "")
+
+
 @dataclass
 class World:
     profile: Profile
@@ -115,9 +132,11 @@ class World:
     blobs: list[tuple[str, int]] = field(default_factory=list)
     cwd: str = ""
     marks: frozenset[str] = frozenset()
+    depth: int = 0
+    outer_line: int = 0  # when a command is read inside another one, the line of the outer one
 
     def emit(self, kind: str, line: int, flags: frozenset[str] = frozenset(), **data) -> None:
-        event = Event(kind, line, flags=flags | self.marks, **data)
+        event = Event(kind, self.outer_line or line, flags=flags | self.marks, **data)
         if event not in self.events:
             self.events.append(event)
 
@@ -139,6 +158,13 @@ class World:
         text = content.text if content.is_known else None
         self.files[self.key(path.text)] = _File(url=content.origin, text=text)
 
+    def append(self, path: Val, content: Val, line: int) -> None:
+        old = self.files.get(self.key(path.text))
+        if old is not None and old.text is not None and content.is_known:
+            self.files[self.key(path.text)] = _File(url=old.url, text=old.text + content.text)
+        elif old is None:
+            self.write(path, content, line)
+
     def content(self, path: Val) -> Val:
         found = self.origin_of(path.text)
         if found is None:
@@ -150,9 +176,10 @@ class World:
 
     def extract(self, source: Val, target: Val, line: int, password: str = "") -> None:
         found = self.origin_of(source.text)
-        url = found.url if found else ""
-        self.emit("extract", line, url=url, path=source.text, detail=password)
-        self.files[self.key(target.text or ".")] = _File(url=url, folder=True)
+        if found is None or not found.url:
+            return
+        self.emit("extract", line, url=found.url, path=source.text, detail=password)
+        self.files[self.key(target.text or ".")] = _File(url=found.url, folder=True)
 
     def clone(self, url: Val, target: Val, line: int) -> None:
         match = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url.text)
@@ -177,16 +204,12 @@ class World:
         found = self.origin_of(path.text)
         if found is None:
             return False
-        self.emit(
-            "execute",
-            line,
-            flags,
-            url=found.url,
-            path=path.text,
-            member=found.member,
-            text=found.text,
-            lang=lang,
-        )
+        own = found.text is not None and not found.url
+        lang = lang or (_language(path.text, found.text or "") if own else "")
+        self.emit("execute", line, flags, url=found.url, path=path.text, member=found.member,
+                  text=found.text, lang=lang)  # fmt: skip
+        if own:
+            self._read_inside(found.text or "", lang, line, flags)
         return True
 
     def execute_text(self, code: Val, lang: str, line: int, flags: frozenset[str] = frozenset()) -> None:
@@ -195,6 +218,24 @@ class World:
             return
         detail = "" if text is not None else code.text
         self.emit("execute", line, flags, url=code.origin, text=text, lang=lang, detail=detail)
+        if text is not None and not code.origin:
+            self._read_inside(text, lang, line, flags)
+
+    def _read_inside(self, text: str, lang: str, line: int, flags: frozenset[str]) -> None:
+        """A command given to another program, or a script that the script wrote itself."""
+        from . import languages
+
+        if self.depth >= MAX_DEPTH or lang not in languages.READERS:
+            return
+        saved = self.marks, self.cwd, self.outer_line
+        self.marks |= flags & {"hidden", "admin"}
+        self.outer_line = self.outer_line or line
+        self.depth += 1
+        try:
+            languages.read(lang, text, self)
+        finally:
+            self.marks, self.cwd, self.outer_line = saved
+            self.depth -= 1
 
     def act(self, rule: str, line: int, detail: str = "") -> None:
         self.emit("act", line, name=rule, detail=detail)
@@ -216,11 +257,12 @@ class World:
         key = self.key(path)
         if key in self.files:
             return self.files[key]
-        if not re.search(r"[/.]", key):  # an ordinary command, not a file
+        if not re.search(r"[/\\.]", path):  # an ordinary command, not a file
             return None
         for folder in sorted(self.files, key=len, reverse=True):
             entry = self.files[folder]
-            if entry.folder and (key.startswith(folder + "/") or folder in ("", ".")):
+            relative = folder in ("", ".") and not re.match(r"/|[a-z]:", key)
+            if entry.folder and (key.startswith(folder + "/") or relative):
                 return self._inside(entry, key.removeprefix(folder).lstrip("/"))
         name = key.rsplit("/", 1)[-1]
         if not name or HOLE in name:
