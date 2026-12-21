@@ -669,3 +669,33 @@ def test_values_given_by_a_sourced_file():
              "https://b.example/7": "true", "https://b.example/extra": "true"}  # fmt: skip
     urls = [step.url for step in check("git clone https://github.com/a/b && ./b/run.sh", pages).steps]
     assert {"https://b.example/7", "https://b.example/extra", RAW + "version.sh"} <= set(urls)
+
+
+@pytest.mark.parametrize("command", [
+    "Start-Process -Verb RunAs -WindowStyle Hidden",
+    "$script = [scriptblock]::Create((Get-Content $PSCommandPath -Raw)); "
+    "Start-Process powershell -Verb RunAs -ArgumentList $script",
+    "Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList $args",
+    "Start-Process wt.exe -Verb RunAs -ArgumentList \"powershell -Command $($MyInvocation.MyCommand.ScriptBlock)\"",
+])  # fmt: skip
+def test_a_program_that_cannot_be_named_does_not_stop_the_reading(command):
+    check(command)
+
+
+def test_a_failure_while_following_is_said_and_never_reassures(monkeypatch):
+    def broken(self, event, step):
+        raise TypeError("unexpected")
+
+    monkeypatch.setattr(Chain, "_run", broken)
+    report = check(f"irm {SITE}/ps | iex", {f"{SITE}/ps": "Get-Date"})
+    assert (report.answer, report.gaps[0].reason) == ("check", "reader_failed")
+
+
+def test_what_is_unknown_is_shown_as_such():
+    report = check("winget install $(Get-Something) -s msstore")
+    assert "\ue000" not in "".join(step.name for step in report.steps)
+
+
+def test_an_evidence_that_says_nothing_is_left_out():
+    report = check("Start-Process powershell -Verb RunAs -ArgumentList $args")
+    assert [signal.evidence for signal in report.signals if signal.rule == "asks_admin"] == [""]

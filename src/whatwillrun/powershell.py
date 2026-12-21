@@ -215,6 +215,29 @@ def _regex(pattern: str) -> str:
     return re.sub(r"\(\?<(\w+)>", r"(?P<\1>", pattern)
 
 
+def _never(stars: bool, text: Val, wanted: Val) -> bool:
+    """Whatever the unknown part of the pattern is, this text cannot match it."""
+    if not text.is_known or len(text.options) > 1:
+        return False
+    for option in wanted.options:
+        if stars:
+            pattern = f"^{_stars(option)}$"
+        elif re.search(rf"\[[^\]]*{HOLE}|\\{HOLE}", option):
+            return False
+        else:
+            pattern = _regex(option)
+        try:
+            if re.search(pattern.replace(HOLE, ".*"), text.text, re.IGNORECASE | re.DOTALL):
+                return False
+        except re.error:
+            return False
+    return True
+
+
+def _stars(pattern: str) -> str:
+    return re.escape(pattern).replace(r"\*", ".*").replace(r"\?", ".")
+
+
 _WORD = re.compile(
     r"(?<=[ \t])(?:\$\{[^}\n]+\}|\$\((?:[^()\n]|\([^()\n]*\))*\)|\$[\w:]+|`.|[^\s`$\"'(){};|&<>,@#]"
     r"|(?<=\S)[#@])++(?=[\s;|)},]|$)"
@@ -755,6 +778,8 @@ class Reader:
             return {"-eq": same, "-ne": not same}.get(name, _UNKNOWN)
         x, y = _val(left), _val(right)
         if not x.is_known or not y.is_known or len(x.options) > 1 or len(y.options) > 1:
+            if name.endswith(("match", "like")) and _never(name.endswith("like"), x, y):
+                return name.startswith("-not")
             return _UNKNOWN
         s, t = (x.text, y.text) if exact else (x.text.lower(), y.text.lower())
         if name in ("-eq", "-ne"):
@@ -770,8 +795,7 @@ class Reader:
                 self.set("matches", groups)
             return bool(found) == (name == "-match")
         if name in ("-like", "-notlike"):
-            pattern = re.escape(t).replace(r"\*", ".*").replace(r"\?", ".")
-            return bool(re.fullmatch(pattern, s, re.DOTALL)) == (name == "-like")
+            return bool(re.fullmatch(_stars(t), s, re.DOTALL)) == (name == "-like")
         if name in ("-contains", "-in", "-notcontains", "-notin"):
             group, item = (left, y) if "contains" in name else (right, x)
             inside = any(_val(v).text.lower() == item.text.lower() for v in _list(group))

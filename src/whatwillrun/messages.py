@@ -344,6 +344,12 @@ TEXTS = {
         "sans guillemets, la fin de la commande vient d'être lancée par votre terminal.",
     ),
     "empty": ("Nothing to read.", "Rien à lire."),
+    "broken": (
+        "The check itself failed ({error}). This says nothing about the command. "
+        "Please report it: https://github.com/a12-shift/whatwillrun/issues",
+        "Le contrôle lui-même a échoué ({error}). Cela ne dit rien de la commande. "
+        "Merci de le signaler : https://github.com/a12-shift/whatwillrun/issues",
+    ),
     "cannot_read": ("Cannot read {name}.", "Impossible de lire {name}."),
 }
 

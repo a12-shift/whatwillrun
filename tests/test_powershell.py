@@ -475,3 +475,19 @@ $zip | Expand-Archive -DestinationPath $env:TEMP\\t -Force
 & "$env:TEMP\\t\\x.exe" """
     run = [event for event in ps(code) if event.kind == "execute"]
     assert [(event.url, event.member) for event in run] == [("https://a.example/x.zip", "x.exe")]
+
+
+@pytest.mark.parametrize("sieve", ['$_.name -match "^tool-.*-win-$arch\\.msi$"', '$_.name -like "tool-*-win-$arch.msi"',
+                                   '-not ($_.name -notlike "*-win-$arch.msi")'])  # fmt: skip
+def test_a_name_that_cannot_match_whatever_the_unknown_part_is_put_aside(sieve):
+    pages = {
+        "https://api.example/r": '{"assets": [{"name": "hashes.sha256", "u": "https://a.example/hashes"}, '
+        '{"name": "tool-1-win-x64.msi", "u": "https://a.example/tool.msi"}]}'
+    }
+    text = (
+        "$arch = Get-Something\n$r = irm https://api.example/r\n"
+        f"$a = $r.assets | Where-Object {{ {sieve} }} | Select-Object -First 1\n"
+        'iwr $a.u -OutFile "$env:TEMP\\t.msi"; Start-Process msiexec -ArgumentList "/i $env:TEMP\\t.msi /qn"'
+    )
+    found = [event.url for event in ps(text, pages=pages) if event.kind == "execute"]
+    assert found == ["https://a.example/tool.msi"]

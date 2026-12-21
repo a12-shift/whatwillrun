@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import re
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -124,7 +126,8 @@ class Chain:
     def _signal(
         self, rule: str, step: Step, line: int = 0, evidence: str = "", elsewhere: bool = False
     ) -> None:
-        signal = Signal(rule, step.number, line, show(evidence).strip()[:300], elsewhere or step.elsewhere)
+        proof = show(evidence).strip()[:300]
+        signal = Signal(rule, step.number, line, "" if proof == "<?>" else proof, elsewhere or step.elsewhere)
         if not any((s.rule, s.step) == (rule, step.number) for s in self.report.signals):
             self.report.signals.append(signal)
 
@@ -132,6 +135,14 @@ class Chain:
         gap = Gap(reason, step.number, line, show(evidence).strip()[:160])
         if gap not in self.report.gaps:
             self.report.gaps.append(gap)
+
+    @contextmanager
+    def _careful(self, step: Step) -> Iterator[None]:
+        """A script made to break this tool must not avoid the answer: the failure becomes a gap."""
+        try:
+            yield
+        except Exception as error:
+            self._gap("reader_failed", step, 0, type(error).__name__)
 
     # Scripts
 
@@ -153,16 +164,18 @@ class Chain:
         if copied and "clone" in step.flags:
             world.inside(copied[1], copied[2])
         world.redirect = lambda url: self._leads_to(url, *world.asked.get(url, ("", "")))
-        try:
+        with self._careful(step):
             world.given = dict(given.env) if given else {}
             languages.read(language, cleaned.text, world, given.args if given else ())
-        except Exception as error:  # a script made to break the reader must not avoid the answer
-            self._gap("reader_failed", step, 0, type(error).__name__)
-        self._missed(cleaned.text, world, step)
-        if step.kind == "command":
-            self._unreadable(cleaned.text, world, step)
-        opened = self._hidden(world, step)
-        self._events(world, step, opened, language)
+        with self._careful(step):
+            self._missed(cleaned.text, world, step)
+            if step.kind == "command":
+                self._unreadable(cleaned.text, world, step)
+        opened = False
+        with self._careful(step):
+            opened = self._hidden(world, step)
+        with self._careful(step):
+            self._events(world, step, opened, language)
 
     def _unreadable(self, typed: str, world: World, step: Step) -> None:
         """What will run is not written in the command: it was made of pieces, numbers or codes."""
@@ -265,10 +278,11 @@ class Chain:
         installs = [e for e in world.events if _installs(e)]
         ran = {e.url for e in world.events if e.kind == "execute" and e.url and "elsewhere" not in e.flags}
         for event in world.events:
-            if event.kind == "execute":
-                self._execute(event, step, language, opened)
-            elif event.kind == "package" and "elsewhere" not in event.flags:
-                self._package(event, step)
+            with self._careful(step):
+                if event.kind == "execute":
+                    self._execute(event, step, language, opened)
+                elif event.kind == "package" and "elsewhere" not in event.flags:
+                    self._package(event, step)
         for event in world.events:
             if (
                 event.name == "repository"
@@ -288,11 +302,12 @@ class Chain:
         for event in installs:
             if event.url not in ran and "elsewhere" not in event.flags:
                 ran.add(event.url)
-                self._run(replace(event, flags=event.flags | {"installed"}), step)
+                with self._careful(step):
+                    self._run(replace(event, flags=event.flags | {"installed"}), step)
 
     def _package(self, event: Event, step: Step) -> None:
         """One step for each package, and one for all those that a script chooses between."""
-        name = f"{event.name} {event.detail}".strip()
+        name = show(f"{event.name} {event.detail}").strip()
         for other in self.report.steps:
             if (other.kind, other.parent) != ("package", step.number):
                 continue
@@ -325,12 +340,13 @@ class Chain:
 
     def _execute(self, event: Event, step: Step, language: str, opened: bool) -> None:
         away = "elsewhere" in event.flags
+        started = event.url or event.path or event.text or event.detail
         if "hidden" in event.flags:
-            self._signal("hidden_window", step, event.line, event.url or event.path or event.text, away)
+            self._signal("hidden_window", step, event.line, started, away)
             if step.kind == "command" and "silent" not in event.flags:
-                self._signal("hides_itself", step, event.line, event.url or event.path or event.text, away)
+                self._signal("hides_itself", step, event.line, started, away)
         if "admin" in event.flags:
-            self._signal("asks_admin", step, event.line, event.url or event.path or event.text, away)
+            self._signal("asks_admin", step, event.line, started, away)
         if event.url:
             if away:
                 self.elsewhere += 1

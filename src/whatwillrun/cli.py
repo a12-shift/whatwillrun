@@ -94,6 +94,9 @@ def main(arguments: list[str] | None = None, web: Web | None = None) -> int:
     except OSError:
         print(speaker.say(TEXTS, "cannot_read", name=target.value), file=sys.stderr)
         return FAILED
+    except Exception as error:  # the exit code of a crash, 1, would be taken for an answer
+        print(speaker.say(TEXTS, "broken", error=f"{type(error).__name__}: {error}"), file=sys.stderr)
+        return FAILED
     if options.json:
         print(to_json(report))
     else:

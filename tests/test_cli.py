@@ -54,6 +54,16 @@ def test_the_owners_of_the_addresses_can_see_us(run):
     assert run("--offline", "echo hello")[2] == ""
 
 
+def test_a_failure_of_the_tool_is_never_taken_for_an_answer(run, monkeypatch):
+    def broken(self, target):
+        raise ValueError("unexpected")
+
+    monkeypatch.setattr("whatwillrun.chain.Chain.follow", broken)
+    code, out, err = run("echo hello")
+    assert (code, out) == (3, "")
+    assert "ValueError" in err
+
+
 def test_json_can_be_read_by_another_program(run):
     _, out, _ = run("--json", "echo hello", tty=False)
     assert json.loads(out)["answer"] == "nothing_found"
