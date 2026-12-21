@@ -1,0 +1,33 @@
+nothing_found  Nix                           3 steps   2.0s  
+nothing_found  Rye                           3 steps   4.3s  
+check          pyenv                         8 steps   7.0s  pyenv: unknown_language
+nothing_found  golangci-lint                 3 steps   5.9s  
+nothing_found  Trivy                         3 steps   5.8s  
+check          Syft                          3 steps   5.6s  install.sh: http_404
+nothing_found  lazydocker                    3 steps   3.6s  
+check          Dapr                          3 steps   3.2s  dapr: unknown_address
+nothing_found  Linkerd                       3 steps   2.9s  
+nothing_found  Istio                         3 steps   6.4s  
+nothing_found  Turso                         4 steps   8.2s  
+nothing_found  Wasmtime                      3 steps   3.3s  
+check          Wasmer                        3 steps   9.2s  wasmer-linux-amd64.tar.gz: http_404; line 57: unknown_code
+nothing_found  Devbox                        4 steps   8.9s  
+nothing_found  Railway                       3 steps   5.2s  
+nothing_found  Netdata                       2 steps   2.5s  
+nothing_found  Vector                        3 steps   2.8s  
+nothing_found  Meilisearch                   3 steps   4.7s  
+nothing_found  rclone                        3 steps   2.5s  
+check          croc                          3 steps   5.4s  croc_v_Linux-64bit.tar.gz: http_404; line 168: unknown_code; line 168: unknown_code
+nothing_found  Zed                           2 steps   2.4s  
+nothing_found  Foundry                       3 steps   4.6s  
+nothing_found  Solana                        3 steps   1.4s  
+check          Dagger                        3 steps   4.8s  dagger_v1.0.0latest_linux_amd64.tar.gz: http_403
+nothing_found  Arduino CLI                   4 steps   6.5s  
+nothing_found  act                           3 steps   5.7s  
+check          OpenTofu                     10 steps   4.4s  tofu_<?>_linux_<?>.zip: unknown_address
+nothing_found  .NET (Windows)                2 steps   4.9s  
+nothing_found  pyenv-win (Windows)           3 steps   5.2s  
+stop           winutil (Windows)            10 steps  15.5s  encoded_command; hidden_window; hashes.sha256: unknown_language; line 0: reader_failed; line 172: download_not_followed; line 5460: download_not_follo
+
+30 fresh: 1 stop, 7 check, 22 nothing found
+steps followed: 101/109 (92 %)

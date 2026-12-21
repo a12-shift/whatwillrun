@@ -1,0 +1,29 @@
+name: Wrong answer
+description: The tool worried you for nothing, reassured you wrongly, or missed a step
+labels: [answer]
+body:
+  - type: textarea
+    id: command
+    attributes:
+      label: The command, address or project
+      description: For a real attack, please break the address (hxxps://…) and do not attach the program.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: answer
+    attributes:
+      label: What the tool said
+      description: Paste the whole answer. Remove what you want to keep private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should have said
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: whatwillrun --version

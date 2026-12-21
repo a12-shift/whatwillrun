@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A way to fool the tool that could hurt people
+    url: https://github.com/a12-shift/whatwillrun/security/advisories/new
+    about: Private report

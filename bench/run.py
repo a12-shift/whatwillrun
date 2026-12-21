@@ -2,7 +2,7 @@
 
     python bench/run.py installers    asks the real sites, about a minute
     python bench/run.py fresh         the same on 30 scripts that I first ran without having seen them
-    python bench/run.py later         the same on 32 scripts measured once, when the tool was finished
+    python bench/run.py later         the same on 32 scripts first run when the tool was finished
     python bench/run.py attacks       no network at all
 
 With --cache FOLDER, the answers of the sites are kept there and used again the next time.

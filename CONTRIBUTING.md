@@ -1,0 +1,36 @@
+# Contributing
+
+## The most useful thing
+
+Send me a command that got the wrong answer. If it is a real attack, change the address to something ending in `.example` and remove the program: the way it hides is what I need.
+
+## Set up
+
+```sh
+git clone https://github.com/a12-shift/whatwillrun
+cd whatwillrun
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+uv run python bench/run.py attacks
+```
+
+The tests need no network. If you change a sentence or a signal, run `uv run python docs/build.py` to rebuild the picture of the README and the list of signals.
+
+## How it works
+
+1. `target` guesses what was given: a command, an address, a project, a file, a fingerprint.
+2. `normalize` removes what hides the text (invisible characters, letters of another alphabet) and notes it.
+3. `powershell`, `shell` and `batch` read the script as an interpreter would, but on an imaginary computer (`world`). A value may have several possibilities, or a part that nobody can know before the script runs. `programs` and `filters` know what the usual commands do.
+4. The reading gives events: this address is fetched, this file is run, this folder is hidden from the antivirus.
+5. `chain` fetches what would run, recognises it (`sniff`, `unwrap`) and starts again with it.
+6. `reputation` and `github` add what is known about the programs and the projects.
+7. `verdict` turns the signals (`rules`) and the missing parts into one of the three answers, and `render` writes it.
+
+## Rules I hold to
+
+- Nothing is ever run, and nothing is written on the disk.
+- What could not be followed is said. A gap is not a detail: it forbids NOTHING FOUND.
+- A new signal comes with an attack that needs it, in `bench/attacks.py` or in the tests, and must not give STOP to any installer of `bench/installers.txt`.
+- No real malware in the repository. Copies use `.example` addresses and empty programs.
+- Every sentence exists in English and French, in `messages.py`, and is understandable without knowing the field.

@@ -1,0 +1,393 @@
+[
+  {
+    "name": "uv (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 3.8
+  },
+  {
+    "name": "uv",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.3
+  },
+  {
+    "name": "Bun (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.2
+  },
+  {
+    "name": "Bun",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.4
+  },
+  {
+    "name": "Deno (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.3
+  },
+  {
+    "name": "Deno",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Rust",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.5
+  },
+  {
+    "name": "nvm",
+    "answer": "check",
+    "steps": 8,
+    "followed": 4,
+    "missed": [
+      "nvm-exec: too_long",
+      "npm npm@1.3, npm@1.4.28, npm@2, npm@4.5, …: package_not_opened",
+      "files: too_long",
+      "nvm: too_long",
+      "line 4768: unknown_origin",
+      "line 4572: unknown_origin",
+      "line 4157: unknown_origin",
+      "line 5087: unknown_code",
+      "line 4887: unknown_code",
+      "line 4890: unknown_code",
+      "line 4575: unknown_code"
+    ],
+    "signals": [],
+    "seconds": 9.1
+  },
+  {
+    "name": "Homebrew",
+    "answer": "nothing_found",
+    "steps": 5,
+    "followed": 4,
+    "missed": [
+      "brew: page_not_script"
+    ],
+    "signals": [],
+    "seconds": 2.0
+  },
+  {
+    "name": "Docker",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Ollama",
+    "answer": "nothing_found",
+    "steps": 6,
+    "followed": 6,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.8
+  },
+  {
+    "name": "Volta",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.0
+  },
+  {
+    "name": "pnpm (Windows)",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.5
+  },
+  {
+    "name": "pnpm",
+    "answer": "check",
+    "steps": 4,
+    "followed": 3,
+    "missed": [
+      "pnpm: unknown_address"
+    ],
+    "signals": [],
+    "seconds": 4.6
+  },
+  {
+    "name": "Scoop",
+    "answer": "nothing_found",
+    "steps": 6,
+    "followed": 6,
+    "missed": [],
+    "signals": [],
+    "seconds": 3.8
+  },
+  {
+    "name": "Chocolatey",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 3.0
+  },
+  {
+    "name": "Claude Code (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 2.7
+  },
+  {
+    "name": "Claude Code",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.6
+  },
+  {
+    "name": "Starship",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.0
+  },
+  {
+    "name": "Oh My Zsh",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.9
+  },
+  {
+    "name": "zoxide",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.5
+  },
+  {
+    "name": "fnm",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.6
+  },
+  {
+    "name": "mise",
+    "answer": "check",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "mise-v<?>-linux-x64.tar.zst: unknown_address"
+    ],
+    "signals": [],
+    "seconds": 0.5
+  },
+  {
+    "name": "Poetry",
+    "answer": "check",
+    "steps": 2,
+    "followed": 1,
+    "missed": [
+      "install.python-poetry.org: language_not_followed"
+    ],
+    "signals": [],
+    "seconds": 0.2
+  },
+  {
+    "name": "Helm",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 2.7
+  },
+  {
+    "name": "k3s",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 2.3
+  },
+  {
+    "name": "Tailscale",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "Fly.io (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Fly.io",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Atuin",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.2
+  },
+  {
+    "name": "Pixi (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "Pixi",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [
+      "line 211: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "chezmoi",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.5
+  },
+  {
+    "name": "just",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "SDKMAN",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "aider (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.9
+  },
+  {
+    "name": "aider",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.1
+  },
+  {
+    "name": "vim-plug",
+    "answer": "nothing_found",
+    "steps": 1,
+    "followed": 1,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.1
+  },
+  {
+    "name": "Oh My Posh (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.7
+  },
+  {
+    "name": "Oh My Posh",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.0
+  },
+  {
+    "name": "Git",
+    "answer": "nothing_found",
+    "steps": 2,
+    "followed": 2,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.0
+  }
+]

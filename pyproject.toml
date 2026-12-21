@@ -38,7 +38,7 @@ whatwillrun = "whatwillrun.cli:entry"
 dev = ["pytest>=9", "ruff>=0.17"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "README.md", "LICENSE", "CHANGELOG.md"]
+include = ["src", "tests", "bench", "docs", "README.md", "README.fr.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

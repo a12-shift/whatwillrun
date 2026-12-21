@@ -1,0 +1,581 @@
+[
+  {
+    "name": "ClickFix, PowerShell",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "fake_check",
+      "hidden_window",
+      "hides_itself"
+    ],
+    "seconds": 0.01
+  },
+  {
+    "name": "ClickFix, mshta",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "fake_check",
+      "page_as_program"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, pushed out of sight",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "fake_check",
+      "padding"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, encoded",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "encoded_command",
+      "hidden_window",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, cmd carets",
+    "answer": "stop",
+    "steps": 4,
+    "missed": [],
+    "signals": [
+      "disguised_command",
+      "hidden_window",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, finger",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "answer_as_code"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, DNS answer",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "answer_as_code"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, WebDAV",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "remote_library"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, msiexec",
+    "answer": "check",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "hidden_window"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, Mac terminal",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "encoded_code",
+      "hidden_file",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "ClickFix, Mac with an encoded address",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "encoded_code",
+      "hidden_file",
+      "hides_itself"
+    ],
+    "seconds": 0.02
+  },
+  {
+    "name": "Mac, no quarantine and a password box",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "asks_password",
+      "quarantine_removed"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Page that fills the clipboard",
+    "answer": "stop",
+    "steps": 4,
+    "missed": [],
+    "signals": [
+      "fake_check",
+      "hidden_window",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Antivirus told to look away",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "runs_from_excluded_folder"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Antivirus switched off",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "antivirus_off"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Script scanner patched",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "amsi_bypass"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Archive with a password",
+    "answer": "stop",
+    "steps": 4,
+    "missed": [],
+    "signals": [
+      "hidden_window",
+      "password_archive"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Words cut in pieces",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "disguised_command",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Words written backwards",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Words as numbers",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "disguised_command",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Compressed code",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "hides_itself"
+    ],
+    "seconds": 0.01
+  },
+  {
+    "name": "Program loaded in memory",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "runs_in_memory"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Code at the end of a picture",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "picture_as_code"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "certutil",
+    "answer": "check",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "encoded_file"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "BITS",
+    "answer": "check",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "starts_with_computer"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "regsvr32",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "remote_library"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Task at each start",
+    "answer": "stop",
+    "steps": 4,
+    "missed": [],
+    "signals": [
+      "hidden_window",
+      "starts_with_computer"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Passwords of the browser",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "chat_webhook",
+      "reads_secrets",
+      "steals_and_sends"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Remote control in bash",
+    "answer": "stop",
+    "steps": 1,
+    "missed": [],
+    "signals": [
+      "remote_control"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Remote control in Python",
+    "answer": "stop",
+    "steps": 1,
+    "missed": [],
+    "signals": [
+      "remote_control"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Key added for later visits",
+    "answer": "check",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "opens_the_door"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Coin miner",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "mines_coins",
+      "starts_with_computer"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Second command after a real installer",
+    "answer": "check",
+    "steps": 4,
+    "missed": [],
+    "signals": [
+      "hidden_file"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Another page for browsers",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "different_answer",
+      "hidden_file"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Letters that look alike",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "fake_address",
+      "hidden_file"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Python that asks for its code",
+    "answer": "check",
+    "steps": 1,
+    "missed": [],
+    "signals": [
+      "runs_downloaded_code"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Project made yesterday",
+    "answer": "check",
+    "steps": 4,
+    "missed": [],
+    "signals": [
+      "owner_without_history"
+    ],
+    "seconds": 0.02
+  },
+  {
+    "name": "Script hidden in a copied project",
+    "answer": "stop",
+    "steps": 5,
+    "missed": [],
+    "signals": [
+      "encoded_code",
+      "hidden_file"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Clipboard, variables",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "hidden_window",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Window without a head",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "hidden_window",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Through the compatibility assistant",
+    "answer": "stop",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "page_as_program"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Command found with a star",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "disguised_command",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Through a script of Windows",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "disguised_command",
+      "hidden_window",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Backups deleted",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "destroys_data"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "JScript in a temporary folder",
+    "answer": "check",
+    "steps": 2,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.0
+  },
+  {
+    "name": "Mac, password asked in the terminal",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "asks_password",
+      "quarantine_removed"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Mac, AppleScript from the web",
+    "answer": "stop",
+    "steps": 4,
+    "missed": [],
+    "signals": [
+      "asks_password",
+      "hidden_file"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Python with an encoded text",
+    "answer": "stop",
+    "steps": 1,
+    "missed": [],
+    "signals": [
+      "encoded_code",
+      "hides_itself"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Bytes written as numbers",
+    "answer": "stop",
+    "steps": 4,
+    "missed": [],
+    "signals": [
+      "encoded_code",
+      "hidden_file"
+    ],
+    "seconds": 0.02
+  },
+  {
+    "name": "Protections and traces",
+    "answer": "stop",
+    "steps": 3,
+    "missed": [],
+    "signals": [
+      "erases_traces",
+      "protection_off"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Library loaded in every program",
+    "answer": "check",
+    "steps": 2,
+    "missed": [],
+    "signals": [
+      "loads_everywhere"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Container with the whole disk",
+    "answer": "check",
+    "steps": 2,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.0
+  },
+  {
+    "name": "Package from another address",
+    "answer": "check",
+    "steps": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.0
+  },
+  {
+    "name": "Everything erased",
+    "answer": "stop",
+    "steps": 1,
+    "missed": [],
+    "signals": [
+      "destroys_data"
+    ],
+    "seconds": 0.0
+  },
+  {
+    "name": "Disk overwritten",
+    "answer": "stop",
+    "steps": 1,
+    "missed": [],
+    "signals": [
+      "destroys_data"
+    ],
+    "seconds": 0.0
+  }
+]

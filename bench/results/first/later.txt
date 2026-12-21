@@ -1,0 +1,35 @@
+nothing_found  Task                          3 steps   5.7s  
+nothing_found  Determinate Nix               3 steps   3.3s  
+check          Coolify                      27 steps  10.2s  opens_the_door; docker docker.io/coollabsio/coolify-helper:latest: package_not_opened; docker : package_not_opened; docker postgres:18-alpine: packag
+nothing_found  SurrealDB                     3 steps   3.4s  
+nothing_found  Encore                        3 steps   3.1s  
+nothing_found  pkgx                          3 steps   6.0s  
+nothing_found  proto                         3 steps   3.3s  
+nothing_found  Tilt                          3 steps   6.4s  
+nothing_found  Flux                          3 steps   5.5s  
+nothing_found  GHCup                         4 steps   4.9s  
+nothing_found  Goose migrations              3 steps   3.6s  
+check          Sentry CLI                    5 steps  10.4s  <?>: unknown_address; blobs: http_404; line 156: download_not_followed; line 157: download_not_followed; line 158: download_not_followed; line 159: do
+nothing_found  Pulumi                        4 steps   7.0s  
+nothing_found  minikube                      2 steps   1.2s  
+nothing_found  AWS CLI                       2 steps   1.0s  
+nothing_found  Google Cloud CLI              4 steps   2.9s  
+check          Azure CLI                     4 steps   4.4s  line 63: download_not_followed; line 82: download_not_followed
+check          Heroku                        2 steps   0.8s  line 60: download_not_followed
+nothing_found  NodeSource                    3 steps   1.3s  
+nothing_found  Cursor CLI                    3 steps   4.2s  
+check          opencode                      3 steps   5.0s  line 25: download_not_followed; line 26: download_not_followed
+nothing_found  Goose agent                   4 steps  10.9s  
+check          Firebase                      3 steps   4.0s  line 15: unknown_code; line 46: unknown_code; line 59: unknown_code; line 70: unknown_code; line 83: unknown_code
+check          Pi-hole                       8 steps  12.4s  pihole.cron: unknown_language; update-rc.d: http_404; line 825: unreadable_part; line 827: unreadable_part; line 2494: unknown_origin; line 1548: unkn
+nothing_found  k0s                           3 steps   6.1s  
+check          RKE2                          4 steps   1.2s  rke2.linux-amd64.tar.gz: unknown_address
+check          fzf                           5 steps  21.2s  go github.com/junegunn/fzf: package_not_opened
+check          vcpkg                         6 steps   6.6s  vcpkg-glibc: http_404
+nothing_found  Spicetify (Windows)           5 steps   6.8s  
+check          cargo-binstall (Windows)      3 steps   5.4s  line 109: unknown_origin; line 115: unknown_origin; line 118: unknown_origin
+nothing_found  proto (Windows)               3 steps   1.6s  
+check          MoonBit (Windows)             3 steps   0.6s  moon.exe: unknown_address
+
+32 later: 0 stop, 12 check, 20 nothing found
+steps followed: 126/137 (91 %)

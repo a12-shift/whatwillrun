@@ -1,0 +1,12 @@
+{
+  "name": "whatwillrun",
+  "owner": { "name": "stalactite", "url": "https://github.com/a12-shift" },
+  "description": "See what will really run before you paste a command or install something.",
+  "plugins": [
+    {
+      "name": "whatwillrun",
+      "source": "./",
+      "description": "Checks an install command, script, GitHub project or file step by step, without running it."
+    }
+  ]
+}

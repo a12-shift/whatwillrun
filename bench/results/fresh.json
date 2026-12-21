@@ -1,0 +1,350 @@
+[
+  {
+    "name": "Nix",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.1
+  },
+  {
+    "name": "Rye",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "pyenv",
+    "answer": "nothing_found",
+    "steps": 9,
+    "followed": 8,
+    "missed": [
+      "pyenv: page_not_script",
+      "line 72: unknown_program"
+    ],
+    "signals": [],
+    "seconds": 2.2
+  },
+  {
+    "name": "golangci-lint",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "Trivy",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Syft",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 3.1
+  },
+  {
+    "name": "lazydocker",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Dapr",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "Linkerd",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "Istio",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "Turso",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.7
+  },
+  {
+    "name": "Wasmtime",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Wasmer",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [
+      "line 267: unknown_code",
+      "line 269: unknown_code",
+      "line 271: unknown_code",
+      "line 273: unknown_code"
+    ],
+    "signals": [],
+    "seconds": 1.6
+  },
+  {
+    "name": "Devbox",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.4
+  },
+  {
+    "name": "Railway",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.3
+  },
+  {
+    "name": "Netdata",
+    "answer": "check",
+    "steps": 4,
+    "followed": 4,
+    "missed": [
+      "line 624: unknown_origin",
+      "line 624: unknown_origin",
+      "line 624: unknown_origin",
+      "line 683: unknown_origin",
+      "line 2643: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 3.9
+  },
+  {
+    "name": "Vector",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.9
+  },
+  {
+    "name": "Meilisearch",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.2
+  },
+  {
+    "name": "rclone",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.2
+  },
+  {
+    "name": "croc",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.2
+  },
+  {
+    "name": "Zed",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.0
+  },
+  {
+    "name": "Foundry",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.3
+  },
+  {
+    "name": "Solana",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.5
+  },
+  {
+    "name": "Dagger",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.6
+  },
+  {
+    "name": "Arduino CLI",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.9
+  },
+  {
+    "name": "act",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.5
+  },
+  {
+    "name": "OpenTofu",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 2.3
+  },
+  {
+    "name": ".NET (Windows)",
+    "answer": "check",
+    "steps": 4,
+    "followed": 3,
+    "missed": [
+      "dotnet-runtime-win-x64.tar.gz: page_not_script",
+      "line 972: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 3.4
+  },
+  {
+    "name": "pyenv-win (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 2.8
+  },
+  {
+    "name": "winutil (Windows)",
+    "answer": "check",
+    "steps": 10,
+    "followed": 9,
+    "missed": [
+      "<?>: unknown_address",
+      "line 172: download_not_followed",
+      "line 21383: download_not_followed",
+      "line 10388: unknown_program",
+      "line 12733: unknown_program",
+      "line 7886: unknown_program",
+      "line 12248: unreadable_part",
+      "line 2359: unknown_program",
+      "line 2364: unknown_program",
+      "line 2359: unknown_program",
+      "line 2364: unknown_program",
+      "line 4353: unknown_program",
+      "line 5903: unknown_program",
+      "line 6437: unknown_program",
+      "line 6444: unknown_program",
+      "line 6656: unreadable_part",
+      "line 7651: unknown_program",
+      "line 7656: unknown_program",
+      "line 7713: unknown_program",
+      "line 7725: unknown_program",
+      "line 7737: unknown_program",
+      "line 5903: unknown_program",
+      "line 5903: unknown_program",
+      "line 5903: unknown_program",
+      "line 5903: unknown_program",
+      "line 5903: unknown_program",
+      "line 12903: unreadable_part",
+      "line 201: unknown_code",
+      "line 2158: unknown_code",
+      "line 3358: unknown_code",
+      "line 6307: unknown_code",
+      "line 12733: unknown_origin",
+      "line 7886: unknown_origin",
+      "line 10739: unknown_origin",
+      "line 10748: unknown_code",
+      "line 4747: unknown_origin",
+      "line 4586: unknown_origin",
+      "line 4844: unknown_origin",
+      "line 4848: unknown_origin",
+      "line 4863: unknown_origin",
+      "line 5075: unknown_origin",
+      "line 5120: unknown_origin",
+      "line 4596: unknown_origin",
+      "line 4553: unknown_origin",
+      "line 4775: unknown_origin",
+      "line 4786: unknown_origin",
+      "line 4803: unknown_origin",
+      "line 4669: unknown_origin",
+      "line 4678: unknown_origin",
+      "line 4806: unknown_origin",
+      "line 4810: unknown_origin",
+      "line 4538: unknown_origin",
+      "line 4699: unknown_origin",
+      "line 4715: unknown_origin",
+      "line 4720: unknown_origin",
+      "line 4721: unknown_origin",
+      "line 4815: unknown_origin",
+      "line 4713: unknown_origin"
+    ],
+    "signals": [
+      "hidden_window"
+    ],
+    "seconds": 8.6
+  }
+]

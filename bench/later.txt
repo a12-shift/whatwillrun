@@ -1,5 +1,5 @@
-# Installers measured once, when the tool was finished. Nothing was corrected after looking at them,
-# so this is the number to look at.
+# Installers first measured when the tool was finished, before I had looked at any of them.
+# The first result is in results/first/later.txt. I made corrections afterwards.
 Task | sh -c "$(curl --location https://taskfile.dev/install.sh)" -- -d
 Determinate Nix | curl -fsSL https://install.determinate.systems/nix | sh -s -- install
 Coolify | curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash

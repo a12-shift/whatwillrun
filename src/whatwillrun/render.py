@@ -29,12 +29,13 @@ def safe(text: str, limit: int = 160) -> str:
     return shown if len(shown) <= limit else shown[: limit - 1] + "…"
 
 
-def _size(number: int) -> str:
-    for unit in ("B", "KB", "MB"):
-        if number < 1000 or unit == "MB":
-            return f"{number:.0f} {unit}" if unit == "B" or number >= 10 else f"{number:.1f} {unit}"
-        number /= 1000
-    return ""
+def _size(number: float, french: bool = False) -> str:
+    unit = "o" if french else "B"
+    if number < 1000:
+        return f"{number} {unit}"
+    number, unit = (number / 1000, f"K{unit}") if number < 1_000_000 else (number / 1_000_000, f"M{unit}")
+    shown = f"{number:.0f}" if number >= 10 else f"{number:.1f}"
+    return f"{shown.replace('.', ',') if french else shown} {unit}"
 
 
 class _Page:
@@ -90,7 +91,7 @@ class _Page:
     def _facts(self, step: Step) -> list[str]:
         facts = [self.speaker.say(FLAGS, flag) for flag in FLAGS if flag in step.flags]
         if step.size:
-            facts.append(_size(step.size))
+            facts.append(_size(step.size, bool(self.speaker.place)))
         found = step.reputation
         if found and found.state in REPUTATION:
             facts.append(self.speaker.say(REPUTATION, found.state, malicious=found.malicious,
@@ -101,7 +102,7 @@ class _Page:
 
     def _steps(self) -> list[str]:
         shown = [step for step in self.report.steps if not step.elsewhere]
-        width = max((min(44, 2 * s.depth + len(self._title(s))) for s in shown), default=0)
+        width = max((min(46, 2 * s.depth + len(self._title(s))) for s in shown), default=0)
         rows = []
         for step in shown:
             title = "  " * step.depth + self._title(step)

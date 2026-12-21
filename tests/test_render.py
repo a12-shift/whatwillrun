@@ -4,7 +4,7 @@ import pytest
 
 from test_chain import SITE, Engines, check, infection
 from whatwillrun import messages
-from whatwillrun.render import safe, to_json, to_text
+from whatwillrun.render import _size, safe, to_json, to_text
 from whatwillrun.rules import RULES
 
 
@@ -76,3 +76,9 @@ def test_json(attack):
     assert (data["schema"], data["answer"], len(data["steps"])) == (1, "stop", 7)
     assert {s["rule"] for s in data["signals"]} >= {"encrypted_code"}
     assert to_json(attack).isascii()
+
+
+def test_sizes_are_written_the_way_people_write_them():
+    assert [_size(n) for n in (0, 999, 1500, 23_400, 999_999, 1_336_000, 48_000_000)] == [
+        "0 B", "999 B", "1.5 KB", "23 KB", "1000 KB", "1.3 MB", "48 MB"]  # fmt: skip
+    assert [_size(n, french=True) for n in (12, 1500, 48_000_000)] == ["12 o", "1,5 Ko", "48 Mo"]

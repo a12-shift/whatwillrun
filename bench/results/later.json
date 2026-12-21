@@ -1,0 +1,311 @@
+[
+  {
+    "name": "Task",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Determinate Nix",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "Coolify",
+    "answer": "check",
+    "steps": 11,
+    "followed": 8,
+    "missed": [
+      "docker docker.io/coollabsio/coolify-helper:latest: package_not_opened",
+      "docker <?>: package_not_opened",
+      "docker postgres:18-alpine: package_not_opened"
+    ],
+    "signals": [
+      "opens_the_door"
+    ],
+    "seconds": 1.7
+  },
+  {
+    "name": "SurrealDB",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "Encore",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "pkgx",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.6
+  },
+  {
+    "name": "proto",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Tilt",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.5
+  },
+  {
+    "name": "Flux",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.6
+  },
+  {
+    "name": "GHCup",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.9
+  },
+  {
+    "name": "Goose migrations",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.5
+  },
+  {
+    "name": "Sentry CLI",
+    "answer": "check",
+    "steps": 5,
+    "followed": 3,
+    "missed": [
+      "<?>: unknown_address",
+      "blobs: http_404"
+    ],
+    "signals": [],
+    "seconds": 2.1
+  },
+  {
+    "name": "Pulumi",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "minikube",
+    "answer": "nothing_found",
+    "steps": 2,
+    "followed": 2,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.0
+  },
+  {
+    "name": "AWS CLI",
+    "answer": "nothing_found",
+    "steps": 2,
+    "followed": 2,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.1
+  },
+  {
+    "name": "Google Cloud CLI",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "Azure CLI",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.5
+  },
+  {
+    "name": "Heroku",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "NodeSource",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "Cursor CLI",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.3
+  },
+  {
+    "name": "opencode",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.9
+  },
+  {
+    "name": "Goose agent",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.0
+  },
+  {
+    "name": "Firebase",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.4
+  },
+  {
+    "name": "Pi-hole",
+    "answer": "check",
+    "steps": 7,
+    "followed": 6,
+    "missed": [
+      "pihole.cron: unknown_language",
+      "line 2494: unknown_origin",
+      "line 1548: unknown_origin",
+      "line 1563: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 1.0
+  },
+  {
+    "name": "k0s",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "RKE2",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [
+      "line 396: unknown_origin",
+      "line 396: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 0.5
+  },
+  {
+    "name": "fzf",
+    "answer": "check",
+    "steps": 5,
+    "followed": 4,
+    "missed": [
+      "go github.com/junegunn/fzf: package_not_opened"
+    ],
+    "signals": [],
+    "seconds": 1.3
+  },
+  {
+    "name": "vcpkg",
+    "answer": "nothing_found",
+    "steps": 6,
+    "followed": 6,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.2
+  },
+  {
+    "name": "Spicetify (Windows)",
+    "answer": "nothing_found",
+    "steps": 5,
+    "followed": 5,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.1
+  },
+  {
+    "name": "cargo-binstall (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.0
+  },
+  {
+    "name": "proto (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8
+  },
+  {
+    "name": "MoonBit (Windows)",
+    "answer": "check",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "moon.exe: unknown_address"
+    ],
+    "signals": [],
+    "seconds": 0.7
+  }
+]

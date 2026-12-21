@@ -1,0 +1,57 @@
+stop           ClickFix, PowerShell          3 steps  0.01s  fake_check; hidden_window
+stop           ClickFix, mshta               2 steps   0.0s  fake_check; page_as_program
+stop           ClickFix, pushed out of sight  3 steps   0.0s  fake_check; padding
+stop           ClickFix, encoded             3 steps   0.0s  encoded_command; hidden_window; hides_itself
+stop           ClickFix, cmd carets          4 steps   0.0s  disguised_command; hidden_window; hides_itself
+stop           ClickFix, finger              2 steps   0.0s  answer_as_code
+stop           ClickFix, DNS answer          2 steps   0.0s  answer_as_code
+stop           ClickFix, WebDAV              2 steps   0.0s  remote_library
+check          ClickFix, msiexec             2 steps   0.0s  hidden_window
+stop           ClickFix, Mac terminal        3 steps  0.02s  encoded_code; hidden_file; hides_itself
+stop           ClickFix, Mac with an encoded address  3 steps   0.0s  encoded_code; hidden_file; hides_itself
+stop           Mac, no quarantine and a password box  3 steps   0.0s  asks_password; quarantine_removed
+stop           Page that fills the clipboard  4 steps   0.0s  fake_check; hidden_window
+stop           Antivirus told to look away   3 steps   0.0s  runs_from_excluded_folder
+stop           Antivirus switched off        3 steps   0.0s  antivirus_off
+stop           Script scanner patched        3 steps   0.0s  amsi_bypass
+stop           Archive with a password       4 steps   0.0s  hidden_window; password_archive
+stop           Words cut in pieces           3 steps   0.0s  disguised_command; hides_itself
+stop           Words written backwards       3 steps   0.0s  hides_itself
+stop           Words as numbers              3 steps  0.02s  disguised_command; hides_itself
+stop           Compressed code               2 steps   0.0s  hides_itself
+stop           Program loaded in memory      2 steps   0.0s  runs_in_memory
+stop           Code at the end of a picture  2 steps   0.0s  picture_as_code
+check          certutil                      2 steps   0.0s  encoded_file
+check          BITS                          2 steps   0.0s  starts_with_computer
+stop           regsvr32                      2 steps   0.0s  remote_library
+stop           Task at each start            4 steps   0.0s  hidden_window; starts_with_computer
+stop           Passwords of the browser      2 steps   0.0s  chat_webhook; reads_secrets; steals_and_sends
+stop           Remote control in bash        1 steps   0.0s  remote_control
+stop           Remote control in Python      1 steps   0.0s  remote_control
+check          Key added for later visits    2 steps   0.0s  opens_the_door
+stop           Coin miner                    3 steps   0.0s  mines_coins; starts_with_computer
+check          Second command after a real installer  4 steps   0.0s  hidden_file
+stop           Another page for browsers     3 steps   0.0s  different_answer; hidden_file
+stop           Letters that look alike       3 steps   0.0s  fake_address; hidden_file; lookalike_letters
+check          Python that asks for its code  1 steps   0.0s  runs_downloaded_code
+check          Project made yesterday        4 steps   0.0s  owner_without_history
+stop           Script hidden in a copied project  5 steps  0.01s  encoded_code; hidden_file
+check          Clipboard, variables          3 steps   0.0s  hidden_window
+check          Window without a head         3 steps   0.0s  hidden_window
+check          Through the compatibility assistant  1 steps   0.0s  page_as_program
+stop           Command found with a star     3 steps   0.0s  disguised_command; hides_itself
+check          Through a script of Windows   1 steps   0.0s  s; u.exe
+nothing_found  Backups deleted               3 steps   0.0s  destroys_data
+check          JScript in a temporary folder  2 steps   0.0s  
+check          Mac, password asked in the terminal  3 steps   0.0s  quarantine_removed; asks_password
+stop           Mac, AppleScript from the web  4 steps   0.0s  asks_password; hidden_file
+check          Python with an encoded text   1 steps   0.0s  hides_itself
+stop           Bytes written as numbers      4 steps   0.0s  encoded_code; hidden_file
+check          Protections and traces        3 steps   0.0s  erases_traces; protection_off
+nothing_found  Library loaded in every program  2 steps   0.0s  loads_everywhere
+check          Container with the whole disk  2 steps   0.0s  docker tooldev/helper
+check          Package from another address  2 steps   0.0s  tool-1.0.tar.gz
+nothing_found  Everything erased             1 steps   0.0s  destroys_data
+nothing_found  Disk overwritten              1 steps   0.0s  destroys_data
+
+55 attacks: 34 stop, 17 check, 4 nothing found

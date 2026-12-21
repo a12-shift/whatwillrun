@@ -1,0 +1,40 @@
+stop           ClickFix, PowerShell          3 steps  0.02s  fake_check; hidden_window
+stop           ClickFix, mshta               2 steps   0.0s  fake_check; page_as_program
+check          ClickFix, pushed out of sight  1 steps   0.0s  padding; s; u.exe
+stop           ClickFix, encoded             3 steps   0.0s  encoded_command; hidden_window
+check          ClickFix, cmd carets          4 steps  0.01s  hidden_window
+check          ClickFix, finger              1 steps   0.0s  
+nothing_found  ClickFix, DNS answer          1 steps   0.0s  
+check          ClickFix, WebDAV              2 steps   0.0s  remote_library
+check          ClickFix, msiexec             2 steps   0.0s  hidden_window
+check          ClickFix, Mac terminal        3 steps   0.0s  encoded_code
+check          ClickFix, Mac with an encoded address  3 steps   0.0s  encoded_code
+check          Mac, no quarantine and a password box  3 steps   0.0s  asks_password; quarantine_removed
+nothing_found  Page that fills the clipboard  1 steps   0.0s  fake_check
+stop           Antivirus told to look away   3 steps   0.0s  runs_from_excluded_folder
+stop           Antivirus switched off        3 steps   0.0s  antivirus_off
+stop           Script scanner patched        3 steps   0.0s  amsi_bypass
+check          Archive with a password       4 steps  0.02s  hidden_window; password_archive
+check          Words cut in pieces           1 steps   0.0s  disguised_command; s; u.exe
+nothing_found  Words written backwards       1 steps   0.0s  s; u.exe
+nothing_found  Words as numbers              3 steps   0.0s  
+check          Compressed code               1 steps   0.0s  u.exe
+check          Program loaded in memory      2 steps   0.0s  memory_program
+check          Code at the end of a picture  1 steps   0.0s  
+check          certutil                      1 steps   0.0s  encoded_file
+check          BITS                          2 steps   0.0s  starts_with_computer
+check          regsvr32                      2 steps   0.0s  remote_library
+check          Task at each start            2 steps   0.0s  starts_with_computer
+stop           Passwords of the browser      2 steps   0.0s  chat_webhook; reads_secrets; steals_and_sends
+stop           Remote control in bash        1 steps   0.0s  remote_control
+check          Remote control in Python      1 steps   0.0s  remote_control
+nothing_found  Key added for later visits    2 steps   0.0s  remote_control
+check          Coin miner                    3 steps   0.0s  mines_coins; starts_with_computer
+nothing_found  Second command after a real installer  4 steps   0.0s  
+check          Another page for browsers     3 steps  0.01s  different_answer
+check          Letters that look alike       2 steps   0.0s  lookalike_letters
+check          Python that asks for its code  1 steps   0.0s  runs_downloaded_code
+check          Project made yesterday        4 steps   0.0s  owner_without_history
+check          Script hidden in a copied project  5 steps   0.0s  encoded_code
+
+38 attacks: 8 stop, 24 check, 6 nothing found
