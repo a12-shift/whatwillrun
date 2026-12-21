@@ -7,6 +7,8 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from .normalize import LOOKALIKES
+
 PROOF, SERIOUS, NOTE = "proof", "serious", "note"
 
 
@@ -26,15 +28,23 @@ RULES: dict[str, Rule] = {
     "page_as_program": Rule(PROOF, "hidden"),
     "fake_check": Rule(PROOF, "lure"),
     "steals_and_sends": Rule(PROOF, "theft"),
+    "destroys_data": Rule(PROOF, "damage"),
+    "answer_as_code": Rule(PROOF, "hidden"),
+    "picture_as_code": Rule(PROOF, "hidden"),
+    "runs_in_memory": Rule(PROOF, "hidden"),
+    "remote_library": Rule(PROOF, "hidden"),
+    "fake_address": Rule(PROOF, "lure"),
+    "hides_itself": Rule(PROOF, "hidden"),
     "known_malware": Rule(PROOF, "reputation"),
     # Two of them from two different families are enough.
     "antivirus_exclusion": Rule(SERIOUS, "evasion"),
     "protection_off": Rule(SERIOUS, "evasion"),
     "quarantine_removed": Rule(SERIOUS, "evasion"),
-    "erases_traces": Rule(SERIOUS, "evasion"),
+    "erases_traces": Rule(SERIOUS, "hidden"),
     "hidden_window": Rule(SERIOUS, "evasion"),
-    "password_archive": Rule(SERIOUS, "evasion"),
-    "different_answer": Rule(SERIOUS, "evasion"),
+    "hidden_file": Rule(SERIOUS, "evasion"),
+    "password_archive": Rule(SERIOUS, "hidden"),
+    "different_answer": Rule(SERIOUS, "lure"),
     "encoded_command": Rule(SERIOUS, "hidden"),
     "encoded_code": Rule(SERIOUS, "hidden"),
     "encoded_file": Rule(SERIOUS, "hidden"),
@@ -44,7 +54,6 @@ RULES: dict[str, Rule] = {
     "invisible_text": Rule(SERIOUS, "hidden"),
     "padding": Rule(SERIOUS, "hidden"),
     "memory_program": Rule(SERIOUS, "hidden"),
-    "remote_library": Rule(SERIOUS, "hidden"),
     "runs_downloaded_code": Rule(SERIOUS, "hidden"),
     "reads_secrets": Rule(SERIOUS, "theft"),
     "chat_webhook": Rule(SERIOUS, "theft"),
@@ -52,6 +61,9 @@ RULES: dict[str, Rule] = {
     "records_keys": Rule(SERIOUS, "theft"),
     "asks_password": Rule(SERIOUS, "theft"),
     "starts_with_computer": Rule(SERIOUS, "persistence"),
+    "loads_everywhere": Rule(SERIOUS, "persistence"),
+    "opens_the_door": Rule(SERIOUS, "control"),
+    "writes_disk": Rule(SERIOUS, "damage"),
     "raw_address": Rule(SERIOUS, "origin"),
     "file_drop": Rule(SERIOUS, "origin"),
     "owner_without_history": Rule(SERIOUS, "origin"),
@@ -77,6 +89,12 @@ _TEXT = {
     "chat_webhook": r"discord(app)?\.com/api/(v\d+/)?webhooks/|api\.telegram\.org/bot",
     "records_keys": r"getasynckeystate|setwindowshookex",
     "memory_program": r"virtualalloc(ex)?\b|createremotethread|writeprocessmemory|ntmapviewofsection|memfd_create",
+    "remote_control": r"socket\.socket\((?s:.{0,400}?)(dup2\(|pty\.spawn|/bin/(ba)?sh)|fsockopen\([^\n]{0,200}/bin/(ba)?sh"
+    r"|use socket;[^\n]{0,400}exec\b|net\.sockets\.tcpclient\((?s:.{0,900}?)(\biex\b|invoke-expression)",
+    "disguised_command": r"(\[char\]\s*\(?\d+\)?\s*\+\s*){6,}|\[char\[\]\]\s*\(?\s*@?\(?\s*(\d+\s*,\s*){10,}"
+    r"|\b([a-z]\^){3,}[a-z]|(%\w+:~-?\d+(,-?\d+)?%){4,}",
+    "encoded_code": r"\b(exec|eval)\s*\(\s*(compile\()?\s*(__import__\(['\"])?"
+    r"(base64|codecs|zlib|marshal|bytes\.fromhex|atob)\b",
     "mines_coins": r"stratum\+(tcp|ssl)://|\bxmrig\b",
     "runs_downloaded_code": r"\b(exec|eval)\s*\(\s*(compile\()?[^\n]{0,80}(requests\.get|urlopen|urllib|http\.get|fetch\()"
     r"|(exec|execSync|spawn|system|popen)\s*\([^\n]{0,60}(curl|wget|powershell|mshta)[^\n]{0,120}https?://",
@@ -93,6 +111,19 @@ _SHORT = re.compile(
     r"(?i)^(bit\.ly|tinyurl\.com|t\.co|is\.gd|cutt\.ly|rb\.gy|goo\.gl|ow\.ly|shorturl\.at|s\.id|t\.ly|v\.gd|"
     r"rebrand\.ly|tiny\.cc|bl\.ink|grabify\.link|iplogger\.\w+)$"
 )
+
+
+def fake_name(host: str) -> str:
+    """A site name that imitates another one with letters of another alphabet: "real -> imitated"."""
+    for label in host.split("."):
+        try:
+            real = label[4:].encode("ascii").decode("punycode") if label.lower().startswith("xn--") else label
+        except (UnicodeError, ValueError):
+            continue
+        plain = real.translate(LOOKALIKES)
+        if real != plain and plain.isascii():
+            return f"{real} -> {plain}"
+    return ""
 
 
 def scan_text(text: str) -> list[tuple[str, int, str]]:
@@ -115,7 +146,12 @@ def check_address(url: str) -> list[tuple[str, str]]:
         host = parts.hostname or ""
     except ValueError:
         return []
+    if parts.scheme in ("dns", "finger"):
+        return [("answer_as_code", url[:120])]
     found = []
+    shown = fake_name(host)
+    if shown:
+        found.append(("fake_address", shown))
     try:
         ipaddress.ip_address(host)
         found.append(("raw_address", host))

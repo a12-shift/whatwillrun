@@ -22,7 +22,7 @@ class Layer:
     encrypted: bool = False
 
 
-def _inflate(data: bytes) -> bytes | None:
+def inflate(data: bytes) -> bytes | None:
     """gzip, zlib or bare deflate, whichever fits."""
     for wbits in (31, 15, -15):
         engine = zlib.decompressobj(wbits)
@@ -66,7 +66,7 @@ def _open_envelope(data: bytes) -> bytes | None:
     plain = plain[: -plain[-1]]
     if len(plain) < 2:
         return None
-    return _inflate(plain[1:])
+    return inflate(plain[1:])
 
 
 def open_bytes(data: bytes) -> Layer | None:
@@ -78,7 +78,7 @@ def open_bytes(data: bytes) -> Layer | None:
         data, encrypted = inner, True
     text = readable(data)
     if text is None:
-        inflated = _inflate(data)
+        inflated = inflate(data)
         text = readable(inflated) if inflated else None
     return Layer(text, encrypted) if text else None
 

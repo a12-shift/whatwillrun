@@ -7,17 +7,18 @@ import re
 import time
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from . import languages
 from .fetch import Fetched, decode
 from .github import Asset, GitHub, Project
 from .model import Gap, Report, Signal, Step
 from .normalize import clean
+from .pages import copied_commands, lure
 from .reputation import Reputation, VirusTotal, Web
 from .rules import check_address, scan_text
 from .sniff import ARCHIVES, file_kind, list_archive, read_member, script_language
-from .target import Target
+from .target import Target, guess_language
 from .unwrap import open_blob
 from .values import HOLE, show
 from .verdict import decide
@@ -39,6 +40,7 @@ _WRITTEN_ADDRESS = re.compile(
     r"(https?://[^\s'\"`$%|;&<>(){}]+)"
 )
 _LINK = re.compile(r"(?=\S*[./])(?:\.\.?/)*[\w.-]+(?:/[\w.-]+)*")
+_HIDING = ("encoded_command", "encoded_code", "hidden_code", "disguised_command")
 _ONLY_TEXT = re.compile(r"(?i)^\s*(#|::|rem\b|echo\b|printf\b|write-(host|output|warning|error)\b)")
 _PROGRAM_NAME = re.compile(
     r"(?i)\.(exe|msi|msix|scr|dll|zip|7z|rar|tar|tgz|tar\.\w+|gz|xz|zst|dmg|pkg|deb|rpm|appimage|apk|jar|vsix)$"
@@ -156,8 +158,23 @@ class Chain:
         except Exception as error:  # a script made to break the reader must not avoid the answer
             self._gap("reader_failed", step, 0, type(error).__name__)
         self._missed(cleaned.text, world, step)
+        if step.kind == "command":
+            self._unreadable(cleaned.text, world, step)
         opened = self._hidden(world, step)
         self._events(world, step, opened, language)
+
+    def _unreadable(self, typed: str, world: World, step: Step) -> None:
+        """What will run is not written in the command: it was made of pieces, numbers or codes."""
+        seen = typed.lower() + " ".join(world.profile.variables.values()).lower()
+        for event in world.events:
+            host = urlsplit(event.url).hostname or "" if HOLE not in event.url else ""
+            if event.kind == "download" and host and host not in seen:
+                self._signal("hides_itself", step, event.line, event.url)
+            elif event.kind == "execute" and event.text and not event.url:
+                words = set(re.findall(r"[a-z]{4,}", event.text.lower()))
+                missing = [word for word in words if word not in seen]
+                if len(missing) >= 2 and len(missing) * 2 >= len(words):
+                    self._signal("hides_itself", step, event.line, event.text)
 
     def _missed(self, text: str, world: World, step: Step) -> None:
         """A download that is written in the script, but that the reader did not see."""
@@ -300,6 +317,8 @@ class Chain:
         away = "elsewhere" in event.flags
         if "hidden" in event.flags:
             self._signal("hidden_window", step, event.line, event.text or event.path or event.url, away)
+            if step.kind == "command" and "silent" not in event.flags:
+                self._signal("hides_itself", step, event.line, event.text or event.path or event.url, away)
         if "admin" in event.flags:
             self._signal("asks_admin", step, event.line, event.text or event.path or event.url, away)
         if event.url:
@@ -394,6 +413,8 @@ class Chain:
             kind = step.file_type = file_kind(inner)
         text = decode(data) if kind in ("text", "html") else None
         if text is not None:
+            if kind == "html" and not language and step.depth == 0 and self._page(step, text):
+                return
             if kind == "html" and not language:
                 step.kind, step.reason = "page", "" if step.depth == 0 else "page_not_script"
                 return
@@ -405,10 +426,27 @@ class Chain:
                 return
             self._script(text, step.language, step, given)
             return
+        if kind == "image" and given is not None and given.path == "":
+            step.kind, step.reason = "unknown", "unknown_language"
+            self._signal("picture_as_code", step, 0, step.url)
+            return
         step.kind = "archive" if kind in ARCHIVES else "program"
         self._reputation(step)
         if kind in ("zip", "tar") and step.depth == 0:
             self._inside(step, data)
+
+    def _page(self, step: Step, text: str) -> bool:
+        """A page that asks to paste a command."""
+        commands = copied_commands(text)
+        step.kind = "page"
+        words = lure(text) if commands else ""
+        if words:
+            self._signal("fake_check", step, 0, words)
+        for command in commands[:3]:
+            language = guess_language(command)
+            inner = self._step("command", step, language=language, name=command[:200])
+            self._script(command, language, inner)
+        return bool(commands)
 
     def _inside(self, step: Step, data: bytes) -> None:
         """The programs of an archive that somebody gave me."""
@@ -480,9 +518,12 @@ class Chain:
             self._signal("never_seen", step, 0, step.sha256)
 
     def _combine(self) -> None:
-        """Passwords read in a script that also sends something."""
+        """Signs that mean more together, or in a certain place."""
         for step in self.report.steps:
             rules = {s.rule: s for s in self.report.signals if s.step == step.number}
+            hiding = [rules[rule] for rule in _HIDING if rule in rules]
+            if step.kind == "command" and hiding:  # what a person is told to paste should be readable
+                self._signal("hides_itself", step, hiding[0].line, hiding[0].evidence)
             if "reads_secrets" in rules and rules.keys() & {"sends_data", "chat_webhook"}:
                 self._signal(
                     "steals_and_sends", step, rules["reads_secrets"].line, rules["reads_secrets"].evidence

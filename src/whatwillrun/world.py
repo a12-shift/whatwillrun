@@ -109,6 +109,7 @@ class Event:
 
 _PROGRAM_FOLDER = re.compile(r"(^|/)s?bin(/[^/]+)?$")
 _PASSING_PLACE = re.compile(r"(?i)^\./|(^|/)(tmp|temp|downloads|public)/|^/dev/shm/")
+_HIDDEN_FILE = re.compile(r"^(/tmp|/var/tmp|/dev/shm)/(.*/)?\.\w[^/]*$")
 _SYSTEM_PLACE = re.compile(
     r"(/usr|/s?bin|/etc|/opt|/lib|/system|/library|/applications|c:/windows|c:/program files)/"
 )
@@ -287,6 +288,8 @@ class World:
             return False
         own = found.text is not None and not found.url
         lang = lang or (_language(path.text, found.text or "") if own else "")
+        if _HIDDEN_FILE.search(path.text.replace("\\", "/")):
+            self.act("hidden_file", line, path.text)
         own_copy = flags | {"clone"} if found.repository else flags
         self.emit("execute", line, own_copy, url=found.url, path=path.text, member=found.member,
                   text=found.text, lang=lang, args=args)  # fmt: skip

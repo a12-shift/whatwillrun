@@ -35,6 +35,46 @@ RULES = {
         "reads passwords, keys or wallets, and sends data out",
         "lit des mots de passe, des clés ou des portefeuilles, et envoie des données",
     ),
+    "destroys_data": (
+        "erases a disk, the backups or a whole system folder",
+        "efface un disque, les sauvegardes ou un dossier système entier",
+    ),
+    "writes_disk": (
+        "writes over a whole disk: check twice which one",
+        "écrit par-dessus un disque entier : vérifie deux fois lequel",
+    ),
+    "loads_everywhere": (
+        "asks the system to load a library into every program",
+        "fait charger une bibliothèque dans tous les programmes",
+    ),
+    "answer_as_code": (
+        "runs what a name server (DNS) or a finger server answers, a way in that nothing watches",
+        "exécute la réponse d'un serveur de noms (DNS) ou finger, une entrée que rien ne surveille",
+    ),
+    "picture_as_code": (
+        "runs code hidden in a picture",
+        "exécute du code caché dans une image",
+    ),
+    "runs_in_memory": (
+        "loads a program from the internet directly into memory, so that no file can be examined",
+        "charge un programme d'internet directement en mémoire, sans fichier à examiner",
+    ),
+    "fake_address": (
+        "the name of the site imitates another one with letters of another alphabet",
+        "le nom du site en imite un autre avec les lettres d'un autre alphabet",
+    ),
+    "hides_itself": (
+        "the command itself is written so that you cannot read what it does",
+        "la commande elle-même est écrite pour qu'on ne puisse pas lire ce qu'elle fait",
+    ),
+    "hidden_file": (
+        "runs a hidden file from a temporary folder",
+        "lance un fichier caché depuis un dossier temporaire",
+    ),
+    "opens_the_door": (
+        "adds a key that lets somebody connect to this computer later",
+        "ajoute une clé qui permet à quelqu'un de se connecter plus tard à cet ordinateur",
+    ),
     "known_malware": ("is a known malware", "est un logiciel malveillant connu"),
     "antivirus_exclusion": (
         "asks the antivirus to ignore a folder or a file",

@@ -15,8 +15,9 @@ from typing import Any
 import tree_sitter_bash
 from tree_sitter import Language, Node, Parser
 
+from . import damage
 from .filters import FILTERS, NO_FILE, posix, prepare
-from .programs import base_name, check_startup_file, run_program
+from .programs import WITH_VALUE, base_name, check_startup_file, run_program
 from .values import HOLE, Val, join, known, union
 from .world import World
 
@@ -160,6 +161,7 @@ class Reader:
         self.skipped: dict[int, tuple[Node, list[dict[str, Any]], list[Val]]] = {}
         self.called: set[str] = set()
         self.active: list[str] = []
+        self.raw = ""  # the command as it is written
         self.calls: dict[tuple[Any, ...], tuple[int, Val]] = {}  # how many times, and the last output
         self.trees: list[Any] = []
         # How the functions being read may already have ended: values, text printed, status.
@@ -1083,6 +1085,9 @@ class Reader:
             if sign == ">&" and target.text.isdigit():
                 output = _NOTHING if target.text != "1" else output
                 continue
+            harm = damage.check("dd", ["if=/dev/zero", f"of={target.text}"])
+            if harm:
+                self.world.act(harm[0], self.line(node), self.source(node.parent)[:120])
             if not target.text.startswith("/dev/") and sign in (">", ">>", ">|", "&>", "&>>"):
                 line = self.line(node)
                 check_startup_file(self.world, target.text, output.text, line)
@@ -1121,7 +1126,7 @@ class Reader:
         return self.redirect(redirects, output)
 
     def command(self, node: Node, names: list[Node], arguments: list[Node], pipe: Val | None) -> Val:
-        line = self.line(node)
+        line, self.raw = self.line(node), self.source(node)
         words = [
             w for part in names for w in (self.words(part) if part.type != "word" else [self.word(part)])
         ]
@@ -1176,7 +1181,7 @@ class Reader:
             return self.c_which(args[1:], pipe, line)
         rest = list(args)
         while rest and (rest[0].text.startswith("-") or (name == "env" and "=" in rest[0].text)):
-            takes = rest[0].text in ("-u", "-g", "-n", "-I", "-L", "-P", "-d", "-a", "-s")
+            takes = rest[0].text in WITH_VALUE.get(name, ())
             rest = rest[2:] if takes else rest[1:]
         if not rest:
             return _NOTHING
@@ -1393,6 +1398,9 @@ class Reader:
         return known("x86_64\n")
 
     def c_rm(self, args: list[Val], pipe: Val | None, line: int) -> Val:
+        harm = damage.check("rm", [arg.text for arg in args])
+        if harm and "$" not in self.raw.replace("$HOME", ""):  # otherwise a value may have been lost
+            self.world.act(harm[0], line, harm[1])
         if any(re.search(r"\.(ba|z)sh_history$|/var/log(/|$)", arg.text) for arg in args):
             self.world.act("erases_traces", line, " ".join(arg.text for arg in args))
         self.status = True

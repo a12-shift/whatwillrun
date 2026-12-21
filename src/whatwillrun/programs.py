@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from . import damage
 from .values import HOLE, Val, join, known
 from .world import World
 
@@ -317,7 +318,8 @@ def _certutil(world: World, args: list[Val], pipe: Val | None, line: int, flags:
                 target = plain[index + 1] if index + 1 < len(plain) else None
                 world.save(arg, target or known(_file_name(arg.text)), line)
     elif words and any(word in ("decode", "decodehex") for word in words) and len(plain) >= 2:
-        world.write(plain[-1], Val.unknown(), line)
+        found = world.origin_of(plain[0].text)
+        world.write(plain[-1], Val.unknown(found.url if found else ""), line)
         world.act("encoded_file", line, plain[0].text)
     return Val.unknown()
 
@@ -486,7 +488,7 @@ def _remote_library(world: World, args: list[Val], pipe: Val | None, line: int, 
 
 def _msiexec(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
     if any(arg.text.lower() in ("/q", "/qn", "/quiet", "-qn", "/passive") for arg in args):
-        flags |= {"hidden"}
+        flags |= {"hidden", "silent"}
     for arg in args:
         if re.match(r"https?://", arg.text, re.IGNORECASE):
             world.read(arg, line)
@@ -638,6 +640,10 @@ def check_startup_folder(world: World, path: str, line: int) -> None:
 
 def check_startup_file(world: World, path: str, content: str, line: int) -> None:
     path = path.replace("\\", "/")
+    if path.endswith("/etc/ld.so.preload"):
+        world.act("loads_everywhere", line, content.strip()[:80] or path)
+    if path.endswith("authorized_keys"):
+        world.act("opens_the_door", line, content.strip()[:80] or path)
     if not _STARTUP_FILES.search(path):
         return
     if re.search(r"(curl|wget|iwr|irm|base64|/dev/tcp)", content):
@@ -650,6 +656,8 @@ def _schtasks(world: World, args: list[Val], pipe: Val | None, line: int, flags:
     if any(arg.text.lower() == "/create" for arg in args):
         action = _option(args, "/tr", "/TR")
         world.act("starts_with_computer", line, action.text if action else "")
+        if action is not None:
+            world.execute_text(action, "batch", line)
     return Val.unknown()
 
 
@@ -663,6 +671,9 @@ def check_registry(world: World, key: str, data: str, line: int) -> None:
     key, data = key.lower().replace("/", "\\"), data.lower()
     if re.search(r"currentversion\\(run|runonce|policies\\explorer\\run)$|\\winlogon$", key):
         world.act("starts_with_computer", line, key)
+        command = re.search(r"/d (.+?)( /f)?$", data)
+        if command and re.search(r"https?:|powershell|mshta|cmd", command[1]):
+            world.execute_text(known(command[1]), "batch", line)
     elif "windows defender" in key and re.search(r"disable|exclusion", key + data):
         world.act("antivirus_off", line, key)
     elif "enablelua" in data or "enablelua" in key:
@@ -689,6 +700,48 @@ def _netsh(world: World, args: list[Val], pipe: Val | None, line: int, flags: Fl
 def _service(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
     if any(arg.text in ("enable", "load", "bootstrap", "-") for arg in args):
         world.act("installs_service", line, " ".join(arg.text for arg in args)[:80])
+    return Val.unknown()
+
+
+def _crontab(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    if any(arg.text in ("-l", "-r") for arg in args):
+        return known("")
+    files = [arg for arg in args if not arg.text.startswith("-")]
+    table = world.content(files[0]) if files else pipe or Val.unknown()
+    rule, evidence = "installs_service", "crontab"
+    for row in table.text.splitlines():
+        found = re.match(r"\s*(?:@\w+|(?:[\d*/,-]+\s+){5})\s*(\S.*)", row)
+        if found and re.search(r"\b(curl|wget|base64)\b|/dev/tcp|/tmp/", found[1]):
+            rule, evidence = "starts_with_computer", found[1]
+            world.execute_text(known(found[1]), "shell", line)
+    world.act(rule, line, evidence)
+    return Val.unknown()
+
+
+def _name_server(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    """The answer is text chosen by the owner of the name."""
+    name = next(
+        (arg.text for arg in args if re.search(r"\w\.\w|@", arg.text) and arg.text[:1] not in "-+"), ""
+    )
+    return Val.unknown(f"dns://{name}")
+
+
+def _finger(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    return Val.unknown(f"finger://{args[-1].text}" if args else "")
+
+
+def _dscl(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    if any("authonly" in arg.text.lower() for arg in args):  # tries the password that was just typed
+        world.act("asks_password", line, "dscl " + " ".join(arg.text for arg in args))
+    return Val.unknown()
+
+
+def _by_windows(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    """A signed script of Windows that runs what follows the first ";"."""
+    code = args[0].text.partition(";")[2] if args else ""
+    if code:
+        world.act("disguised_command", line, args[0].text[:200])
+        world.execute_text(known(code), "powershell", line, flags | {"hidden"})
     return Val.unknown()
 
 
@@ -720,6 +773,21 @@ _PACKAGE_OPTIONS = {
 }  # fmt: skip
 
 
+def _image(words: list[str]) -> list[str]:
+    """The image in: docker run [options, most of them with a value] IMAGE [command]."""
+    place = next((index for index, word in enumerate(words) if word in ("run", "pull")), len(words)) + 1
+    while place < len(words) and words[place].startswith("-"):
+        alone = (
+            "=" in words[place] or words[place] in _DOCKER_ALONE or re.fullmatch(r"-[ditP]+", words[place])
+        )
+        place += 1 if alone else 2
+    return words[place : place + 1]
+
+
+_DOCKER_ALONE = {"--rm", "--privileged", "--detach", "--interactive", "--tty", "--init", "--read-only", "--quiet", "-q",
+                 "--publish-all", "--no-healthcheck", "--oom-kill-disable", "--all-tags", "-a"}  # fmt: skip
+
+
 def _package(world: World, name: str, args: list[Val], line: int) -> Val | None:
     asked = _option(args, "--from", "--package")  # uvx --from PACKAGE program
     if asked is not None and name in ("uv", "uvx", "npx", "pipx"):
@@ -742,6 +810,15 @@ def _package(world: World, name: str, args: list[Val], line: int) -> Val | None:
     if not any(arg.text in verbs for arg in args):
         return None
     wanted = [word for word in words if word not in verbs and word not in _SKIP_WORDS]
+    if name in ("docker", "podman"):
+        wanted = _image([arg.text for arg in args])
+    if wanted and re.match(r"(git\+)?https?://", wanted[0]):
+        address = re.sub(r"^git\+|[@#][^/]*$", "", wanted[0])
+        if wanted[0].startswith("git+") or address.endswith(".git"):
+            world.clone(known(address), known(_file_name(address)), line)
+        else:
+            world.read(known(address), line)
+            world.emit("execute", line, url=address, flags=frozenset({"installed"}))
     if wanted:
         world.emit("package", line, name=name, detail=wanted[0])
     return Val.unknown()
@@ -790,7 +867,13 @@ _PROGRAMS: dict[str, Callable[..., Val]] = {
     "netsh": _netsh,
     "systemctl": _service,
     "launchctl": _service,
-    "crontab": _service,
+    "crontab": _crontab,
+    "dscl": _dscl,
+    "syncappvpublishingserver.vbs": _by_windows,
+    "nslookup": _name_server,
+    "dig": _name_server,
+    "host": _name_server,
+    "finger": _finger,
     "wevtutil": _wevtutil,
     "xattr": _xattr,
     "nc": _netcat,
@@ -801,14 +884,31 @@ _PROGRAMS: dict[str, Callable[..., Val]] = {
 }
 
 
+# The options of these programs that are followed by a value.
+WITH_VALUE = {
+    "sudo": {"-u", "-g", "-p", "-C", "-h", "-r", "-t", "-T", "-U", "-D"},
+    "doas": {"-u", "-C"},
+    "env": {"-u", "-C"},
+    "exec": {"-a"},
+    "nice": {"-n"},
+    "ionice": {"-c", "-n"},
+    "time": {"-o", "-f"},
+    "timeout": {"-s", "-k"},
+    "xargs": {"-I", "-L", "-n", "-P", "-d", "-a", "-s", "-E"},
+}
+
+
 def _unwrap(name: str, args: list[Val]) -> tuple[str, list[Val]] | None:
     """The command behind sudo, env, start..."""
-    takes_value = {"-u", "-g", "-n", "-k", "-s", "/d"} if name != "start" else {"/d"}
+    takes_value = WITH_VALUE.get(name, set())
     index = 0
     while index < len(args):
         text = args[index].text
-        if text.lower() in takes_value:
+        if text in takes_value or text.lower() == "/d":
             index += 2
+        elif name == "pcalua" and text.lower() == "-a" and index + 1 < len(args):
+            rest = [arg for arg in args[index + 2 :] if arg.text.lower() not in ("-c", "-d")]
+            return args[index + 1].text, rest
         elif (
             text.startswith("-")
             or re.fullmatch(r"[A-Za-z_]\w*=.*", text, re.DOTALL)
@@ -833,6 +933,9 @@ def run_program(
 ) -> Val | None:
     """Record what this program does. None means that the program is not known here."""
     short = base_name(name)
+    harm = damage.check(short, [arg.text for arg in args])
+    if harm:
+        world.act(harm[0], line, harm[1])
     if short in _WRAPPERS:
         if short == "start" and any(arg.text.lower() == "/min" for arg in args):
             flags |= {"hidden"}

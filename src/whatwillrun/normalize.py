@@ -7,7 +7,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 # Letters from other alphabets that look like Latin ones.
-_LOOKALIKES = str.maketrans(
+LOOKALIKES = str.maketrans(
     "аеорсухіјѕһԁԛԝкмтвнАВЕКМНОРСТХІЈЅοαερυνικτχΑΒΕΖΗΙΚΜΝΟΡΤΥΧ",
     "aeopcyxijshdqwkmtbhABEKMHOPCTXIJSoaepuvikrxABEZHIKMNOPTYX",
 )
@@ -67,9 +67,11 @@ def _replace_lookalikes(text: str) -> tuple[str, list[Note]]:
         word = match[0]
         if word.isascii() or not any(c.isascii() for c in word):
             return word
-        fixed = unicodedata.normalize("NFKC", word).translate(_LOOKALIKES)
+        fixed = unicodedata.normalize("NFKC", word).translate(LOOKALIKES)
         if fixed == word or not fixed.isascii():
             return word
+        if re.search(r"://[^\s/\"']*$", text[max(0, match.start() - 100) : match.start()]):
+            return word  # the name of a site: with other letters, it is another site
         if not notes:
             line = text.count("\n", 0, match.start()) + 1
             notes.append(Note("lookalike_letters", line, f"{word} -> {fixed}"))

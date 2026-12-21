@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from . import damage
 from .programs import base_name, check_registry, check_startup_folder, run_program
-from .values import Val, join, known, union
+from .values import HOLE, Val, join, known, union
 from .world import World
 
 MAX_STEPS = 20_000
@@ -229,6 +230,9 @@ class _Stop(Exception):
 
 
 _WORD = re.compile(r'(?:\\"|"(?:\\"|[^"])*"?|[^\s"])+')
+_INNER_CMD = re.compile(
+    r"(?is)\s*@?(?:%comspec%|(?:\S*\\)?cmd(?:\.exe)?)\s+(?:/[^ckr\s]\S*\s+)*/[ckr]\s*(\S.*)$"
+)
 _REDIRECT = re.compile(r'(?<!\S)?([012]?)(>>|>|<)\s*(&\d|"[^"]*"|[^\s<>|&"]+)')
 _VARIABLE = re.compile(
     r"%~([a-zA-Z]*)([0-9*])|%([0-9*])|%%~?([a-zA-Z]*)([a-zA-Z])|%([^%\n:]+)(?::([^%\n]+))?%", re.DOTALL
@@ -437,6 +441,8 @@ class Reader:
     # Text
 
     def expand(self, text: str) -> Val:
+        if self.loop:  # typed in a window, the variable of a loop has only one %
+            text = re.sub(r"(?<!%)%(~?[A-Za-z])(?![\w%])", r"%%\1", text)
         parts: list[Val] = []
         last = 0
         for match in _VARIABLE.finditer(text):
@@ -467,6 +473,8 @@ class Reader:
             single = self.loop.get(name[:1])
             if single is not None and len(name) == 1:
                 return single
+            if re.search(r"[\s('\"]", name):  # two loop variables on the same line, not a name
+                return None
             return Val.unknown() if key in ("random", "date", "time", "errorlevel") else known("")
         return self._changed(found, change)
 
@@ -561,6 +569,13 @@ class Reader:
     def _command(self, node: _Node, pipe: Val | None) -> Val:
         if not node.text.strip():
             return known("")
+        inner = _INNER_CMD.match(node.text)
+        if inner:
+            code = inner[1].strip()
+            code = code[1:-1] if code[:1] == code[-1:] == '"' and len(code) > 1 else code
+            ready = self.expand(_plain(code)) if "%" in code and re.fullmatch(r"%\S+", code) else None
+            self.world.execute_text(ready or Val(self.expand(_plain(code)).options), "batch", node.line)
+            return Val.unknown()
         value = self.expand(node.text)
         signs = re.sub(r'"[^"]*"', "", value.text)
         raw = re.sub(r'"[^"]*"', "", node.text)
@@ -583,6 +598,9 @@ class Reader:
         if handler and not re.match(r"[\\.:](?!\s|$)\w", rest.text):
             return handler(rest, line) or known("")
         if name in _QUIET and head:
+            harm = damage.check(name, [word.text for word in self.words(rest)])
+            if harm:
+                self.world.act(harm[0], line, harm[1])
             return known("")
         words = self.words(text)
         if not words:
@@ -593,6 +611,9 @@ class Reader:
         self, name: Val, args: list[Val], pipe: Val | None, line: int, flags: frozenset[str] = frozenset()
     ) -> Val:
         if self.world.execute_path(name, line, flags):
+            return Val.unknown()
+        if not name.is_known and name.origin and name.text == HOLE:
+            self.world.execute_text(name, "batch", line, flags)
             return Val.unknown()
         if not name.is_known:
             self.world.gap("unknown_program", line, name.text)

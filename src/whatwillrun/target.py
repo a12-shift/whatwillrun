@@ -86,6 +86,8 @@ def parse(text: str, language: str = "") -> Target:
         if _looks_like_host(re.split(r"[/:]", bare)[0]):
             return Target("url", "https://" + bare, notes=notes)
     notes += _staging(value)
+    if {note.rule for note in notes} >= {"padding", "fake_check"}:
+        value = re.sub(r"[ \t]{40,}[^|&;\n]*$", "", value)  # only there to be seen
     command, told = _without_prompt(value)
     return Target("command", command, language or told or guess_language(command), notes)
 
@@ -97,7 +99,7 @@ def _staging(command: str) -> list[Note]:
     if space:
         notes.append(Note("padding", 1, command[space.end() : space.end() + 80]))
     message = re.search(
-        r"(?i)(?:#|\brem\b|::|<#).{0,60}?(not a robot|captcha|cloudflare|human|verif\w* (id|code|hash)).{0,60}",
+        r"(?i)(?:#|\brem\b|::|<#|[ \t]{40}).{0,60}?(not a robot|captcha|cloudflare|human|verif\w* (id|code|hash)).{0,60}",
         command,
     )
     if message:

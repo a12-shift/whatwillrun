@@ -21,8 +21,9 @@ from xml.etree import ElementTree
 import tree_sitter_powershell
 from tree_sitter import Language, Node, Parser
 
+from . import damage
 from .programs import ARCHIVERS, base_name, check_registry, check_startup_folder, run_program
-from .unwrap import readable
+from .unwrap import inflate, readable
 from .values import HOLE, Val, join, known, union
 from .world import World
 
@@ -125,7 +126,7 @@ def _val(value: Any) -> Val:
     if isinstance(value, bytes):
         return Val((value.decode("latin-1"),), raw=True)
     if isinstance(value, Obj):
-        return value.props.get("content", value.props.get("path", _UNKNOWN))
+        return _val(value.props.get("content", value.props.get("path", _UNKNOWN)))
     if isinstance(value, Block):
         if value.code is not None:
             return value.code
@@ -918,7 +919,8 @@ class Reader:
         data = _json(owner)
         if data is not None:
             return self.property(data, name)
-        return _UNKNOWN
+        lost = isinstance(owner, Val) and not owner.is_known
+        return Val.unknown(owner.origin) if lost else _UNKNOWN
 
     # Calls
 
@@ -935,11 +937,13 @@ class Reader:
 
     def n_invokation_expression(self, node: Node) -> Any:
         kids = [kid for kid in self.kids(node) if kid.is_named and kid.type != "ERROR"]
-        owner = self.ev(kids[0])
         last = kids[-1]
         args = self.arguments(last) if last.type == "argument_list" else []
-        name = self.member(kids[1]).text.lower() if len(kids) > 1 else ""
-        line = self.line(node)
+        return self.invoke(kids[0], kids[1] if len(kids) > 1 else None, args, self.line(node))
+
+    def invoke(self, target: Node, member: Node | None, args: list[Any], line: int) -> Any:
+        owner = self.ev(target)
+        name = self.member(member).text.lower() if member is not None else ""
         if isinstance(owner, Obj) and owner.kind == "type":
             return self.static(owner.props["name"], name, args, line)
         return self.method(owner, name, args, line)
@@ -1013,7 +1017,11 @@ class Reader:
         if short == "assembly" and name == "loadwithpartialname":
             return Obj("assembly")
         if short == "assembly" and name in ("load", "loadfrom", "loadfile", "unsafeloadfrom"):
-            self.world.act("memory_program", line, "")
+            if first.origin and name == "load":
+                self.world.act("runs_in_memory", line, first.origin)
+                self.world.emit("execute", line, url=first.origin)
+            else:
+                self.world.act("memory_program", line, "")
             return Obj("assembly")
         if short == "regex" and name == "replace" and len(args) >= 3:
             return self._regex_operator("-replace", args[0], args[1:3])
@@ -1070,12 +1078,26 @@ class Reader:
             return _UNKNOWN
         if kind in ("collections.arraylist", "collections.generic.list[string]"):
             return []
+        if kind.endswith(("memorystream", "gzipstream", "deflatestream", "streamreader")):
+            return Obj(kind.rsplit(".", 1)[-1], {"content": self._stream(kind, first)})
         props: dict[str, Any] = {}
         if kind.endswith("processstartinfo") and args:
             props["filename"] = first
-        if kind.endswith("streamreader"):
-            props["content"] = first
         return Obj(kind.rsplit(".", 1)[-1], props)
+
+    def _stream(self, kind: str, source: Any) -> Any:
+        """What can be read at the end of a chain of streams: bytes, unpacked, then text."""
+        while isinstance(source, list) and len(source) == 1:
+            source = source[0]
+        data = source.props.get("content") if isinstance(source, Obj) else source
+        if isinstance(data, list):
+            numbers = [_number(item) for item in data]
+            data = bytes(numbers) if all(isinstance(n, int) and 0 <= n < 256 for n in numbers) else _UNKNOWN
+        if kind.endswith(("gzipstream", "deflatestream")):
+            data = inflate(data) if isinstance(data, bytes) else data
+        if kind.endswith("streamreader") and isinstance(data, bytes):
+            return self._decode("utf8", data)
+        return _UNKNOWN if data is None else data
 
     def method(self, owner: Any, name: str, args: list[Any], line: int) -> Any:
         texts = [_val(arg) for arg in args]
@@ -1136,6 +1158,14 @@ class Reader:
             return _UNKNOWN
         if owner.kind == "webrequest" or name == "getresponse":
             return owner
+        if name == "toarray":
+            return owner.props.get("content", _UNKNOWN)
+        if name == "copyto" and args and isinstance(args[0], Obj):
+            args[0].props["content"] = owner.props.get("content", _UNKNOWN)
+            return None
+        if name == "write" and owner.kind == "memorystream" and args:
+            owner.props["content"] = self._stream("memorystream", args[0])
+            return None
         if owner.kind == "process" and name == "start":
             info = owner.props.get("startinfo", owner)
             if isinstance(info, Obj):
@@ -1168,7 +1198,9 @@ class Reader:
     def text_method(self, owner: Val, name: str, args: list[Any]) -> Any:
         texts = [_val(arg) for arg in args]
         if not owner.is_known or any(not text.is_known for text in texts):
-            return owner if name.startswith("trim") or name == "tostring" else _UNKNOWN
+            if name.startswith("trim") or name == "tostring":
+                return owner
+            return _UNKNOWN if owner.is_known else Val.unknown(owner.origin)
         words = [text.text for text in texts]
         numbers = [_number(arg) for arg in args]
 
@@ -1630,6 +1662,21 @@ class Reader:
                 continue
             if element.type == ":":
                 continue
+            if (
+                element.type == "argument_list"
+                and previous is not None
+                and element.start_byte == previous.end_byte
+            ):
+                given = self.arguments(element)
+                before = self.core(previous)
+                if before.type == "member_access" and out:  # iex $web.DownloadString($u)
+                    owner = [kid for kid in self.kids(before) if kid.is_named and kid.type != "ERROR"]
+                    out[-1] = out[-1][0], self.invoke(owner[0], owner[-1], given, self.line(element))
+                    continue
+                if before.type == "generic_token" and not self.source(previous).endswith("$"):
+                    out.append(("", given[0] if len(given) == 1 else given))  # New-Object Some.Type($a, $b)
+                    previous = element
+                    continue
             broken = element.type == "ERROR" or (element.has_error and text.startswith("$"))
             value = self.bare(text) if broken else self.ev(element)
             touching = previous is not None and element.start_byte == previous.end_byte
@@ -1685,6 +1732,9 @@ class Reader:
         if tricky and (key in _KNOWN_COMMANDS or base_name(key) in ("powershell", "cmd", "mshta")):
             self.world.act("disguised_command", line, name)
         handler = getattr(self, "c_" + key.replace("-", "_"), None) if "-" in key else None
+        harm = damage.check(key, [option or _val(value).text for option, value in args])
+        if harm:
+            self.world.act(harm[0], line, harm[1])
         if handler:
             return handler(args, pipe, line)
         if self.world.execute_path(known(name), line) and base_name(key) not in ARCHIVERS:
@@ -2041,8 +2091,27 @@ class Reader:
 
     c_new_itemproperty = c_set_itemproperty
 
+    def c_resolve_dnsname(self, args: list, pipe: Any, line: int) -> Any:
+        """The answer is text chosen by the owner of the name."""
+        found = self.options(args, ("name", "type", "server"), ("name", "type"))
+        return Val.unknown(f"dns://{_val(found.get('name')).text}")
+
+    def c_new_scheduledtaskaction(self, args: list, pipe: Any, line: int) -> Any:
+        return Obj(
+            "action", self.options(args, ("execute", "argument", "workingdirectory"), ("execute", "argument"))
+        )
+
     def c_register_scheduledtask(self, args: list, pipe: Any, line: int) -> Any:
-        self.world.act("starts_with_computer", line, "")
+        action = next((item for _, item in args if isinstance(item, Obj) and item.kind == "action"), None)
+        program, given = (
+            (action.props.get(key) for key in ("execute", "argument")) if action else (None, None)
+        )
+        words = [_val(given)] if given is not None else []
+        self.world.act(
+            "starts_with_computer", line, " ".join(_val(part).text for part in (program, given) if part)
+        )
+        if program is not None:
+            self.start(_val(program), frozenset(), line, words)
         return None
 
     c_register_scheduledjob = c_register_scheduledtask
