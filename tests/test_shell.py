@@ -470,3 +470,12 @@ def test_a_version_read_in_a_redirection(code):
     world = World(LINUX, reader=lambda url: None, redirect=lambda url: "https://a.example/tag/v7")
     languages.read("shell", code + "\ncurl https://a.example/dl/${v##*/}", world)
     assert urls(world.events)[-1] == "https://a.example/dl/v7"
+
+
+def test_what_follows_a_possible_return_depends_on_it():
+    code = (
+        "f() { if curl -fsI https://a.example/x.zst; then curl https://a.example/x.zst; return 0; fi\n"
+        "curl https://a.example/x.tgz; }\nf\ncurl https://a.example/y"
+    )
+    found = {event.url[-3:]: "maybe" in event.flags for event in pick(sh(code), "download")}
+    assert found == {"zst": True, "tgz": True, "e/y": False}

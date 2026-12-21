@@ -164,6 +164,13 @@ def _list(value: Any) -> list[Any]:
     return list(value) if isinstance(value, bytes) else [value]
 
 
+def _copy(value: Any) -> Any:
+    """What one side of a choice changes in a list or a table must not be seen by the other side."""
+    if isinstance(value, dict):
+        return dict(value)
+    return list(value) if isinstance(value, list) and len(value) < 2_000 else value
+
+
 def _from_json(data: Any) -> Any:
     if isinstance(data, dict):
         return {str(key).lower(): _from_json(item) for key, item in data.items()}
@@ -1198,17 +1205,20 @@ class Reader:
 
     def fork(self, choices: list[Node | None]) -> Any:
         """The outcome is unknown: read every side, then keep all the possible values."""
-        before = [dict(scope) for scope in self.scopes]
+        before = self.scopes
         ends: list[list[dict[str, Any]]] = []
         value: Any = None
+        left: list[list[dict[str, Any]]] = []  # what a loop knows when it stops here
         flow: _Flow | None = None
         for choice in choices:
-            self.scopes = [dict(scope) for scope in before]
+            self.scopes = [{name: _copy(value) for name, value in scope.items()} for scope in before]
             try:
                 with self.world.maybe():
                     value = self._either(value, self._single(self._walk(choice)))
                 ends.append(self.scopes)
             except _Flow as stop:
+                if stop.kind in ("break", "continue"):
+                    left.append(self.scopes)
                 if stop.kind == "return" and flow is not None and flow.kind == "return":
                     stop.value = self._either(flow.value, stop.value)
                 if flow is None or flow.kind != "return":
@@ -1218,6 +1228,8 @@ class Reader:
             raise flow or _Flow("exit")
         if flow is not None and flow.kind == "return" and self.returns:
             self.returns[-1].append(flow.value)
+            self.world.marks |= {"maybe"}  # until the end of the function
+        ends += left
         merged = ends[0]
         for other in ends[1:]:
             for mine, theirs in zip(merged, other, strict=True):
@@ -1488,6 +1500,8 @@ class Reader:
         self.scopes.append(scope)
         self.returns.append([])
         self.active.append(block.node.id)
+        marks = self.world.marks
+        result: Any = None
         try:
             bodies = [k for k in self.kids(block.node) if k.is_named and k.type not in
                       ("function_name", "function_parameter_declaration", "param_block")]  # fmt: skip
@@ -1496,10 +1510,11 @@ class Reader:
                 out += self.block(body) if body.type.startswith("script_block") else self._outputs(body)
             result = self._single(out)
         except _Flow as flow:
-            if flow.kind in ("exit", "throw"):
+            if flow.kind in ("exit", "throw") and not self.returns[-1]:
                 raise
-            result = flow.value
+            result = flow.value if flow.kind not in ("exit", "throw") else None
         finally:
+            self.world.marks = marks
             self.scopes.pop()
             self.active.pop()
             earlier = self.returns.pop()
@@ -1530,10 +1545,12 @@ class Reader:
             if name not in scope and name not in switches and free:
                 scope[name] = free.pop(0)
         scope["args"] = free
+        # A parameter that nobody gives is empty. In code that nobody calls, it is unknown.
+        absent = _UNKNOWN if free or waiting or "elsewhere" in self.world.marks else None
         for name, default, switch in block.params:
             if name not in scope:
                 self.scopes.append(scope)
-                scope[name] = self.ev(default) if default else (False if switch else _UNKNOWN)
+                scope[name] = self.ev(default) if default else (False if switch else absent)
                 self.scopes.pop()
         return scope
 
@@ -1742,7 +1759,7 @@ class Reader:
         if method in ("post", "put", "patch") or "infile" in found or "form" in found:
             self.world.emit("upload", line, url=url.text)
             return _UNKNOWN
-        if found.get("outfile") is not None:
+        if found.get("outfile") is not None and _val(found["outfile"]).text:
             self.world.save(url, _val(found["outfile"]), line)
             return None
         return self.world.read(url, line)

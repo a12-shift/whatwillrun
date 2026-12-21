@@ -593,6 +593,8 @@ class Reader:
             raise stops[0][1] if stops else _Flow("exit")
         self.scopes = self._merge([scopes for scopes, *_ in going])
         output = self._either([text for _, text, _ in going])
+        if ends and returns and self.active:
+            self.world.marks |= {"maybe"}  # until the end of the function
         if ends:
             self.world.cwd = ends[0][2]
             self.status = None
@@ -930,6 +932,7 @@ class Reader:
             self.status = None
             return last_output
         saved, self.arguments = self.arguments, args
+        marks = self.world.marks
         self.scopes.append({})
         self.active.append(name)
         self.returns.append([])
@@ -948,7 +951,7 @@ class Reader:
                 raise
         finally:
             self.active.pop()
-            self.arguments = saved
+            self.arguments, self.world.marks = saved, marks
             ends = [*last, *self.returns.pop()]
             if ends:
                 self.scopes = self._merge([scopes for scopes, *_ in ends])

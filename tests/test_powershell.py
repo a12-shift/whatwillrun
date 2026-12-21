@@ -398,3 +398,35 @@ def test_a_line_that_the_grammar_does_not_know_is_reported():
     assert "unreadable_part" in gaps(read("powershell", "irm https://a.example/x -OutFile a\n./a b < > c) }{ d"))
     text = '"./a.exe"; \'; ./b\' # ./c.exe\n@"\n./d.exe\n"@'
     assert not read("powershell", text)
+
+
+def test_an_optional_parameter_that_is_not_given():
+    code = (
+        "function f { param([string]$U, [string]$OutFile)\n $options = @{ Uri = $U }\n"
+        " if ($OutFile) { $options.OutFile = $OutFile }\n return Invoke-WebRequest @options }\n"
+        "$v = (f 'https://a.example/v').Content\nirm https://a.example/$v"
+    )
+    assert urls(read("powershell", code, {"https://a.example/v": "v3"}))[-1] == "https://a.example/v3"
+
+
+def test_a_table_changed_on_one_side_of_a_choice():
+    code = "$o = @{ Uri = 'https://a.example/x' }\nif (Test-X) { $o.OutFile = 'y' } else { irm @o | iex }"
+    assert urls(read("powershell", code), "execute") == ["https://a.example/x"]
+
+
+def test_what_follows_a_possible_return_depends_on_it():
+    code = "function f { if (Test-X) { irm https://a.example/1; return }; irm https://a.example/2 }\nf\nirm https://a.example/3"
+    events = read("powershell", code)
+    assert ["maybe" in event.flags for event in pick(events, "download")] == [True, True, False]
+
+
+def test_a_function_that_may_return_before_its_error_goes_on():
+    code = "function f { if (Test-X) { return 'a' }; throw 'no' }\n$v = f\nirm https://a.example/$v | iex"
+    event = pick(read("powershell", code), "execute")[0]
+    assert (event.url, "elsewhere" in event.flags) == ("https://a.example/a", False)
+
+
+def test_a_value_found_just_before_leaving_a_loop():
+    code = "foreach ($x in 'a','b') { if (Test-Path $x) { $found = $x; break } }\nirm https://a.example/$found"
+    event = pick(read("powershell", code), "download")[0]
+    assert {event.url, *event.others} >= {"https://a.example/a", "https://a.example/b"}

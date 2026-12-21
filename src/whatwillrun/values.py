@@ -8,7 +8,7 @@ from itertools import product
 
 HOLE = "\ue000"
 MAX_OPTIONS = 8
-MAX_LENGTH = 4_000_000
+MAX_LENGTH = 20_000_000
 
 
 @dataclass(frozen=True)
