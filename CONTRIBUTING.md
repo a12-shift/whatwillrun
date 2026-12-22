@@ -15,7 +15,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run python bench/run.py attacks
 ```
 
-The tests need no network. If you change a sentence or a signal, run `uv run python docs/build.py` to rebuild the picture of the README and the list of signals.
+The tests need no network. If you change a sentence or a signal, run `uv run python docs/build.py` to rebuild the pictures of the README and the list of signals.
 
 ## How it works
 

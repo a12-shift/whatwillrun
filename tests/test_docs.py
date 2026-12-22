@@ -15,7 +15,7 @@ sys.path.append(str(ROOT / "docs"))
 import build  # noqa: E402
 
 
-@pytest.mark.parametrize("name", ["demo.svg", "demo.fr.svg", "signals.md"])
+@pytest.mark.parametrize("name", [*build.pages()])
 def test_the_pages_are_up_to_date(name):
     assert (ROOT / "docs" / name).read_text(encoding="utf-8") == build.pages()[name], "run docs/build.py"
 
@@ -35,5 +35,5 @@ def test_the_version_is_the_same_everywhere():
 def test_the_links_of_the_pages_lead_somewhere():
     for page in [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md")]:
         text = page.read_text(encoding="utf-8")
-        for link in re.findall(r"(?:\]\(|src=\")(?!https?://|#)([^)\"#]+)", text):
+        for link in re.findall(r"(?:\]\(|src=\"|srcset=\")(?!https?://|#)([^)\"#]+)", text):
             assert (page.parent / link).exists(), f"{page.name}: {link}"

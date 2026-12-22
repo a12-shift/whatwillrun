@@ -40,7 +40,9 @@ def kinds(report):
 def protected_zip(name="1/1.exe", body=b"MZ" + b"\0" * 100):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
-        archive.writestr(name, body)
+        info = zipfile.ZipInfo(name)  # without the date and the system of this computer
+        info.create_system = 0
+        archive.writestr(info, body)
     data = bytearray(out.getvalue())
     data[6] |= 1
     data[data.index(b"PK\x01\x02") + 8] |= 1
