@@ -4,7 +4,7 @@
     python bench/run.py fresh         the same on 30 scripts that I first ran without having seen them
     python bench/run.py later         the same on 32 scripts first run when the tool was finished
     python bench/run.py attacks       no network at all
-    python bench/run.py files         170 fingerprints of programs, honest and malicious, with VirusTotal
+    python bench/run.py files         170 fingerprints of programs, with VirusTotal and MalwareBazaar
 
 With --cache FOLDER, the answers of the sites are kept there and used again the next time. For `files` it is
 required: a free key gives 4 answers a minute, so the first time takes 45 minutes. No file is downloaded.
@@ -36,7 +36,7 @@ from whatwillrun.deep import study  # noqa: E402
 from whatwillrun.fetch import Fetched, Fetcher  # noqa: E402
 from whatwillrun.github import GitHub  # noqa: E402
 from whatwillrun.model import Report  # noqa: E402
-from whatwillrun.reputation import Reputation, VirusTotal  # noqa: E402
+from whatwillrun.reputation import MalwareBazaar, Reputation, VirusTotal  # noqa: E402
 from whatwillrun.target import parse  # noqa: E402
 from whatwillrun.values import show  # noqa: E402
 from whatwillrun.verdict import decide, missing_variant  # noqa: E402
@@ -58,7 +58,9 @@ class Remembered:
         self.web, self.folder = web, folder
         folder.mkdir(parents=True, exist_ok=True)
 
-    def get(self, url, agent="", headers=None):
+    def get(self, url, agent="", headers=None, form=None):
+        if form:
+            return self.web.get(url, agent, headers, form)
         place = (
             self.folder
             / hashlib.sha256(
@@ -138,17 +140,27 @@ def attacks(cache=None):
     return results
 
 
+COLUMNS = ("both", "both_deep", "virustotal", "virustotal_deep", "malwarebazaar", "no_key")
 PROGRAMS = {"peexe", "pedll", "msi", "zip", "7zip", "rar"}
 
 
 class Saved:
-    """The answers of VirusTotal, one file for each fingerprint, asked slowly when they are missing."""
+    """The answers of VirusTotal and MalwareBazaar, one file for each fingerprint, asked when they are missing."""
 
     def __init__(self, folder):
         self.folder, self.web = folder, Fetcher()
         folder.mkdir(parents=True, exist_ok=True)
 
-    def get(self, url, agent="", headers=None):
+    def get(self, url, agent="", headers=None, form=None):
+        if form:
+            place = self.folder / f"mb-{form['hash']}.json"
+            if not place.exists():
+                page = self.web.get(url, agent, headers, form)
+                if page.error:
+                    return page
+                place.write_bytes(page.data)
+            data = place.read_bytes()
+            return Fetched(url, url, 200, data, "", len(data), True)
         place = self.folder / f"{url.rsplit('/', 1)[1]}.json"
         if not place.exists():
             time.sleep(15.3)
@@ -165,15 +177,16 @@ def files(cache=None):
     """What the tool answers for a program that it only knows by its fingerprint and its address."""
     if cache is None:
         sys.exit("--cache is required: a free key of VirusTotal only gives 4 answers a minute")
-    github = GitHub(Fetcher(), os.environ.get("GITHUB_TOKEN", ""))
+    web = Fetcher()
+    github = GitHub(web, os.environ.get("GITHUB_TOKEN", ""))
     saved = Saved(cache)
     rows = [row.split(" | ") for row in (HERE / "files.txt").read_text(encoding="utf-8").splitlines()
             if row and not row.startswith("#")]  # fmt: skip
 
-    def answers(row, key):
+    def answers(row, virustotal, bazaar):
         kind, _, name, fingerprint = row
-        engines = VirusTotal(saved, key)
-        chain = Chain(Fetcher(), engines, github)
+        engines = VirusTotal(saved, virustotal)
+        chain = Chain(web, engines, github, MalwareBazaar(saved, bazaar))
         chain.report = Report(fingerprint)
         step = chain._step("program", name=name, sha256=fingerprint, url=name if kind == "honest" else "")
         chain._github(step, step.url)
@@ -184,16 +197,20 @@ def files(cache=None):
         return quick, chain.report.answer, step
 
     def one(row):
-        quick, deep, step = answers(row, os.environ.get("VT_API_KEY", "saved"))
+        first, second = os.environ.get("VT_API_KEY", "saved"), os.environ.get("ABUSECH_AUTH_KEY", "saved")
+        both, deep, step = answers(row, first, second)
         found = step.reputation
         page = json.loads((cache / f"{row[3]}.json").read_bytes()) if found.state != "limited" else {}
         file_type = page.get("data", {}).get("attributes", {}).get("type_tag", "unknown")
-        without = answers(row, "")[0]
+        virustotal, virustotal_deep, _ = answers(row, first, "")
+        bazaar, _, alone = answers(row, "", second)
         return {
             "name": f"{row[0]} {row[1]} {row[2]}", "kind": row[0], "sha256": row[3], "file_type": file_type,
-            "answer": quick, "deep": deep, "without_key": without, "state": found.state,
+            "both": both, "both_deep": deep, "virustotal": virustotal, "virustotal_deep": virustotal_deep,
+            "malwarebazaar": bazaar, "no_key": answers(row, "", "")[0], "state": found.state,
             "malicious": found.malicious, "engines": found.engines, "major": found.major,
             "sources": found.sources, "family": found.family,
+            "sample": alone.sample.state, "sample_family": alone.sample.family,
             "established": bool(step.project and step.project.established),
         }  # fmt: skip
 
@@ -209,9 +226,9 @@ def show_files(results):
                              PROGRAMS | {"unknown"}]),
             ("unknown to VirusTotal", [r for r in results if r["kind"] == kind and r["file_type"] == "unknown"]),
         ):  # fmt: skip
-            for column in ("answer", "deep", "without_key"):
+            for column in COLUMNS:
                 count = Counter(r[column] for r in kept)
-                print(f"{kind:<10} {title:<22} {column:<12} {len(kept):>3} files: {count['stop']} stop, "
+                print(f"{kind:<10} {title:<22} {column:<16} {len(kept):>3} files: {count['stop']} stop, "
                       f"{count['check']} check, {count['nothing_found']} nothing found")  # fmt: skip
 
 
