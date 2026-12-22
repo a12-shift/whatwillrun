@@ -1,0 +1,2177 @@
+[
+  {
+    "name": "uv (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 3.2,
+    "programs": [
+      {
+        "name": "uv-x86_64-pc-windows-msvc.zip",
+        "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 10
+      }
+    ]
+  },
+  {
+    "name": "uv",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 9.5,
+    "programs": [
+      {
+        "name": "uv-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Bun (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.2,
+    "programs": [
+      {
+        "name": "bun.exe",
+        "sha256": "a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Bun",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.2,
+    "programs": [
+      {
+        "name": "bun",
+        "sha256": "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      },
+      {
+        "name": "bun.exe",
+        "sha256": "a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Deno (Windows)",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 45.4,
+    "programs": [
+      {
+        "name": "deno-x86_64-pc-windows-msvc.zip",
+        "sha256": "f1b2c14a48f1c4ff949c35068342bc9a001bc7a05e6b2adfed2fe8ddcdd62b1f",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Deno",
+    "answer": "check",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "deno: archive_closed"
+    ],
+    "signals": [],
+    "seconds": 31.0,
+    "programs": [
+      {
+        "name": "deno",
+        "sha256": "8e107a598f66d9d48f1999265db7a6e9fc4f3454c30a1a0fe5e02b7ea46f2cd4",
+        "reason": "archive_closed",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Rust",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 8.8,
+    "programs": [
+      {
+        "name": "rustup-init",
+        "sha256": "dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13",
+        "reason": "",
+        "winget": "site",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "nvm",
+    "answer": "check",
+    "steps": 8,
+    "followed": 4,
+    "missed": [
+      "nvm-exec: too_long",
+      "npm npm@1.3, npm@1.4.28, npm@2, npm@4.5, …: package_not_opened",
+      "files: too_long",
+      "nvm: too_long",
+      "line 4768: unknown_origin",
+      "line 4572: unknown_origin",
+      "line 4157: unknown_origin",
+      "line 5087: unknown_code",
+      "line 4887: unknown_code",
+      "line 4890: unknown_code",
+      "line 4575: unknown_code"
+    ],
+    "signals": [],
+    "seconds": 11.6,
+    "programs": []
+  },
+  {
+    "name": "Homebrew",
+    "answer": "nothing_found",
+    "steps": 5,
+    "followed": 4,
+    "missed": [
+      "brew: page_not_script"
+    ],
+    "signals": [],
+    "seconds": 8.8,
+    "programs": []
+  },
+  {
+    "name": "Docker",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.8,
+    "programs": []
+  },
+  {
+    "name": "Ollama",
+    "answer": "check",
+    "steps": 6,
+    "followed": 6,
+    "missed": [],
+    "signals": [],
+    "seconds": 89.1,
+    "programs": [
+      {
+        "name": "cuda-keyring_1.1-1_all.deb",
+        "sha256": "d2a6b11c096396d868758b86dab1823b25e14d70333f1dfa74da5ddaf6a06dba",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 19
+      }
+    ]
+  },
+  {
+    "name": "Volta",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 22.3,
+    "programs": [
+      {
+        "name": "volta",
+        "sha256": "840fb1a8118b1c82e5c5587ea91e0c426855487f1351fad117df522d9681bb8e",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "pnpm (Windows)",
+    "answer": "check",
+    "steps": 4,
+    "followed": 3,
+    "missed": [
+      "pnpm.exe: archive_closed"
+    ],
+    "signals": [],
+    "seconds": 29.4,
+    "programs": [
+      {
+        "name": "pnpm.exe",
+        "sha256": "2de8b985f56187142edc8bba0d60bc884710f3e9aec4df53bd7dbf92abfd009a",
+        "reason": "archive_closed",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      },
+      {
+        "name": "pnpm-12.30.1.tgz",
+        "sha256": "a9b3e7fecaed8b0948da2739d81946ad9b01576b615970eef267e3e7f6432104",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "pnpm",
+    "answer": "check",
+    "steps": 4,
+    "followed": 3,
+    "missed": [
+      "pnpm: unknown_address"
+    ],
+    "signals": [],
+    "seconds": 27.8,
+    "programs": [
+      {
+        "name": "pnpm-12.30.1.tgz",
+        "sha256": "a9b3e7fecaed8b0948da2739d81946ad9b01576b615970eef267e3e7f6432104",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "Scoop",
+    "answer": "nothing_found",
+    "steps": 6,
+    "followed": 6,
+    "missed": [],
+    "signals": [],
+    "seconds": 40.6,
+    "programs": [
+      {
+        "name": "master.zip",
+        "sha256": "4a9c2bb1db78efc5d82ea304525e821b1d897fa08e1ed13f3b857db5f360c175",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      },
+      {
+        "name": "master.zip",
+        "sha256": "9e16b0edc17c0997f51df2afb3774717fe23158a32bee2d7c74c3860a7c9a7fe",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Chocolatey",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [
+      "line 73: unknown_origin"
+    ],
+    "signals": [
+      "different_answer"
+    ],
+    "seconds": 7.8,
+    "programs": [
+      {
+        "name": "7za.exe",
+        "sha256": "5f891b035cc23fa7923c135cf22b6d97464c61858a96a374b9ce365ed2ffb566",
+        "reason": "",
+        "winget": "",
+        "state": "doubt",
+        "malicious": 2,
+        "sources": 33
+      }
+    ]
+  },
+  {
+    "name": "Claude Code (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 50.8,
+    "programs": [
+      {
+        "name": "claude.exe",
+        "sha256": "c00fd28083c4f6156959eab0e4fa419bd8d4a66604368fdec09aad74e8c653e0",
+        "reason": "",
+        "winget": "site",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 3
+      }
+    ]
+  },
+  {
+    "name": "Claude Code",
+    "answer": "check",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 60.7,
+    "programs": [
+      {
+        "name": "claude.zst",
+        "sha256": "e0e4c62c5d9c9ae6b8c66104ab3dedca89d8b702fddd21a219a44e4a57a18426",
+        "reason": "",
+        "winget": "site",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Starship",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.8,
+    "programs": [
+      {
+        "name": "starship-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "e37c84a07c3ed34da273934c2474380ddac1f1c67a6593051e8a938b04e3e168",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "Oh My Zsh",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.4,
+    "programs": []
+  },
+  {
+    "name": "zoxide",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 13.5,
+    "programs": [
+      {
+        "name": "zoxide-0.11.0-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "566b8401ac2bf1bb8e3c7f823fc7061624b86ad330862ba99bcebd478dce19b0",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "fnm",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 8.7,
+    "programs": [
+      {
+        "name": "fnm-linux.zip",
+        "sha256": "7807664f39d39fc518da1c35ba0181e4b3267603c4b1dedeb4b5fc6ae440a224",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 5
+      }
+    ]
+  },
+  {
+    "name": "mise",
+    "answer": "check",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "mise-v<?>-linux-x64.tar.zst: unknown_address"
+    ],
+    "signals": [],
+    "seconds": 9.7,
+    "programs": []
+  },
+  {
+    "name": "Poetry",
+    "answer": "check",
+    "steps": 2,
+    "followed": 1,
+    "missed": [
+      "install.python-poetry.org: language_not_followed"
+    ],
+    "signals": [],
+    "seconds": 6.3,
+    "programs": []
+  },
+  {
+    "name": "Helm",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 22.8,
+    "programs": [
+      {
+        "name": "helm-v3.22.2-linux-amd64.tar.gz",
+        "sha256": "ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd",
+        "reason": "",
+        "winget": "site",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "k3s",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 20.9,
+    "programs": [
+      {
+        "name": "k3s",
+        "sha256": "ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Tailscale",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 14.0,
+    "programs": []
+  },
+  {
+    "name": "Fly.io (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.1,
+    "programs": [
+      {
+        "name": "flyctl_0.5.39_Windows_x86_64.zip",
+        "sha256": "e014208c4a51ba7e7162440738f10f5b604c7223a1d97d101e4ed3c08c1c5b06",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Fly.io",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 10.6,
+    "programs": [
+      {
+        "name": "flyctl",
+        "sha256": "0c279dccc5404d74b7e23f917c63f7bd428fe66af7530bfb9bf47a84c5be5761",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Atuin",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 11.0,
+    "programs": [
+      {
+        "name": "atuin-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "5cfb3fdd75cbc5ca17c3d709381d67fc2dcc83f34234c957264dad0a15d3cca6",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Pixi (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 7.6,
+    "programs": [
+      {
+        "name": "pixi.exe",
+        "sha256": "1228849939ff63824c5747942f3b18afa6d8daca3803eab22e34f7e9a0587420",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Pixi",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [
+      "line 211: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 6.9,
+    "programs": [
+      {
+        "name": "pixi-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "8b101f60fcd7a3792e5788f92477f9e5d77ab7aa57f30ab25e244fbf7bac6aa7",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "chezmoi",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.3,
+    "programs": [
+      {
+        "name": "chezmoi",
+        "sha256": "b98d9f3b398399417924a8f999b36a3bad6f970d0758897f7299abf437e18f84",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      },
+      {
+        "name": "chezmoi_2.75.0_linux-glibc_amd64.tar.gz",
+        "sha256": "b98d9f3b398399417924a8f999b36a3bad6f970d0758897f7299abf437e18f84",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "just",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 3.9,
+    "programs": [
+      {
+        "name": "just-1.60.0-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "SDKMAN",
+    "answer": "check",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 11.6,
+    "programs": [
+      {
+        "name": "linuxx64",
+        "sha256": "4f81e288a7fa11708546253a8f551a4612b4444816360e7494831b7d370ac18c",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      },
+      {
+        "name": "linuxx64",
+        "sha256": "1dd6bd1f38291d8f6b6316e1902482069903c644f88a98cc390f16a5d3476423",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "aider (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.6,
+    "programs": [
+      {
+        "name": "uv.exe",
+        "sha256": "92fcafc6f7512ec3a0fb42bf6bf84730737252c6d3d7cae4f6f97678d746da3a",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 7
+      }
+    ]
+  },
+  {
+    "name": "aider",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "uv: archive_closed"
+    ],
+    "signals": [],
+    "seconds": 5.7,
+    "programs": [
+      {
+        "name": "uv",
+        "sha256": "e9cca3fb618dbc056f770d3ac4d52af491b532e60c8b19b97b9ba24f42db2bc1",
+        "reason": "archive_closed",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "vim-plug",
+    "answer": "nothing_found",
+    "steps": 1,
+    "followed": 1,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.0,
+    "programs": []
+  },
+  {
+    "name": "Oh My Posh (Windows)",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 21.9,
+    "programs": [
+      {
+        "name": "install-x64.msix",
+        "sha256": "4ff56a9a75916f607d843248e15e44123ce8cbf9bab1297654e9f6d2dbf6f8c2",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Oh My Posh",
+    "answer": "check",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 47.2,
+    "programs": [
+      {
+        "name": "posh-linux-amd64",
+        "sha256": "4c544aec9691b41a8bb20af4534edcf696225a11322a58c28fac088b204608c1",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      },
+      {
+        "name": "themes.zip",
+        "sha256": "dd8625dc568f8822bf9e80be053d13402c5f463ed6ec5d447958c3766292c2d7",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Git",
+    "answer": "nothing_found",
+    "steps": 2,
+    "followed": 2,
+    "missed": [],
+    "signals": [],
+    "seconds": 0.0,
+    "programs": []
+  },
+  {
+    "name": "Nix",
+    "answer": "check",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "install: archive_closed"
+    ],
+    "signals": [],
+    "seconds": 7.6,
+    "programs": [
+      {
+        "name": "install",
+        "sha256": "f2e2db957cdd61d1553e1080e984044413cf46c714ce06ba2e2cc9b84297e678",
+        "reason": "archive_closed",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Rye",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.6,
+    "programs": [
+      {
+        "name": "rye-x86_64-linux.gz",
+        "sha256": "e55e8b844c44820b540c3df46c8d4a3cee43a42ce5302e92bcd99b21d194a9bc",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "pyenv",
+    "answer": "nothing_found",
+    "steps": 9,
+    "followed": 8,
+    "missed": [
+      "pyenv: page_not_script",
+      "line 72: unknown_program"
+    ],
+    "signals": [],
+    "seconds": 7.3,
+    "programs": []
+  },
+  {
+    "name": "golangci-lint",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 6.8,
+    "programs": [
+      {
+        "name": "golangci-lint-2.1.6-linux-amd64.tar.gz",
+        "sha256": "e55e0eb515936c0fbd178bce504798a9bd2f0b191e5e357768b18fd5415ee541",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "Trivy",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 9.2,
+    "programs": [
+      {
+        "name": "trivy",
+        "sha256": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 4
+      }
+    ]
+  },
+  {
+    "name": "Syft",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 7.0,
+    "programs": [
+      {
+        "name": "syft_1.58.0_linux_amd64.tar.gz",
+        "sha256": "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "lazydocker",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.4,
+    "programs": [
+      {
+        "name": "lazydocker_0.25.2_Linux_x86_64.tar.gz",
+        "sha256": "0d9dbfc26068b218e7ed84b104748cadc6e3cf733c0afd35465306fb39b9523c",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 9
+      }
+    ]
+  },
+  {
+    "name": "Dapr",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 3.9,
+    "programs": [
+      {
+        "name": "dapr",
+        "sha256": "6e9a339d261e430e5914909cc4443572573c197c174c3e14504c34116831de3b",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Linkerd",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 3.0,
+    "programs": [
+      {
+        "name": "linkerd2-cli-edge-26.12.4-linux-amd64",
+        "sha256": "24a89a45fee2e5fd043e2c1fb4c4f0f5b82641452227035da71697aceac0ff1c",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Istio",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.4,
+    "programs": [
+      {
+        "name": "istio-1.32.2-linux-amd64.tar.gz",
+        "sha256": "a9aedb1cc3ba5fb70bad60cc18799711ef3d7f51ddd1ab4c89b7c15cc375ff11",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Turso",
+    "answer": "check",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 13.2,
+    "programs": [
+      {
+        "name": "libsql-server-x86_64-unknown-linux-gnu.tar.xz",
+        "sha256": "71720fc8648c19efef416efebd47145ef59b62e198770533530a858e1336879f",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      },
+      {
+        "name": "homebrew-tap_Linux_x86_64.tar.gz",
+        "sha256": "b62821e664418ae5b66aa71b58d73cf88e1e1575a1730dbf78a6048eb2bb2b6b",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Wasmtime",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.1,
+    "programs": [
+      {
+        "name": "wasmtime",
+        "sha256": "40b9eea23f28010d0de957433dd90bb55e00f985a130b96eb4c4255c8328dab7",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      },
+      {
+        "name": "wasmtime-v52.0.0-x86_64-linux.tar.xz",
+        "sha256": "40b9eea23f28010d0de957433dd90bb55e00f985a130b96eb4c4255c8328dab7",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Wasmer",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [
+      "line 267: unknown_code",
+      "line 269: unknown_code",
+      "line 271: unknown_code",
+      "line 273: unknown_code"
+    ],
+    "signals": [],
+    "seconds": 10.1,
+    "programs": [
+      {
+        "name": "wasmer",
+        "sha256": "82f7efcd2af16a79498d2edde4ea1b6588440c88e7ec82560feea92f6fd5c417",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Devbox",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 29.4,
+    "programs": [
+      {
+        "name": "devbox_0.23.2_linux_amd64.tar.gz",
+        "sha256": "79ad11e308b71f2fc454892771f2288fe40638c683fa3cd20a46be75669ca03a",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Railway",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.7,
+    "programs": [
+      {
+        "name": "railway-v5.91.2-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "eac856867cad046f08f02bf6e5ae009cd483fd0fd36a68033d0ec05de97403d9",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Netdata",
+    "answer": "check",
+    "steps": 4,
+    "followed": 4,
+    "missed": [
+      "line 624: unknown_origin",
+      "line 624: unknown_origin",
+      "line 624: unknown_origin",
+      "line 683: unknown_origin",
+      "line 2643: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 8.5,
+    "programs": [
+      {
+        "name": "netdata-repo-edge_5-6+ubuntu24.04_all.deb",
+        "sha256": "075a548c33c55158266198c1494ae6ffd72b689da3a7b91524b81037118a2215",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Vector",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 8.2,
+    "programs": [
+      {
+        "name": "vector-0.64.0-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "d84f6c3bf3faa3e07ab9af4149ebf68428ec062d197851078070a87d3895615b",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Meilisearch",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 19.3,
+    "programs": [
+      {
+        "name": "meilisearch-linux-amd64",
+        "sha256": "81c44a22db2181fe85df5374ebf3869dc48fc2d04783fae3d170b25d1fab9f0d",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "rclone",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 7.7,
+    "programs": [
+      {
+        "name": "rclone-current-linux-amd64.zip",
+        "sha256": "76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 6
+      }
+    ]
+  },
+  {
+    "name": "croc",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.8,
+    "programs": [
+      {
+        "name": "croc_v11.7.5_Linux-64bit.tar.gz",
+        "sha256": "ae26116c1d1ab787b976d34bdf1c44e7f13d07552015c1553146ed956e80282d",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Zed",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 24.0,
+    "programs": [
+      {
+        "name": "download",
+        "sha256": "6faf1458d6b77315b9db8d1e5d2ce8d38bf0b0ed31b70d546abc040760da3eba",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 3
+      }
+    ]
+  },
+  {
+    "name": "Foundry",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 17.9,
+    "programs": [
+      {
+        "name": "foundryup_linux_amd64",
+        "sha256": "aa4d2f00e7ab775f8de4e270618b53546a5a3e171716e6e4ffb01047e83104bd",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Solana",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 12.3,
+    "programs": [
+      {
+        "name": "agave-install-init-x86_64-unknown-linux-gnu",
+        "sha256": "b3783d2b2bac1ebfd9351c61d9afcad8b2abdf1f7158ff7c03eb3ab9436d1d70",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Dagger",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 22.9,
+    "programs": [
+      {
+        "name": "dagger_v1.0.0_linux_amd64.tar.gz",
+        "sha256": "c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d",
+        "reason": "",
+        "winget": "site",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Arduino CLI",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 16.9,
+    "programs": [
+      {
+        "name": "arduino-cli",
+        "sha256": "1d408adc1e686ecf82440471ff2ad9c5594985d4dd35140d067092487d7ef8e5",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "act",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 7.0,
+    "programs": [
+      {
+        "name": "act_Linux_x86_64.tar.gz",
+        "sha256": "244abf6b011257ae959be907d618a8243863991020190c9107e151b545e32cdd",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "OpenTofu",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 28.0,
+    "programs": [
+      {
+        "name": "tofu_1.13.13_linux_amd64.zip",
+        "sha256": "fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": ".NET (Windows)",
+    "answer": "check",
+    "steps": 4,
+    "followed": 3,
+    "missed": [
+      "dotnet-runtime-win-x64.tar.gz: page_not_script",
+      "line 972: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 9.2,
+    "programs": [
+      {
+        "name": "dotnet-runtime-win-x64.zip",
+        "sha256": "d1259eddbd6dcbceee3ec848373bbd22dffc49961807fea1912e2da29ce61e74",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "pyenv-win (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.7,
+    "programs": [
+      {
+        "name": "master.zip",
+        "sha256": "55a77f72dece2980c547b28c924c08d2cab79f9512ab4ee027cd4379c6280d3f",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "winutil (Windows)",
+    "answer": "check",
+    "steps": 10,
+    "followed": 9,
+    "missed": [
+      "<?>: unknown_address",
+      "line 172: download_not_followed",
+      "line 21383: download_not_followed",
+      "line 10388: unknown_program",
+      "line 12733: unknown_program",
+      "line 7886: unknown_program",
+      "line 12248: unreadable_part",
+      "line 2359: unknown_program",
+      "line 2364: unknown_program",
+      "line 2359: unknown_program",
+      "line 2364: unknown_program",
+      "line 4353: unknown_program",
+      "line 5903: unknown_program",
+      "line 6437: unknown_program",
+      "line 6444: unknown_program",
+      "line 6656: unreadable_part",
+      "line 7651: unknown_program",
+      "line 7656: unknown_program",
+      "line 7713: unknown_program",
+      "line 7725: unknown_program",
+      "line 7737: unknown_program",
+      "line 5903: unknown_program",
+      "line 5903: unknown_program",
+      "line 5903: unknown_program",
+      "line 5903: unknown_program",
+      "line 5903: unknown_program",
+      "line 12903: unreadable_part",
+      "line 201: unknown_code",
+      "line 2158: unknown_code",
+      "line 73: unknown_origin",
+      "line 3358: unknown_code",
+      "line 6307: unknown_code",
+      "line 12733: unknown_origin",
+      "line 7886: unknown_origin",
+      "line 10739: unknown_origin",
+      "line 10748: unknown_code",
+      "line 4747: unknown_origin",
+      "line 4586: unknown_origin",
+      "line 4844: unknown_origin",
+      "line 4848: unknown_origin",
+      "line 4863: unknown_origin",
+      "line 5075: unknown_origin",
+      "line 5120: unknown_origin",
+      "line 4596: unknown_origin",
+      "line 4553: unknown_origin",
+      "line 4775: unknown_origin",
+      "line 4786: unknown_origin",
+      "line 4803: unknown_origin",
+      "line 4669: unknown_origin",
+      "line 4678: unknown_origin",
+      "line 4806: unknown_origin",
+      "line 4810: unknown_origin",
+      "line 4538: unknown_origin",
+      "line 4699: unknown_origin",
+      "line 4715: unknown_origin",
+      "line 4720: unknown_origin",
+      "line 4721: unknown_origin",
+      "line 4815: unknown_origin",
+      "line 4713: unknown_origin"
+    ],
+    "signals": [
+      "hidden_window"
+    ],
+    "seconds": 30.3,
+    "programs": [
+      {
+        "name": "7za.exe",
+        "sha256": "5f891b035cc23fa7923c135cf22b6d97464c61858a96a374b9ce365ed2ffb566",
+        "reason": "",
+        "winget": "",
+        "state": "doubt",
+        "malicious": 2,
+        "sources": 33
+      },
+      {
+        "name": "CascadiaCode.zip",
+        "sha256": "58ce324c5c8400d14586b968c6fea772b4ae09fe108415384b60dc5e063f3658",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 37
+      },
+      {
+        "name": "Autologon.exe",
+        "sha256": "8c39ec504df6c933620c9c496f688220e9feb5bbd2da6e633c3a70ad3001e967",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 6
+      }
+    ]
+  },
+  {
+    "name": "Task",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.4,
+    "programs": [
+      {
+        "name": "task_linux_amd64.tar.gz",
+        "sha256": "82ed42072d958476ee5da1619366bcc6bff06cc567eb1403e83be3b03a21dd03",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Determinate Nix",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 11.7,
+    "programs": [
+      {
+        "name": "nix-installer-x86_64-linux",
+        "sha256": "3feff37da1ddc2b08c814706b7e595aca661639a42b96643c7011a08fb3c376c",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Coolify",
+    "answer": "check",
+    "steps": 11,
+    "followed": 8,
+    "missed": [
+      "docker docker.io/coollabsio/coolify-helper:latest: package_not_opened",
+      "docker <?>: package_not_opened",
+      "docker postgres:18-alpine: package_not_opened"
+    ],
+    "signals": [
+      "opens_the_door"
+    ],
+    "seconds": 13.8,
+    "programs": [
+      {
+        "name": "docker-compose-Linux-x86_64",
+        "sha256": "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "SurrealDB",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 6.7,
+    "programs": [
+      {
+        "name": "surreal",
+        "sha256": "d77b1bd8f06d681f06691e3ea75c42e77efeddfadd746217d10c86a8a6a041be",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Encore",
+    "answer": "check",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "encore: archive_closed"
+    ],
+    "signals": [],
+    "seconds": 9.5,
+    "programs": [
+      {
+        "name": "encore",
+        "sha256": "024c1ecb79620bad77cfa4be5deaa94c67ee3052217bef5028052d9946a4f63a",
+        "reason": "archive_closed",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "pkgx",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 14.3,
+    "programs": [
+      {
+        "name": "x86_64.tgz",
+        "sha256": "cad6679496d1063757444ed735b52780c7194de1a6ebab3007ba5b0bee4c6bf7",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "proto",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.3,
+    "programs": [
+      {
+        "name": "proto",
+        "sha256": "d73fe4f70011423872d42af86b4ce1b3ccd66e57f5e082c199c72797ed9bbfd7",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Tilt",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 12.4,
+    "programs": [
+      {
+        "name": "tilt.0.38.0.linux.x86_64.tar.gz",
+        "sha256": "678bb3fbe9fe4ce6a62f67fd7c560cdc661b324a72e82cfd57e2e9b20ff03261",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Flux",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 5.2,
+    "programs": [
+      {
+        "name": "flux_2.10.2_linux_amd64.tar.gz",
+        "sha256": "bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "GHCup",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 12.5,
+    "programs": [
+      {
+        "name": "x86_64-linux-ghcup-0.2.7.1",
+        "sha256": "d083ff040b5113d65189f2ee1e86d71ce6561c12d270cddb225a4d788a79d0cc",
+        "reason": "",
+        "winget": "site",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Goose migrations",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 4.2,
+    "programs": [
+      {
+        "name": "goose_linux_x86_64",
+        "sha256": "82d5818c1f33a28396822ce6bbaa18d05ee1c4591ed4b2257a2395743f2d12b5",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Sentry CLI",
+    "answer": "check",
+    "steps": 5,
+    "followed": 3,
+    "missed": [
+      "<?>: unknown_address",
+      "blobs: http_404"
+    ],
+    "signals": [],
+    "seconds": 22.2,
+    "programs": [
+      {
+        "name": "latest",
+        "sha256": "afaff422db22e0f2a47a823bbfd3645916bd1a7f3255bf974e3c3e94b0c98b1e",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Pulumi",
+    "answer": "check",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 20.3,
+    "programs": [
+      {
+        "name": "pulumi-v3.282.0-linux-x64.tar.gz",
+        "sha256": "6168fab330f12ffc33db930d171a83f85059d959ad20c9931a4d14755c4f3f3b",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      },
+      {
+        "name": "pulumi-v3.282.0-linux-x64.tar.gz",
+        "sha256": "6168fab330f12ffc33db930d171a83f85059d959ad20c9931a4d14755c4f3f3b",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "minikube",
+    "answer": "check",
+    "steps": 2,
+    "followed": 2,
+    "missed": [],
+    "signals": [],
+    "seconds": 38.6,
+    "programs": [
+      {
+        "name": "minikube-linux-amd64",
+        "sha256": "b738496da01be06bbaf80c688f57ce25acd3849fbb518155f3a88e03ef555aa4",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "AWS CLI",
+    "answer": "check",
+    "steps": 2,
+    "followed": 1,
+    "missed": [
+      "install: archive_closed"
+    ],
+    "signals": [],
+    "seconds": 36.0,
+    "programs": [
+      {
+        "name": "install",
+        "sha256": "b708499fae77c88d3ba061ca06ac1b0391f2a743b5f23f1f727a78dff33b5b42",
+        "reason": "archive_closed",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Google Cloud CLI",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 13.9,
+    "programs": []
+  },
+  {
+    "name": "Azure CLI",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 7.1,
+    "programs": []
+  },
+  {
+    "name": "Heroku",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 13.0,
+    "programs": [
+      {
+        "name": "heroku-linux-x64.tar.xz",
+        "sha256": "9e93b49ab26e95ffd693099571f5c921ac23c73bd94f0545586578de2e5a56e7",
+        "reason": "",
+        "winget": "site",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "NodeSource",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 1.0,
+    "programs": []
+  },
+  {
+    "name": "Cursor CLI",
+    "answer": "check",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "cursor-agent: archive_closed"
+    ],
+    "signals": [],
+    "seconds": 21.3,
+    "programs": [
+      {
+        "name": "cursor-agent",
+        "sha256": "af67770ce88e20bd9271acf9f72f2b734aa8a1b4d2d3b557691358ced1c46343",
+        "reason": "archive_closed",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "opencode",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 20.9,
+    "programs": [
+      {
+        "name": "cli-linux-x64-2.6.7.tgz",
+        "sha256": "752fb5d06d756059602d8f2bf5748275f28d50e4a27c215cb1373fc37cb2deb9",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "Goose agent",
+    "answer": "nothing_found",
+    "steps": 4,
+    "followed": 4,
+    "missed": [],
+    "signals": [],
+    "seconds": 19.7,
+    "programs": [
+      {
+        "name": "goose",
+        "sha256": "60d18abe7a93a38b4986192e317e11346761c4d25a5bd6faf831a1fc3246f4ad",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      },
+      {
+        "name": "goose-x86_64-unknown-linux-gnu.tar.bz2",
+        "sha256": "60d18abe7a93a38b4986192e317e11346761c4d25a5bd6faf831a1fc3246f4ad",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Firebase",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 28.4,
+    "programs": [
+      {
+        "name": "v16.0.1",
+        "sha256": "78207532fd321d63dece43cb0a226fb21bb507af6981f4d26b58eb1577e0d4cf",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "Pi-hole",
+    "answer": "check",
+    "steps": 7,
+    "followed": 6,
+    "missed": [
+      "pihole.cron: unknown_language",
+      "line 2494: unknown_origin",
+      "line 1548: unknown_origin",
+      "line 1563: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 21.6,
+    "programs": []
+  },
+  {
+    "name": "k0s",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 23.8,
+    "programs": [
+      {
+        "name": "k0s-v1.37.4+k0s.0-amd64",
+        "sha256": "db366ea4f8b0a36e1e55f64d76e5a42f2f33ac4c4e419e9811060ea420121cb4",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      }
+    ]
+  },
+  {
+    "name": "RKE2",
+    "answer": "check",
+    "steps": 3,
+    "followed": 3,
+    "missed": [
+      "line 396: unknown_origin",
+      "line 396: unknown_origin"
+    ],
+    "signals": [],
+    "seconds": 1.5,
+    "programs": []
+  },
+  {
+    "name": "fzf",
+    "answer": "check",
+    "steps": 5,
+    "followed": 4,
+    "missed": [
+      "go github.com/junegunn/fzf: package_not_opened"
+    ],
+    "signals": [],
+    "seconds": 33.5,
+    "programs": [
+      {
+        "name": "fzf-0.76.0-linux_amd64.tar.gz",
+        "sha256": "7eb7b8db41cd3d996979cc816e79221613aa841ab895943b4156fca44177d4a5",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "vcpkg",
+    "answer": "nothing_found",
+    "steps": 6,
+    "followed": 6,
+    "missed": [],
+    "signals": [],
+    "seconds": 17.1,
+    "programs": [
+      {
+        "name": "vcpkg-glibc",
+        "sha256": "3a5511d35669995261b4e9befe2a947d0f30633b5cd7f316cdbe27d21aff7d81",
+        "reason": "",
+        "winget": "",
+        "state": "unknown",
+        "malicious": 0,
+        "sources": 0
+      },
+      {
+        "name": "tls12-download.exe",
+        "sha256": "9245c8cb816f9ee9c1664c4f4933b7254e081b2a515401502fc6d9214b3dff4d",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 3
+      },
+      {
+        "name": "tls12-download-arm64.exe",
+        "sha256": "1625cc76bcd8b78536c585229c2aef98bf0840a50dd6895899bcddb4f529e30f",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 2
+      }
+    ]
+  },
+  {
+    "name": "Spicetify (Windows)",
+    "answer": "nothing_found",
+    "steps": 5,
+    "followed": 5,
+    "missed": [],
+    "signals": [],
+    "seconds": 13.5,
+    "programs": [
+      {
+        "name": "marketplace.zip",
+        "sha256": "43c8ccff189636cf2a8e8b5ca77e87487d22599ff8dc53b692170f92cbbb4e16",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 34
+      },
+      {
+        "name": "spicetify-2.46.7-windows-x64.zip",
+        "sha256": "c5a723d31eae529ba13f6922a7a027124238c7f3da7edd182a73eab03c447e9e",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 181
+      }
+    ]
+  },
+  {
+    "name": "cargo-binstall (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 8.2,
+    "programs": [
+      {
+        "name": "cargo-binstall.exe",
+        "sha256": "d930d07c0807e46cf950410aaeb0a8edd458c7f40104d954f687ec12835edb5d",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "proto (Windows)",
+    "answer": "nothing_found",
+    "steps": 3,
+    "followed": 3,
+    "missed": [],
+    "signals": [],
+    "seconds": 7.0,
+    "programs": [
+      {
+        "name": "proto_cli-x86_64-pc-windows-msvc.zip",
+        "sha256": "2cfe6acd5f67a8ca4a0ee9d90213cc16be21c1d42ae695ace1d724a59603db0a",
+        "reason": "",
+        "winget": "",
+        "state": "clean",
+        "malicious": 0,
+        "sources": 1
+      }
+    ]
+  },
+  {
+    "name": "MoonBit (Windows)",
+    "answer": "check",
+    "steps": 3,
+    "followed": 2,
+    "missed": [
+      "moon.exe: unknown_address"
+    ],
+    "signals": [],
+    "seconds": 3.1,
+    "programs": []
+  }
+]

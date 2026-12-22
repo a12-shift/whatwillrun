@@ -1,6 +1,6 @@
 # Measures
 
-The commands were measured on 21 December 2026 with version 0.1.0, the programs on 22 December with the code of 0.2.0. Installers change, and so does what the antivirus engines know, so a later run can differ.
+The commands were measured on 21 December 2026 with version 0.1.0, the programs on 22 December with the code of 0.2.0. The commands were then measured again with [the real answers of VirusTotal](#with-the-real-answers-of-virustotal). Installers change, and so does what the antivirus engines know, so a later run can differ.
 
 ## What was measured
 
@@ -11,7 +11,7 @@ The commands were measured on 21 December 2026 with version 0.1.0, the programs 
 | [`later.txt`](../bench/later.txt) | 32 others, measured the same way once the tool was finished. |
 | [`attacks.py`](../bench/attacks.py) | 55 harmless copies of attacks, each with its MITRE ATT&CK number. The addresses cannot exist and the programs are zeros. |
 
-VirusTotal is left out of this measure. For the installers and for the attacks, every program is declared clean, as if the malware was too new to be known. That is the worst case for the attacks. With a key, a malware that the antivirus engines already know gives STOP, but a new one often has no detection at all: see below.
+VirusTotal is left out of this first measure. For the installers and for the attacks, every program is declared clean, as if the malware was too new to be known. That is the worst case for the attacks. With a key, a malware that the antivirus engines already know gives STOP, but a new one often has no detection at all: see below.
 
 ## Results
 
@@ -123,6 +123,32 @@ What this does not prove:
 - The catalogue is not perfect: [a modified version of Zapret](https://github.com/microsoft/winget-pkgs/issues/366274) was reported there in April 2026. This is why a package must be a year old to count.
 - The site of a remote control tool is never a proof, because an attacker can send you the real one.
 
+## With the real answers of VirusTotal
+
+On 22 December I asked VirusTotal and MalwareBazaar about the programs of the 103 install commands, then about the 200 files of `windows.txt`. The rules are those of 0.2.0, which I had already corrected on these lists without a key. Only the answers of the two sites are new. Of the 83 installers that get NOTHING FOUND here, one (Viber) owes it to those corrections.
+
+| | Number | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| Install commands | 103 | 0 | 45 | 58 |
+| Official Windows installers | 100 | 3 | 14 | 83 |
+| Recent malware, VirusTotal only | 100 | 60 | 40 | 0 |
+
+The malware of this list comes from MalwareBazaar, so all 100 get STOP with its key. This proves nothing, and the last row leaves it out.
+
+**The install commands.** With every program declared clean, 15 of them got CHECK FIRST. With the real answers, 45 do, and for 22 of these the only reason is that fewer than 10 people had sent this version of the program to VirusTotal, or nobody. uv, Deno for Windows, rclone, Trivy and Claude Code are among them. Most of these projects serve their programs from their own site, where the tool finds nothing to recognise them with. Dapr and Foundry use GitHub, but from a repository that has fewer than 500 stars. A 23rd command, the one of Ollama, has programs too big for the tool to download entirely. The 22 others have a step that the tool did not follow, or do something that deserves a look: see the next section.
+
+I did not change the rule. A stolen account that publishes an infected version looks exactly like this for the first hours: the right site, a new file, no detection.
+
+**The three installers that get STOP.** Two are WirelessNetView from NirSoft, in a zip and in an installer. 19 and 25 engines report it, several under its own name. `--deep` cannot lift this STOP, because the program is not on GitHub and a file can take any name. The third is Clover 3.3.5, which 41 engines out of 71 report, 13 of them as Softcnapp, an adware. I think that STOP is right for this one, but it stays counted among the official installers.
+
+**The 14 that get CHECK FIRST.** Seven had been sent by fewer than 10 people, without any detection. Three are reported by 3 to 7 engines: two programs of IObit and the suite of Sysinternals. Two are new and reported by one engine, one was unknown to VirusTotal, and one had been examined by 39 engines when the tool asks for 40. `--deep` adds a fifteenth, the DejaVu fonts.
+
+**The 40 malware that VirusTotal does not settle.** 14 were unknown to it, 20 were reported by too few engines, and 6 by none, among them fake tools for Roblox. Those six are why the silence of the engines is not enough to get NOTHING FOUND.
+
+**Two mistakes in the reading of archives.** The tool did not find the program of pnpm for Windows nor the script of Nix in their archives, because the installers give the name without its folder, or with a star. It also called "protected" four archives that were only too big: Deno, AWS CLI, Cursor and Encore. I corrected both, and the tables above keep the answers from before.
+
+The raw results are in [`keys.json`](../bench/results/first/keys.json) and [`windows.json`](../bench/results/first/windows.json).
+
 ## What is still not followed
 
 | Installer | Answer | Why |
@@ -137,6 +163,8 @@ What this does not prove:
 | fzf | CHECK FIRST | It can be built from a Go package, which the tool does not open. |
 | Coolify | CHECK FIRST | It adds an SSH key to the computer, and starts containers. |
 | winutil | CHECK FIRST | 21,000 lines that install whatever you choose in a window. |
+| Deno, AWS CLI, Cursor, Encore | CHECK FIRST with the keys | Their archive is too big for the tool to open. |
+| Chocolatey | CHECK FIRST with the keys | Its site gives another script to a browser, and two engines report the copy of 7-Zip that it uses. |
 
 The eleven attacks that get CHECK FIRST do one odd thing only, such as an installer in a hidden window or a project created the day before, or they end in something that the tool does not open (a container, a package, a JScript file). Honest scripts do this too, so the choice is left to you.
 
@@ -150,6 +178,8 @@ python bench/run.py later
 python bench/run.py files --cache answers      # needs VT_API_KEY, 45 minutes the first time
 python bench/run.py archives --cache answers   # the same, 20 minutes
 python bench/run.py windows                    # without a key, about a minute
+python bench/run.py windows --cache answers    # with the keys, 55 minutes
+python bench/run.py keys --cache answers       # with the keys, 30 minutes
 ```
 
 Set `GITHUB_TOKEN` first: without it, GitHub stops answering after 60 questions.

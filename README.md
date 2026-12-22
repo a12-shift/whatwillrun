@@ -149,7 +149,7 @@ The tool has no code that can start a program or write a file, and a test checks
 
 ## Accuracy
 
-These are first tries, on commands and files that the tool had never met. It received only the fingerprint of the programs and of the malware:
+These are first tries, on commands and files that the tool had never met. For the programs and the malware, it received only a fingerprint. For the install commands, every program was declared clean, to measure how well the scripts are read:
 
 | | Number | STOP | CHECK FIRST | NOTHING FOUND |
 |---|--:|--:|--:|--:|
@@ -162,7 +162,15 @@ These are first tries, on commands and files that the tool had never met. It rec
 
 Its mistakes were a false alarm on winutil, three installers declared NOTHING FOUND although it had missed a step, and eleven traps that it did not see. I corrected those. On the same lists, nothing malicious gets NOTHING FOUND any more, and two official programs that many antivirus engines report still get STOP. Those corrected results are flattering, so expect the ones above from a script that the tool has never met.
 
-When nobody knows a program yet, CHECK FIRST is the best answer that you can get.
+I then asked again with the real answers of VirusTotal and MalwareBazaar, once the rules were corrected:
+
+| With the free keys | Number | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| Install commands of known projects | 103 | 0 | 45 | 58 |
+| Official Windows installers | 100 | 3 | 14 | 83 |
+| Malware of the last two days, VirusTotal only | 100 | 60 | 40 | 0 |
+
+So expect CHECK FIRST often, even on good projects. For half of those 45 commands, the only reason is a version so new that fewer than 10 people had sent it to VirusTotal: uv, Deno and rclone were in this case. The tool cannot excuse them, because 6 of the 100 malware were not reported by any engine either.
 
 The method, the corrected results and every mistake are in [docs/measures.md](docs/measures.md). To measure the attacks again, clone the project and run `uv run python bench/run.py attacks`. It asks nothing to any site and takes a second.
 

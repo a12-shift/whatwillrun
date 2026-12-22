@@ -149,7 +149,7 @@ L'outil ne contient aucun code capable de lancer un programme ou d'écrire un fi
 
 ## Fiabilité
 
-Voici des premiers essais, sur des commandes et des fichiers que l'outil n'avait jamais rencontrés. Pour les programmes et les malwares, il n'a reçu que l'empreinte :
+Voici des premiers essais, sur des commandes et des fichiers que l'outil n'avait jamais rencontrés. Pour les programmes et les malwares, il n'a reçu que l'empreinte. Pour les commandes d'installation, chaque programme était déclaré sain, afin de mesurer seulement la lecture des scripts :
 
 | | Nombre | STOP | À VÉRIFIER | RIEN TROUVÉ |
 |---|--:|--:|--:|--:|
@@ -162,7 +162,15 @@ Voici des premiers essais, sur des commandes et des fichiers que l'outil n'avait
 
 Ses erreurs : une fausse alerte sur winutil, trois installateurs à RIEN TROUVÉ alors qu'il avait manqué une étape, et onze pièges qu'il n'a pas vus. Je les ai corrigées. Sur les mêmes listes, plus rien de malveillant ne reçoit RIEN TROUVÉ, et deux programmes officiels que beaucoup d'antivirus signalent reçoivent encore STOP. Ces résultats corrigés sont flatteurs : avec un script que l'outil n'a jamais rencontré, attendez-vous plutôt à ceux du tableau.
 
-Quand personne ne connaît encore un programme, la meilleure réponse possible est À VÉRIFIER.
+J'ai ensuite recommencé avec les vraies réponses de VirusTotal et de MalwareBazaar, une fois les règles corrigées :
+
+| Avec les clés gratuites | Nombre | STOP | À VÉRIFIER | RIEN TROUVÉ |
+|---|--:|--:|--:|--:|
+| Commandes d'installation de projets connus | 103 | 0 | 45 | 58 |
+| Installateurs Windows officiels | 100 | 3 | 14 | 83 |
+| Malwares des deux derniers jours, VirusTotal seul | 100 | 60 | 40 | 0 |
+
+Attendez-vous donc à voir souvent À VÉRIFIER, même pour de bons projets. Pour la moitié de ces 45 commandes, la seule raison est une version si récente que moins de 10 personnes l'avaient envoyée à VirusTotal : c'était le cas de uv, de Deno et de rclone. L'outil ne peut pas les excuser, car 6 des 100 malwares n'étaient signalés par aucun antivirus non plus.
 
 La méthode, les résultats corrigés et chaque erreur sont dans [docs/measures.md](docs/measures.md) (en anglais). Pour refaire la mesure des attaques, clonez le projet et lancez `uv run python bench/run.py attacks`. Elle ne contacte aucun site et prend une seconde.
 
