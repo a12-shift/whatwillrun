@@ -405,8 +405,8 @@ TEXTS = {
         "VirusTotal n'a pas été consulté : définissez VT_API_KEY (gratuite) pour comparer les empreintes.",
     ),
     "limited": (
-        "VirusTotal limits the number of questions: try again in a minute.",
-        "VirusTotal limite le nombre de questions : réessayez dans une minute.",
+        "VirusTotal limits the number of questions (4 a minute, 500 a day with a free key): try again later.",
+        "VirusTotal limite le nombre de questions (4 par minute, 500 par jour avec une clé gratuite) : réessayez plus tard.",
     ),
     "bad_key": ("VirusTotal refused the key.", "VirusTotal a refusé la clé."),
     "github_limited": (
