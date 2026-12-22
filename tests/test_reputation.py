@@ -108,6 +108,16 @@ def test_a_certificate_taken_back_by_its_issuer():
     assert not ask(answer())[0].revoked
 
 
+def test_an_archive_that_nobody_could_open():
+    """VirusTotal says what it saw inside an archive. When it saw nothing, no engine did either."""
+    archive = {"type_tags": ["compressed", "rar"]}
+    assert ask(answer(**archive, tags=["rar"]))[0].closed
+    assert not ask(answer(**archive, tags=["rar", "contains-pe"]))[0].closed
+    assert not ask(answer(**archive, tags=["rar", "contains-elf"]))[0].closed
+    assert not ask(answer(type_tags=["executable", "peexe"], tags=["peexe"]))[0].closed
+    assert not ask(answer())[0].closed
+
+
 def test_an_unknown_file():
     assert ask(None)[0].state == "unknown"
 

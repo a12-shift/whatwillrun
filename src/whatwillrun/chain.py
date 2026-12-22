@@ -560,8 +560,11 @@ class Chain:
             self._signal("doubt", step, 0, detections)
         elif found.state == "unknown":
             self._signal("never_seen", step, 0, step.sha256)
-        if found.state in ("clean", "doubt") and found.sources < SOURCES and not step.known_source:
-            self._signal("rarely_seen", step, 0, f"{found.sources}")
+        if found.state in ("clean", "doubt") and not step.known_source:
+            if found.sources < SOURCES:
+                self._signal("rarely_seen", step, 0, f"{found.sources}")
+            if found.closed:
+                self._signal("closed_archive", step, 0, step.sha256)
         if found.revoked:
             self._signal("revoked_certificate", step, 0, step.sha256)
 

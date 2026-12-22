@@ -62,7 +62,7 @@ class _Page:
         self.section("why_stop", [self._signal(signal) for signal in report.lifted])
         self.section("why", [self._signal(signal) for signal in report.reasons[:10]])
         self.section("closer_look", self._closer_look())
-        shown = ("doubt", "never_seen", "rarely_seen")  # already written elsewhere
+        shown = ("doubt", "never_seen", "rarely_seen", "closed_archive")  # already written elsewhere
         notes = {s.rule: s for s in report.signals
                  if LEVELS[s.rule].level == NOTE and not s.elsewhere and s.rule not in shown}  # fmt: skip
         self.section("signs", [self._signal(signal) for signal in list(notes.values())[:6]])
@@ -173,9 +173,14 @@ class _Page:
         return [f"  - {host}" for host in dict.fromkeys(hosts) if host and host not in known][:10]
 
     def _why_unverified(self, step: Step) -> str:
-        rare = any(s.rule == "rarely_seen" and s.step == step.number for s in self.report.signals)
+        rules = {s.rule for s in self.report.signals if s.step == step.number}
         people = step.reputation.sources if step.reputation else 0
-        key = "content_unopened" if not rare else "content_rare_one" if people <= 1 else "content_rare"
+        if "closed_archive" in rules:
+            key = "content_closed"
+        elif "rarely_seen" in rules:
+            key = "content_rare_one" if people <= 1 else "content_rare"
+        else:
+            key = "content_unopened"
         return self.text(key, sha256=step.sha256, people=people)
 
     def _unchecked(self) -> list[str]:
@@ -233,7 +238,7 @@ def to_json(report: Report) -> str:
             found = item.reputation
             data["virustotal"] = {"state": found.state, "malicious": found.malicious, "engines": found.engines,
                                   "family": found.family, "sources": found.sources,
-                                  "major": found.major, "sandboxes": found.sandboxes,
+                                  "major": found.major, "sandboxes": found.sandboxes, "closed": found.closed,
                                   "revoked_certificate": found.revoked}  # fmt: skip
             data["team_cymru"] = item.registry
         if item.sample:

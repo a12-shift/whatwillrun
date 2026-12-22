@@ -167,6 +167,28 @@ def test_a_rare_file_of_an_established_project_is_expected():
         assert (report.answer, rules(report)) == ("nothing_found", {"doubt"} if malicious else set())
 
 
+@pytest.mark.parametrize("malicious", [0, 1])
+def test_the_silence_about_a_closed_archive_proves_nothing(malicious):
+    """A real one got NOTHING FOUND: 1 engine out of 58, sent by 37 people."""
+    state = "doubt" if malicious else "clean"
+    report = told(state, malicious, 58, sources=37, closed=True)
+    assert report.answer == "check"
+    assert "closed_archive" in rules(report)
+    assert told(state, malicious, 58, sources=37).answer == "nothing_found"
+
+
+def test_a_closed_archive_of_an_established_project():
+    url = "https://github.com/o/r/releases/download/v1/x.zip"
+    pages = established("o/r") | {
+        "https://api.github.com/repos/o/r/releases/tags/v1": {
+            "assets": [{"name": "x.zip", "size": 9_000_000, "digest": "sha256:" + "a" * 64}]
+        },
+    }
+    engines = Engines(known={"a" * 64: Reputation("clean", 0, 60, sources=37, closed=True)})
+    report = check(f"iwr {url} -OutFile x.zip", pages, engines)
+    assert (report.answer, rules(report)) == ("nothing_found", set())
+
+
 def test_a_revoked_certificate_must_be_checked():
     report = told("clean", 0, 60, sources=500, revoked=True)
     assert report.answer == "check"

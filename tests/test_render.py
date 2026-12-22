@@ -84,6 +84,12 @@ def test_sizes_are_written_the_way_people_write_them():
     assert [_size(n, french=True) for n in (12, 1500, 48_000_000)] == ["12 o", "1,5 Ko", "48 Mo"]
 
 
+def test_a_closed_archive_says_why_no_detection_is_not_enough():
+    report = told("doubt", 1, 58, sources=37, closed=True)
+    assert "could not look inside this archive" in to_text(report)
+    assert "n'a pas pu regarder dans cette archive" in to_text(report, "fr")
+
+
 def test_a_rare_file_says_why_no_detection_is_not_enough():
     report = told("clean", 0, 60, sources=1)
     assert "only 1 person has sent it to VirusTotal" in to_text(report).split("Not checked")[1]

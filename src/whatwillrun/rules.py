@@ -83,6 +83,7 @@ RULES: dict[str, Rule] = {
     "doubt": Rule(NOTE, "reputation"),
     "never_seen": Rule(NOTE, "reputation"),
     "rarely_seen": Rule(NOTE, "reputation"),
+    "closed_archive": Rule(NOTE, "reputation"),
 }
 
 _TEXT = {

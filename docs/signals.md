@@ -81,3 +81,4 @@ Common in honest installers, but good to know before you start.
 | `doubt` | is reported by one or two antivirus engines | reputation |
 | `never_seen` | has never been seen by VirusTotal | reputation |
 | `rarely_seen` | almost nobody has sent it to VirusTotal yet, so the silence of the antivirus engines proves nothing | reputation |
+| `closed_archive` | VirusTotal could not look inside this archive, so the silence of the antivirus engines proves nothing | reputation |

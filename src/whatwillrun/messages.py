@@ -187,6 +187,10 @@ RULES = {
         "almost nobody has sent it to VirusTotal yet, so the silence of the antivirus engines proves nothing",
         "presque personne ne l'a encore envoyé à VirusTotal, donc le silence des antivirus ne prouve rien",
     ),
+    "closed_archive": (
+        "VirusTotal could not look inside this archive, so the silence of the antivirus engines proves nothing",
+        "VirusTotal n'a pas pu regarder dans cette archive, donc le silence des antivirus ne prouve rien",
+    ),
 }
 
 # Why something could not be read or recognised.
@@ -398,6 +402,12 @@ TEXTS = {
         "only {people} people have sent it to VirusTotal, so the silence of the antivirus engines proves nothing: "
         "https://www.virustotal.com/gui/file/{sha256}",
         "seulement {people} personnes l'ont envoyé à VirusTotal, donc le silence des antivirus ne prouve rien : "
+        "https://www.virustotal.com/gui/file/{sha256}",
+    ),
+    "content_closed": (
+        "VirusTotal could not look inside this archive, so the silence of the antivirus engines proves nothing: "
+        "https://www.virustotal.com/gui/file/{sha256}",
+        "VirusTotal n'a pas pu regarder dans cette archive, donc le silence des antivirus ne prouve rien : "
         "https://www.virustotal.com/gui/file/{sha256}",
     ),
     "content_trusted": (

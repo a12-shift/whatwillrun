@@ -26,6 +26,7 @@ class Reputation:
     sources: int = 0  # how many different people sent this file
     major: int = 0  # how many of the big engines report it
     sandboxes: int = 0  # how many sandboxes call it malicious after running it
+    closed: bool = False  # an archive, and VirusTotal saw nothing inside
     revoked: bool = False  # the certificate that signs it was taken back by its issuer
 
 
@@ -160,6 +161,8 @@ class VirusTotal:
             sandboxes=sum(
                 verdict.get("category") == "malicious" for verdict in (found.get("sandbox_verdicts") or {}).values()
             ),
+            closed="compressed" in (found.get("type_tags") or ())
+            and not any(str(tag).startswith("contains-") for tag in found.get("tags") or ()),
             revoked="revoked" in str((found.get("signature_info") or {}).get("verified", "")),
         )  # fmt: skip
 

@@ -52,8 +52,9 @@ class Step:
             return False
         if found and found.state in ("clean", "doubt"):
             # One or two engines out of sixty are wrong every day. And no detection at all proves
-            # nothing on a new file: malware sent once or twice often has none.
-            return found.engines >= 40 and (found.sources >= SOURCES or self.known_source)
+            # nothing on a new file, sent once or twice, or on an archive that no engine could open.
+            seen = found.sources >= SOURCES and not found.closed
+            return found.engines >= 40 and (seen or self.known_source)
         reported = self.registry >= SHARE_DETECTED or (found and found.state in ("malware", "detected"))
         return self.known_source and not reported
 
