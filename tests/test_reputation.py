@@ -1,7 +1,7 @@
 import pytest
 
 from web import FakeWeb
-from whatwillrun.reputation import VirusTotal
+from whatwillrun.reputation import VirusTotal, registry_address, registry_share
 
 HASH = "a" * 64
 URL = f"https://www.virustotal.com/api/v3/files/{HASH}"
@@ -127,3 +127,23 @@ def test_when_virustotal_does_not_answer(error, state):
 
 def test_the_key_never_shows():
     assert "secret" not in repr(VirusTotal(FakeWeb(), "secret"))
+
+
+def registry(*texts, status=0):
+    answers = [{"name": "x", "type": 16, "TTL": 900, "data": f'"{text}"'} for text in texts]
+    return FakeWeb({registry_address(HASH): {"Status": status, "Answer": answers}})
+
+
+def test_the_registry_says_how_many_engines_know_a_malware():
+    web = registry("1797277477 47")
+    assert registry_share(web, HASH) == 47
+    assert web.headers[registry_address(HASH)] == {"Accept": "application/dns-json"}
+    assert ("a" * 32 + "." + "a" * 32 + ".hash.cymru.com") in registry_address(HASH)
+
+
+def test_the_registry_has_nothing_to_say():
+    assert registry_share(registry(status=3), HASH) == 0
+    assert registry_share(FakeWeb(), HASH) == 0
+    assert registry_share(FakeWeb({registry_address(HASH): "<html>"}), HASH) == 0
+    assert registry_share(FakeWeb({registry_address(HASH): []}), HASH) == 0
+    assert registry_share(registry("something else"), HASH) == 0

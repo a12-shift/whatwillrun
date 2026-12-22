@@ -14,10 +14,10 @@ from urllib.parse import urljoin, urlsplit
 from . import languages
 from .fetch import Fetched, decode
 from .github import Asset, GitHub, Project
-from .model import SOURCES, Gap, Report, Signal, Step
+from .model import SHARE_DETECTED, SHARE_MALWARE, SOURCES, Gap, Report, Signal, Step
 from .normalize import clean
 from .pages import copied_commands, lure
-from .reputation import Reputation, VirusTotal, Web
+from .reputation import Reputation, VirusTotal, Web, registry_share
 from .rules import check_address, scan_text
 from .shell import only_text
 from .sniff import ARCHIVES, file_kind, list_archive, read_member, script_language
@@ -530,9 +530,15 @@ class Chain:
             return
         if self.lookups >= MAX_LOOKUPS:
             step.reputation = Reputation("limited")
-            return
-        self.lookups += 1
-        found = step.reputation = self.virustotal.look_up(step.sha256)
+        else:
+            self.lookups += 1
+            step.reputation = self.virustotal.look_up(step.sha256)
+        found = step.reputation
+        if found.state not in ("malware", "detected", "doubt", "clean"):
+            step.registry = registry_share(self.web, step.sha256)
+            rule = "known_malware" if step.registry >= SHARE_MALWARE else "detected"
+            if step.registry >= SHARE_DETECTED:
+                self._signal(rule, step, 0, f"{step.registry} % (Team Cymru)")
         detections = f"{found.malicious}/{found.engines} {found.family}".strip()
         if found.state == "malware":
             self._signal("known_malware", step, 0, detections)

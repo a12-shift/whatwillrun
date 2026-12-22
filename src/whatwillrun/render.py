@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import __version__
-from .messages import FLAGS, KINDS, REPUTATION, RULES, TEXTS, Speaker
+from .messages import CONCLUSIONS, FACTS, FLAGS, KINDS, REPUTATION, RULES, TEXTS, Speaker
 from .model import CHECK, NOTHING, STOP, Report, Signal, Step
 from .rules import NOTE
 from .rules import RULES as LEVELS
@@ -55,11 +55,13 @@ class _Page:
 
     def build(self) -> str:
         report = self.report
-        answer, _, rest = self.text(report.answer).partition(".")
+        answer, _, rest = self.text("lifted" if report.lifted else report.answer).partition(".")
         head = self.paint(f" {answer} ", _COLORS[report.answer]) if self.color else f"{answer}."
         self.lines.append(f"{head}{rest}")
         self.section("chain", self._steps())
+        self.section("why_stop", [self._signal(signal) for signal in report.lifted])
         self.section("why", [self._signal(signal) for signal in report.reasons[:10]])
+        self.section("closer_look", self._closer_look())
         shown = ("doubt", "never_seen", "rarely_seen")  # already written elsewhere
         notes = {s.rule: s for s in report.signals
                  if LEVELS[s.rule].level == NOTE and not s.elsewhere and s.rule not in shown}  # fmt: skip
@@ -67,8 +69,33 @@ class _Page:
         self.section("origin", self._origins())
         self.section("contacts", self._contacts())
         self.section("unchecked", self._unchecked())
-        self.section("advice", ["  " + self.text(f"advice_{report.answer}")])
+        self.section("advice", ["  " + self.text(self._advice())])
         return "\n".join(self.lines) + "\n"
+
+    def _advice(self) -> str:
+        """A program that several engines report deserves more than a word of caution."""
+        rules = {signal.rule for signal in self.report.reasons}
+        settled = {f.step for f in self.report.findings or () if f.conclusion == "false_alarm"}
+        reported = any(s.rule == "detected" and s.step not in settled for s in self.report.reasons)
+        if self.report.answer != CHECK or "detected" not in rules or not reported:
+            return f"advice_{self.report.answer}"
+        return "try_deep" if self.report.findings is None else "reported_unexplained"
+
+    def _closer_look(self) -> list[str]:
+        rows: list[str] = []
+        steps = {step.number: step for step in self.report.steps}
+        colon = " : " if self.speaker.place else ": "
+        for finding in self.report.findings or ():
+            step, found = steps[finding.step], steps[finding.step].reputation
+            rows.append(
+                f"  - {safe(step.name, 60)}{colon}{self.speaker.say(CONCLUSIONS, finding.conclusion)}."
+            )
+            family = f" ({safe(found.family, 40)})" if found and found.family else ""
+            values = {"major": found.major if found else 0, "sandboxes": found.sandboxes if found else 0}
+            rows += [
+                f"      {self.speaker.say(FACTS, fact, family=family, **values)}" for fact in finding.facts
+            ]
+        return [*rows, f"  {self.text('closer_limit')}"] if rows else []
 
     def _place(self, step: int, line: int) -> str:
         return self.text("step_line", step=step, line=line) if line else self.text("step", step=step)
@@ -200,7 +227,9 @@ def to_json(report: Report) -> str:
             found = item.reputation
             data["virustotal"] = {"state": found.state, "malicious": found.malicious, "engines": found.engines,
                                   "family": found.family, "sources": found.sources,
+                                  "major": found.major, "sandboxes": found.sandboxes,
                                   "revoked_certificate": found.revoked}  # fmt: skip
+            data["team_cymru"] = item.registry
         if item.project:
             data["project"] = {"name": item.project.name, "stars": item.project.stars,
                                "created": item.project.created, "followers": item.project.followers,
@@ -213,6 +242,14 @@ def to_json(report: Report) -> str:
                 "line": item.line, "evidence": item.evidence, "elsewhere": item.elsewhere,
                 "meaning": RULES[item.rule][0]}  # fmt: skip
 
+    closer: dict[str, Any] = {}
+    if report.findings is not None:
+        closer = {
+            "closer_look": [
+                {"step": f.step, "conclusion": f.conclusion, "facts": list(f.facts)} for f in report.findings
+            ],
+            "lifted": [signal(item) for item in report.lifted],
+        }
     return json.dumps(
         {
             "schema": 1,
@@ -225,7 +262,8 @@ def to_json(report: Report) -> str:
                 {"reason": gap.reason, "step": gap.step, "line": gap.line, "evidence": gap.evidence}
                 for gap in report.gaps
             ],
-        },
+        }
+        | closer,
         ensure_ascii=True,
         indent=2,
     )

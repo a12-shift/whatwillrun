@@ -9,6 +9,7 @@ import sys
 
 from . import __version__
 from .chain import Chain
+from .deep import study
 from .fetch import Fetcher
 from .github import GitHub
 from .languages import READERS
@@ -31,6 +32,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("what", nargs="*", help="a command between quotes, an address, owner/repo, a file or a "
                         "fingerprint; nothing or - to paste it")  # fmt: skip
+    parser.add_argument("--deep", action="store_true", help="look closer at what is reported: where it comes from, "
+                        "whether the antivirus engines agree; can lift a STOP that has an explanation")  # fmt: skip
     parser.add_argument("--json", action="store_true", help="print the full report as JSON")
     parser.add_argument("--lang", choices=LANGUAGES, help="language of the answer")
     parser.add_argument("--shell", choices=READERS, help="language of the command, when the guess is wrong")
@@ -61,13 +64,16 @@ def _pasted(speaker: Speaker) -> str:
     return "".join(lines)
 
 
-def check(target: Target, offline: bool = False, web: Web | None = None) -> Report:
+def check(target: Target, offline: bool = False, web: Web | None = None, deep: bool = False) -> Report:
     """Follow a target to the end. This is the function to call from Python."""
     web = web or Fetcher(offline=offline)
     keys = os.environ
     virustotal = VirusTotal(web, keys.get("VT_API_KEY") or keys.get("VIRUSTOTAL_API_KEY") or "")
     github = GitHub(web, keys.get("GITHUB_TOKEN") or keys.get("GH_TOKEN") or "")
-    return Chain(web, virustotal, github).follow(target)
+    report = Chain(web, virustotal, github).follow(target)
+    if deep:
+        study(report, github)
+    return report
 
 
 def main(arguments: list[str] | None = None, web: Web | None = None) -> int:
@@ -90,7 +96,7 @@ def main(arguments: list[str] | None = None, web: Web | None = None) -> int:
     if not options.offline and target.kind != "hash":
         print(speaker.say(TEXTS, "notice"), file=sys.stderr)
     try:
-        report = check(target, options.offline, web)
+        report = check(target, options.offline, web, options.deep)
     except OSError:
         print(speaker.say(TEXTS, "cannot_read", name=target.value), file=sys.stderr)
         return FAILED

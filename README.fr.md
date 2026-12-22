@@ -50,7 +50,7 @@ D'où ça vient
   - setup.example
 
 Pas vérifié
-  - 6. 7za.exe : je ne l'ai ni ouvert ni lancé, et personne ne le connaît : https://www.virustotal.com/gui/file/49b33cab77937532fd45e7ad1f43b30522bd249b12bd7206c0f6377416ba4dbe
+  - 6. 7za.exe : je ne l'ai ni ouvert ni lancé, et rien ne garantit ce qu'il contient : https://www.virustotal.com/gui/file/49b33cab77937532fd45e7ad1f43b30522bd249b12bd7206c0f6377416ba4dbe
   - 7. 1.exe : l'archive est protégée, ou d'un genre que je n'ouvre pas
 
 À faire
@@ -135,6 +135,7 @@ Pour savoir à quoi vous attendre avec un script que l'outil n'a jamais rencontr
 | Les sites écrits dans la commande et dans ses scripts | Une demande ordinaire, avec votre adresse IP et le nom du programme qui l'aurait faite (PowerShell, curl, un navigateur) | Toujours, sauf avec `--offline` |
 | GitHub | Le nom des projets rencontrés en chemin | Pareil |
 | VirusTotal | Des empreintes, jamais de fichier | Seulement si vous définissez `VT_API_KEY` |
+| [Team Cymru](https://hash.cymru.com/), par le DNS de Cloudflare | Les empreintes des programmes, jamais de fichier | Quand VirusTotal n'a pas de clé, plus de réponse pour la journée, ou n'a jamais vu le fichier |
 
 Rien d'autre ne quitte votre ordinateur et il n'y a pas de statistiques. Rien n'est écrit sur votre disque. Le propriétaire d'un piège peut voir que quelqu'un l'a regardé.
 

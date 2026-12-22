@@ -1,3 +1,4 @@
+import hashlib
 import io
 import zipfile
 
@@ -6,7 +7,7 @@ import pytest
 from web import FakeWeb
 from whatwillrun.chain import Chain
 from whatwillrun.github import GitHub
-from whatwillrun.reputation import Reputation, VirusTotal
+from whatwillrun.reputation import Reputation, VirusTotal, registry_address
 from whatwillrun.target import parse
 from wrapping import psobfuscator
 
@@ -170,6 +171,43 @@ def test_a_revoked_certificate_must_be_checked():
     report = told("clean", 0, 60, sources=500, revoked=True)
     assert report.answer == "check"
     assert rules(report) == {"revoked_certificate"}
+
+
+def without_virustotal(share, state="no_key"):
+    """The answer when VirusTotal says nothing and this share of engines is known to the registry."""
+    body = b"MZ" + bytes(300)
+    answer = {"Status": 0, "Answer": [{"type": 16, "data": f'"1797277477 {share}"'}]}
+    pages = {"https://a.example/x.exe": body, registry_address(hashlib.sha256(body).hexdigest()): answer}
+    return check(PROGRAM, pages, Engines(state))
+
+
+@pytest.mark.parametrize("state", ["no_key", "limited", "bad_key", "no_answer", "unknown"])
+def test_a_second_opinion_when_virustotal_does_not_answer(state):
+    report = without_virustotal(47, state)
+    assert report.answer == "stop"
+    assert [(s.rule, s.evidence) for s in report.reasons] == [("known_malware", "47 % (Team Cymru)")]
+
+
+def test_a_small_share_of_engines_does_not_stop():
+    assert without_virustotal(25).reasons[0].rule == "detected"
+    assert without_virustotal(25).answer == "check"
+    assert without_virustotal(10).reasons == []
+
+
+def test_the_second_opinion_counts_against_an_established_project():
+    url = "https://github.com/o/r/releases/download/v1/x.exe"
+    pages = established("o/r") | {
+        "https://api.github.com/repos/o/r/releases/tags/v1": {
+            "assets": [{"name": "x.exe", "size": 9_000_000, "digest": "sha256:" + "a" * 64}]
+        },
+        registry_address("a" * 64): {"Answer": [{"type": 16, "data": '"1797277477 25"'}]},
+    }
+    assert check(f"iwr {url} -OutFile x.exe; .\\x.exe", pages, Engines("no_key")).answer == "check"
+
+
+def test_no_second_opinion_when_virustotal_has_answered():
+    report = check(PROGRAM, {"https://a.example/x.exe": b"MZ"}, Engines("clean"))
+    assert not any("cymru" in url for url, _ in report.web.asked)
 
 
 def test_a_known_malware_is_enough():

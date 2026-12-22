@@ -1,19 +1,13 @@
 """Every harmless copy of an attack must be followed to its last step, and never be called fine."""
 
-import sys
-from pathlib import Path
-
 import pytest
+from attacks import ATTACKS
 
 from test_chain import Engines
 from web import FakeWeb
 from whatwillrun.chain import Chain
 from whatwillrun.github import GitHub
 from whatwillrun.target import parse
-
-sys.path.append(str(Path(__file__).parent.parent / "bench"))
-
-from attacks import ATTACKS
 
 
 @pytest.mark.parametrize("attack", ATTACKS, ids=lambda attack: attack.name)

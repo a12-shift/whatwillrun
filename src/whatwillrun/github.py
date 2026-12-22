@@ -63,6 +63,15 @@ class Project:
 
 
 @dataclass(frozen=True)
+class Origin:
+    """Who published a file, compared with the files published before."""
+
+    uploader: str = ""
+    same_hand: bool | None = None  # None when there is nothing to compare with
+    attested: bool = False  # GitHub signed that its own computers built it from the code
+
+
+@dataclass(frozen=True)
 class Command:
     text: str
     language: str
@@ -116,6 +125,46 @@ class GitHub:
             for item in data.get("assets") or ()
         ]
 
+    def origin(self, url: str) -> Origin:
+        """Compare who put a file in a release with who did it for the older ones."""
+        found = _ASSET.match(url)
+        if not found:
+            return Origin()
+        repository, tag, name = found[1], unquote(found[2] or ""), unquote(found[4])
+        text, _ = self._ask(f"/repos/{repository}/releases?per_page=30")
+        try:
+            releases = [release for release in json.loads(text or "[]") if isinstance(release, dict)]
+        except (ValueError, TypeError):
+            return Origin()
+        releases.sort(key=lambda release: str(release.get("published_at", "")), reverse=True)
+        places = [
+            place for place, release in enumerate(releases)
+            if (release.get("tag_name") == tag if tag else not release.get("prerelease"))
+        ]  # fmt: skip
+        files = [item for place in places[:1] for item in releases[place].get("assets") or ()
+                 if item.get("name") == name]  # fmt: skip
+        if not files:
+            return Origin()
+        uploader = _login(files[0])
+        before = {_login(item) for old in releases[places[0] + 1 :] for item in old.get("assets") or ()} - {
+            ""
+        }
+        proof, _ = self._json(f"/repos/{repository}/attestations/{files[0].get('digest')}")
+        same = uploader in before if uploader and before else None
+        return Origin(uploader, same, bool(proof.get("attestations")))
+
+    def better_known(self, repository: str, stars: int) -> str:
+        """Another project, much more followed, whose name this one takes: "owner/name (stars)"."""
+        words = [word for word in re.split(r"[-_.]", repository.rpartition("/")[2].lower()) if len(word) >= 4]
+        for word in words[:2]:
+            data, _ = self._json(f"/search/repositories?q={word}+in:name&sort=stars&per_page=5")
+            for item in data.get("items") or ():
+                name, count = str(item.get("full_name", "")), int(item.get("stargazers_count") or 0)
+                same = name.rpartition("/")[2].lower() == word and name.lower() != repository.lower()
+                if same and count >= max(100, 10 * stars):
+                    return f"{name} ({count})"
+        return ""
+
     def published(self, repository: str) -> list[Asset]:
         """The files of the last release that people would open."""
         endings = r"(?i)\.(exe|msi|msix|zip|7z|rar|dmg|pkg|deb|rpm|appimage|apk|jar|bat|cmd|ps1|sh|vsix|tar\.\w+|tgz)$"
@@ -141,6 +190,10 @@ class GitHub:
         """The commands that the README asks to run."""
         text, _ = self._ask(f"/repos/{repository}/readme", "application/vnd.github.raw+json")
         return readme_commands(text or "")
+
+
+def _login(item: dict[str, Any]) -> str:
+    return str((item.get("uploader") or {}).get("login", ""))
 
 
 def readme_commands(text: str) -> list[Command]:

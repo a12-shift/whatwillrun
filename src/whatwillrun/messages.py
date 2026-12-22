@@ -155,6 +155,10 @@ RULES = {
         "the GitHub account behind it has no followers and no other project",
         "le compte GitHub qui le publie n'a ni abonné ni autre projet",
     ),
+    "new_hand": (
+        "was published by an account that had never published a file of this project",
+        "a été publié par un compte qui n'avait jamais publié de fichier de ce projet",
+    ),
     "detected": (
         "is reported by several antivirus engines, without a precise name",
         "est signalé par plusieurs antivirus, sans nom précis",
@@ -172,6 +176,10 @@ RULES = {
     "page_for_browsers": (
         "the site shows an ordinary page to browsers",
         "le site montre une page ordinaire aux navigateurs",
+    ),
+    "better_known": (
+        "takes the name of a project that is much better known: make sure that this is the one you want",
+        "reprend le nom d'un projet bien plus connu : vérifiez que c'est bien celui que vous cherchez",
     ),
     "doubt": ("is reported by one or two antivirus engines", "est signalé par un ou deux antivirus"),
     "never_seen": ("has never been seen by VirusTotal", "n'a jamais été vu par VirusTotal"),
@@ -271,7 +279,72 @@ FLAGS = {
     "installed": ("installed, not run at once", "installé, pas lancé tout de suite"),
 }
 
+CONCLUSIONS = {
+    "malicious": ("malicious", "malveillant"),
+    "dangerous_tool": (
+        "a dangerous tool, but an honest one. Install it only if this is what you are looking for",
+        "outil dangereux, mais honnête. Ne l'installez que si c'est ce que vous cherchez",
+    ),
+    "false_alarm": ("a false alarm that can be explained", "fausse alerte, qui s'explique"),
+    "undecided": ("I cannot settle this", "je ne peux pas trancher"),
+}
+
+FACTS = {
+    "agree": (
+        "big antivirus engines that report it: {major} out of 11{family}",
+        "grands antivirus qui l'accusent : {major} sur 11{family}",
+    ),
+    "disagree": (
+        "big antivirus engines that report it: only {major} out of 11, and no two companies give it the same name",
+        "grands antivirus qui l'accusent : {major} sur 11 seulement, et aucun nom commun à deux entreprises",
+    ),
+    "own_name": (
+        "that name is the one of the project: they recognise the tool, not an intruder",
+        "ce nom est celui du projet : ils reconnaissent l'outil, pas un intrus",
+    ),
+    "sandboxes": (
+        "{sandboxes} sandboxes ran it and call it malicious",
+        "{sandboxes} bacs à sable l'ont lancé et le jugent malveillant",
+    ),
+    "same_hand": (
+        "the project is established, and the account that published this file had already published older versions",
+        "le projet est établi, et le compte qui a publié ce fichier avait déjà publié les versions précédentes",
+    ),
+    "attested": (
+        "the project is established, and GitHub certifies that it built this file from the code of the project",
+        "le projet est établi, et GitHub certifie avoir fabriqué ce fichier à partir du code du projet",
+    ),
+    "origin_unknown": (
+        "nothing proves that it comes from the authors of an established project",
+        "rien ne prouve qu'il vient des auteurs d'un projet établi",
+    ),
+    "no_virustotal": (
+        "without an answer from VirusTotal, I cannot explain the alarm, so the answer stays the same",
+        "sans réponse de VirusTotal, je ne peux pas expliquer l'alerte, donc la réponse ne change pas",
+    ),
+}
+
 TEXTS = {
+    "lifted": (
+        "CHECK FIRST. The STOP is lifted: each of its reasons has an explanation.",
+        "À VÉRIFIER. Le STOP est levé : chacune de ses raisons a une explication.",
+    ),
+    "why_stop": ("Why the quick check said STOP", "Pourquoi le mode rapide disait STOP"),
+    "closer_look": ("Closer look", "Examen poussé"),
+    "closer_limit": (
+        "I did not open the program. If the account of the authors was stolen, I cannot see it.",
+        "Je n'ai pas ouvert le programme. Si le compte des auteurs a été volé, je ne peux pas le voir.",
+    ),
+    "try_deep": (
+        "Several antivirus engines report it: do not run it as long as you do not know why. "
+        "whatwillrun --deep looks for the reason.",
+        "Plusieurs antivirus l'accusent : ne le lancez pas tant que vous ne savez pas pourquoi. "
+        "whatwillrun --deep cherche la raison.",
+    ),
+    "reported_unexplained": (
+        "Several antivirus engines report it and I found no explanation: do not run it.",
+        "Plusieurs antivirus l'accusent et je n'ai pas trouvé d'explication : ne le lancez pas.",
+    ),
     "stop": ("STOP. Do not run this.", "STOP. Ne lancez pas ça."),
     "check": ("CHECK FIRST. Something is left to verify.", "À VÉRIFIER. Il reste quelque chose à contrôler."),
     "nothing_found": (
@@ -305,7 +378,7 @@ TEXTS = {
     ),
     "content_unopened": (
         "I neither opened nor ran it, and nobody vouches for it: https://www.virustotal.com/gui/file/{sha256}",
-        "je ne l'ai ni ouvert ni lancé, et personne ne le connaît : https://www.virustotal.com/gui/file/{sha256}",
+        "je ne l'ai ni ouvert ni lancé, et rien ne garantit ce qu'il contient : https://www.virustotal.com/gui/file/{sha256}",
     ),
     "content_rare_one": (
         "only 1 person has sent it to VirusTotal, so the silence of the antivirus engines proves nothing: "

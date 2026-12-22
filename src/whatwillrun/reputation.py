@@ -23,6 +23,8 @@ class Reputation:
     family: str = ""
     names: tuple[str, ...] = ()
     sources: int = 0  # how many different people sent this file
+    major: int = 0  # how many of the big engines report it
+    sandboxes: int = 0  # how many sandboxes call it malicious after running it
     revoked: bool = False  # the certificate that signs it was taken back by its issuer
 
 
@@ -54,6 +56,24 @@ _SAME = {
     )
     for engine in group
 }  # fmt: skip
+
+
+def registry_address(fingerprint: str) -> str:
+    """Team Cymru keeps a free register of known malware, asked through the DNS. No key, no account."""
+    name = f"{fingerprint[:32]}.{fingerprint[32:]}.hash.cymru.com"
+    return f"https://cloudflare-dns.com/dns-query?name={name}&type=TXT"
+
+
+def registry_share(web: Web, fingerprint: str) -> int:
+    """The share of engines, out of 100, that report this file. 0 means that the register does not know it."""
+    page = web.get(registry_address(fingerprint), headers={"Accept": "application/dns-json"})
+    try:
+        answers = json.loads(page.text or "").get("Answer") or ()
+        texts = [str(answer["data"]) for answer in answers if answer["type"] == 16]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return 0
+    found = re.fullmatch(r'"?\d+ (\d{1,3})"?', texts[0]) if texts else None
+    return min(100, int(found[1])) if found else 0
 
 
 class VirusTotal:
@@ -98,6 +118,10 @@ class VirusTotal:
         return Reputation(
             state, malicious, engines, family, tuple(found.get("names") or ())[:3],
             sources=int(found.get("unique_sources") or 0),
+            major=major,
+            sandboxes=sum(
+                verdict.get("category") == "malicious" for verdict in (found.get("sandbox_verdicts") or {}).values()
+            ),
             revoked="revoked" in str((found.get("signature_info") or {}).get("verified", "")),
         )  # fmt: skip
 

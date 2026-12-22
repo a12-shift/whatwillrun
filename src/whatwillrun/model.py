@@ -8,6 +8,7 @@ from .github import Project
 from .reputation import Reputation
 
 STOP, CHECK, NOTHING = "stop", "check", "nothing_found"
+SHARE_MALWARE, SHARE_DETECTED = 40, 20  # engines out of 100, for the register of Team Cymru
 SOURCES = 10  # people who sent a file to VirusTotal, for its silence to mean something
 
 
@@ -36,6 +37,7 @@ class Step:
     reason: str = ""  # why its content was not read
     flags: frozenset[str] = frozenset()  # admin, hidden, background, installed
     reputation: Reputation | None = None
+    registry: int = 0  # share of engines that report it, according to Team Cymru, when VirusTotal is silent
     project: Project | None = None
     elsewhere: bool = False
     contacts: list[str] = field(default_factory=list)
@@ -49,7 +51,8 @@ class Step:
             # One or two engines out of sixty are wrong every day. And no detection at all proves
             # nothing on a new file: malware sent once or twice often has none.
             return found.engines >= 40 and (found.sources >= SOURCES or self.known_source)
-        return self.known_source and not (found and found.state in ("malware", "detected"))
+        reported = self.registry >= SHARE_DETECTED or (found and found.state in ("malware", "detected"))
+        return self.known_source and not reported
 
     @property
     def known_source(self) -> bool:
@@ -64,6 +67,15 @@ class Gap:
     evidence: str = ""
 
 
+@dataclass(frozen=True)
+class Finding:
+    """What the closer look concludes about a reported program."""
+
+    step: int
+    conclusion: str  # malicious, dangerous_tool, false_alarm or undecided
+    facts: tuple[str, ...] = ()
+
+
 @dataclass
 class Report:
     target: str
@@ -72,3 +84,5 @@ class Report:
     gaps: list[Gap] = field(default_factory=list)
     answer: str = NOTHING
     reasons: list[Signal] = field(default_factory=list)
+    findings: list[Finding] | None = None  # None without a closer look
+    lifted: list[Signal] = field(default_factory=list)  # reasons of a STOP that the closer look explained

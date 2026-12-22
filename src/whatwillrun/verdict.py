@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from .model import CHECK, NOTHING, STOP, Report, Signal, Step
 from .rules import NOTE, PROOF, RULES, SERIOUS
 
@@ -32,10 +34,14 @@ def known_copy(step: Step) -> bool:
     return "clone" in step.flags and step.project is not None and step.project.established
 
 
-def decide(report: Report) -> None:
-    """Fill in the answer and the signals that explain it."""
+def decide(report: Report, explained: Collection[int] = ()) -> None:
+    """Fill in the answer and the signals that explain it. `explained`: programs reported for a known reason."""
+    stopped = report.answer == STOP
+    set_aside = [s for s in report.signals if s.step in explained and RULES[s.rule].family == "reputation"]
     by_level: dict[str, list[Signal]] = {PROOF: [], SERIOUS: [], NOTE: []}
     for signal in report.signals:
+        if signal in set_aside:
+            continue
         by_level[RULES[signal.rule].level].append(signal)
     serious = by_level[SERIOUS]
     copies = {step.number for step in report.steps if known_copy(step)}
@@ -45,6 +51,7 @@ def decide(report: Report) -> None:
         report.answer = STOP
     elif (
         serious
+        or set_aside
         or gaps
         or any(unverified(step) and not missing_variant(step, report) for step in report.steps)
     ):
@@ -56,4 +63,8 @@ def decide(report: Report) -> None:
         reasons.setdefault(signal.rule, signal)
     if "runs_from_excluded_folder" in reasons:
         reasons.pop("antivirus_exclusion", None)  # already said by the stronger one
+    if stopped and report.answer != STOP:
+        report.lifted = [s for s in set_aside if RULES[s.rule].level != NOTE]
+    elif report.answer != STOP:
+        reasons |= {signal.rule: signal for signal in set_aside if RULES[signal.rule].level != NOTE}
     report.reasons = list(reasons.values())

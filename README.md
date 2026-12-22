@@ -135,6 +135,7 @@ Look at the "first try" rows to know what to expect from a script the tool has n
 | The sites written in the command and its scripts | An ordinary request, with your IP address and the name of the program that would ask for it (PowerShell, curl, a browser) | Always, except with `--offline` |
 | GitHub | The names of the projects met on the way | Same |
 | VirusTotal | Fingerprints, never files | Only if you set `VT_API_KEY` |
+| [Team Cymru](https://hash.cymru.com/), through the DNS of Cloudflare | Fingerprints of programs, never files | When VirusTotal has no key, no answer left for today or has never seen the file |
 
 Nothing else leaves your computer and there are no statistics. Nothing is written on your disk. The owner of a trap can see that somebody looked at it.
 

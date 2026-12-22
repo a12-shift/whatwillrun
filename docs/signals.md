@@ -59,6 +59,7 @@ Some honest installers do one of these. Few do two of different kinds.
 | `raw_address` | comes from a numeric address, without a site name | origin |
 | `file_drop` | comes from a site where anyone can drop a file | origin |
 | `owner_without_history` | the GitHub account behind it has no followers and no other project | origin |
+| `new_hand` | was published by an account that had never published a file of this project | origin |
 | `detected` | is reported by several antivirus engines, without a precise name | reputation |
 | `revoked_certificate` | is signed with a certificate that its issuer has taken back | reputation |
 | `mines_coins` | mines cryptocurrency | abuse |
@@ -76,6 +77,7 @@ Common in honest installers, but good to know before you start.
 | `plain_http` | travels without encryption (http) | origin |
 | `short_link` | is behind a shortened link | origin |
 | `page_for_browsers` | the site shows an ordinary page to browsers | evasion |
+| `better_known` | takes the name of a project that is much better known: make sure that this is the one you want | origin |
 | `doubt` | is reported by one or two antivirus engines | reputation |
 | `never_seen` | has never been seen by VirusTotal | reputation |
 | `rarely_seen` | almost nobody has sent it to VirusTotal yet, so the silence of the antivirus engines proves nothing | reputation |

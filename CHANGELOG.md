@@ -4,6 +4,8 @@
 
 - A program without any detection no longer counts as recognised when fewer than 10 people have sent it to VirusTotal, unless it comes from an established project. The installer of a real campaign got NOTHING FOUND this way.
 - "Known malware" now needs 5 of the 11 big engines, or 3 of them and a name shared by two companies. Engines of one company count once, and words that name nothing are ignored, with the list of [AVClass](https://github.com/malicialab/avclass). pe-sieve and restic no longer get STOP.
+- `--deep` looks closer at what is reported: whether the big engines agree, whether the name they give is the one of the project, and whether the file was published by the account that published the older ones. It can lift a STOP that has an explanation, and then answers CHECK FIRST. What is written in a script is never lifted.
+- When VirusTotal has no key, no answer or no knowledge of a file, the free register of Team Cymru is asked. No account is needed.
 - Says when a program is signed with a certificate that its issuer has taken back.
 
 ## 0.1.0
