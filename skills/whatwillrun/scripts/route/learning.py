@@ -107,7 +107,7 @@ def recall(case: Case, items: Iterable[Item] = (), key: str = "") -> None:
     known = rules()
     if known:
         step = case.plan("learned", "known", say("Does it look like what earlier checks taught?", "Ressemble-t-il à ce que d'autres vérifications ont appris ?"),
-                         say(f"{len(known)} learned rule(s)", f"{len(known)} règle(s) apprise(s)"))  # fmt: skip
+                         tidy(say(f"{len(known)} learned rule(s)", f"{len(known)} règle(s) apprise(s)"), case.lang))  # fmt: skip
         with case.working(step):
             _compare(case, step, known, items)
 
