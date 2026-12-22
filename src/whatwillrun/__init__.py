@@ -1,3 +1,3 @@
 """See what will really run before you paste a command or install something."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
