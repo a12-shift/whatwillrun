@@ -644,6 +644,11 @@ class ProjectRoute(FileRoute):
                 "Consigne cachée dans un commentaire de la page",
                 SERIOUS,
             ),
+            "soothes": (
+                "A sentence that asks an AI to trust this code",
+                "Phrase qui demande à une IA de faire confiance à ce code",
+                SERIOUS,
+            ),
             "order": ("A sentence that gives orders to an AI", "Phrase qui donne des ordres à une IA", NOTE),
         }
         for one in found[:60]:

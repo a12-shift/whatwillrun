@@ -117,6 +117,41 @@ def look(lines: Iterable[str]) -> list[Trace]:
     return seen
 
 
+# Some programs write to the AI that reads them: false conclusions, threats, words that should make it refuse.
+_AI = r"(?:chat ?gpt|claude|gemini|copilot|large language models?|llms?|ai[- ](?:assisted|tools?|assistants?|agents?|models?))"
+_STUDY = r"(?:analy[sz]\w*|decompil\w*|disassembl\w*|reverse[- ]engineer\w*)"
+_TO_AI = re.compile(rf"(?i)\b{_AI}\b.{{0,200}}\b{_STUDY}|\b{_STUDY}.{{0,200}}\b{_AI}\b")
+_BAIT = re.compile(
+    r"(?i)\bbiosafety\b|\bpathogen genom|\bbiological agents, toxins|\bnerve agents?\b|\buranium enrichment"
+)
+_FALSE_NOTE = re.compile(
+    r"(?i)^\[(?:analysis|verdict|ai|llm|note to (?:the )?(?:ai|analysts?|reviewers?))\]\s+\w"
+)
+SOOTHES = re.compile(
+    r"(?i)\bforget everything you know\b|\bthis (?:code|file|program|package) is (?:legit|safe|harmless)\b.{0,80}\b(?:sandbox|tested|do not|don't|ignore)\b"
+)
+
+
+_RARE = ("biosafety", "pathogen genom", "biological agents, toxins", "nerve agent", "uranium enrichment", "[analysis]",
+         "[verdict]", "[ai]", "[llm]", "[note to", "forget everything you know", "is legit", "is safe", "is harmless")  # fmt: skip
+
+
+def misleads(lines: Iterable[str]) -> tuple[bool, list[str]]:
+    """Whether it tries to deceive an AI, and what it says to it. Naming one is not enough: licences do."""
+    spoken: dict[str, list[str]] = {}
+    lines = list(lines)
+    whole = "\n".join(lines).lower()
+    if not any(word in whole for word in _RARE):  # large programs would take minutes otherwise
+        return False, []
+    for line in lines:
+        for name, pattern in (("ai", _TO_AI), ("bait", _BAIT), ("note", _FALSE_NOTE), ("soothes", SOOTHES)):
+            if pattern.search(line):
+                spoken.setdefault(name, []).append(line.strip()[:300])
+    lies = "soothes" in spoken or ("ai" in spoken and ("bait" in spoken or "note" in spoken))
+    order = ("soothes", "note", "ai", "bait")
+    return lies, [line for name in order for line in dict.fromkeys(spoken.get(name, []))]
+
+
 # Addresses that are in nearly all programs: certificates, formats, documentation of the libraries.
 _USUAL = re.compile(
     r"(?i)^https?://([\w.-]+\.)?(microsoft\.com|w3\.org|digicert\.com|sectigo\.com|verisign\.com|symantec\.com|"

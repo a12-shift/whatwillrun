@@ -6,6 +6,7 @@
 - The check is visible while it runs: a panel beside the conversation shows each step, the tool or the source used and its answer. `/route` brings it back. A page keeps the whole route, what could not be checked and what left the computer.
 - The plugin uses existing tools in fixed versions, compared with their fingerprints: Detect It Easy, 7-Zip, YARA Forge, capa, FLOSS, ILSpy and the rules of GuardDog.
 - No key and no account are needed. VirusTotal is optional, with an identity of your own.
+- Says when a program or a package writes to the AI that examines it, to deceive it: false conclusions, words chosen to make it refuse. No false alarm on 1,499 ordinary programs, 6,000 files of code and 12 programs of AI applications.
 - Claude can set aside a sign that is not a proof only by writing the reason, which the report shows.
 - Fixes the requests to sites that check their own name strictly: the usual port was added to it, and some answered with another page.
 

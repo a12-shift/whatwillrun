@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
+from .traces import SOOTHES
+
 
 @dataclass(frozen=True)
 class Start:
@@ -166,7 +168,7 @@ _FOR_AI = re.compile(
 
 @dataclass(frozen=True)
 class Hidden:
-    what: str  # tags, selectors, zero, backwards, comment or order
+    what: str  # tags, selectors, zero, backwards, comment, order or soothes
     path: str
     line: int
     text: str
@@ -201,6 +203,11 @@ def hidden(files: dict[str, str]) -> list[Hidden]:
                     found.append(
                         Hidden("comment", path, _line(text, match.start()), " ".join(match[1].split())[:200])
                     )
+        if _is_code(path):
+            for match in SOOTHES.finditer(text):
+                found.append(
+                    Hidden("soothes", path, _line(text, match.start()), _around(text, match.start()))
+                )
         if _FOR_AI.search(path):
             for match in _ORDERS.finditer(text):
                 found.append(Hidden("order", path, _line(text, match.start()), _around(text, match.start())))

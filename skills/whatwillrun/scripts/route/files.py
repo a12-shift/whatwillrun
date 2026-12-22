@@ -797,6 +797,10 @@ class FileRoute:
                 self.unread.add(item.number)
             if len(lines) < SHOWN:
                 words = rules.abilities(told, self.case.lang)
+                claimed = [told.told.get(key, "") for key in ("FileDescription", "CompanyName")]
+                if item.number == 1 and any(claimed):  # anybody can write what they want there
+                    who = ", ".join(filter(None, claimed))
+                    words.insert(0, say(f"calls itself “{who}”", f"se présente comme « {who} »"))
                 name = f"{Path(item.name).name} : " if len(self.items) > 1 else ""
                 lines.append(name + (", ".join(words) or say("nothing remarkable", "rien de notable")))
         step.result = " · ".join(lines)
@@ -808,6 +812,7 @@ class FileRoute:
         say = self.case.say
         everything: dict[str, list[dict[str, str]]] = {}
         found_links: set[str] = set()
+        spoken: dict[str, list[str]] = {}
         for item in self.items:
             if item.kind in ("image", "sound", "video", "font", "empty") or item.name.startswith("modules/"):
                 continue
@@ -817,15 +822,28 @@ class FileRoute:
                 else rules.decode(item.data).splitlines()
             )
             seen = traces.look([*text, item.notes.get("modules", "")])
+            lies, said = traces.misleads(text)
+            if lies:
+                spoken[item.name] = said
+                quote = " / ".join(f"« {one[:110]} »" for one in said[:2])
+                self.case.find(SERIOUS, "deceives", say(
+                    f"It writes to the AI that examines it, to deceive it: {quote}",
+                    f"Il écrit à l'IA qui l'examine, pour la tromper : {quote}"), step, item.name)  # fmt: skip
             found_links.update(traces.addresses(text)[:200])
             if seen:
                 everything[item.name] = [asdict(one) for one in seen]
         self.links += sorted(found_links)[:200]
         self.case.keep("traces.json", json.dumps(everything, ensure_ascii=False, indent=1))
         self.case.keep("addresses.txt", "\n".join(sorted(found_links)))
-        step.result = rules.judge_traces(self.case, step, everything) or say(
-            "no known trace", "aucune trace connue"
-        )
+        told = rules.judge_traces(self.case, step, everything)
+        if spoken:
+            self.case.keep(
+                "written-for-ai.txt", "\n\n".join("\n".join([name, *said]) for name, said in spoken.items())
+            )
+            told = say("text written to deceive an AI", "texte écrit pour tromper une IA") + (
+                f" · {told}" if told else ""
+            )
+        step.result = told or say("no known trace", "aucune trace connue")
 
     def _scripts(self, step: Step) -> None:
         """PowerShell, batch and shell are followed line by line. For the others, GuardDog shows Claude where to read."""
