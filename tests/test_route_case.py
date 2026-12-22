@@ -3,8 +3,11 @@
 import argparse
 import io
 import json
+import os
+import subprocess
 import sys
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -173,3 +176,32 @@ def test_the_links_of_an_archive_stay_inside(tmp_path):
     assert (tmp_path / "in/app/link").resolve() == (tmp_path / "in/app/real").resolve()
     assert not (tmp_path / "in/app/away").is_symlink()
     assert (tmp_path / "in/app/real").stat().st_mode & 0o100
+
+
+def test_a_path_with_an_accent_is_found_and_a_wrong_one_is_said(tmp_path):
+    place = tmp_path / "dossier é" / "notes.txt"
+    place.parent.mkdir()
+    place.write_text("bonjour")
+    environment = {**os.environ, "WHATWILLRUN_HOME": str(tmp_path), "CLAUDE_CODE_SESSION_ID": ""}
+    environment.pop("PYTHONUTF8", None)
+
+    def show(text):
+        return subprocess.run(
+            [sys.executable, str(Path(check.__file__)), "run"],
+            input=text.encode(),
+            env=environment,
+            capture_output=True,
+        )
+
+    told = show(str(place.with_name("autre.txt")))
+    assert told.returncode == 3 and "autre.txt" in told.stderr.decode()
+    probe = "import io,sys; sys.argv=['check.py','run']; import runpy; from route import commands; commands.recognise = lambda text: sys.exit(int(text.strip().endswith('notes.txt') and 'é' in text) + 40)"
+    path = os.pathsep.join([str(Path(check.__file__).parent), str(Path(check.__file__).parents[3] / "src")])
+    code = f"{probe}; runpy.run_path({str(Path(check.__file__))!r}, run_name='__main__')"
+    ran = subprocess.run(
+        [sys.executable, "-c", code],
+        input=str(place).encode(),
+        env=environment | {"PYTHONPATH": path},
+        capture_output=True,
+    )
+    assert ran.returncode == 41, ran.stderr.decode()

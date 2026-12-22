@@ -487,6 +487,10 @@ TEXTS = {
         "Le contrôle lui-même a échoué ({error}). Cela ne dit rien de la commande. "
         "Merci de le signaler : https://github.com/a12-shift/whatwillrun/issues",
     ),
+    "missing": (
+        "There is no file {name}. Nothing was checked: look at the path.",
+        "Il n'y a pas de fichier {name}. Rien n'a été vérifié : regardez le chemin.",
+    ),
     "cannot_read": ("Cannot read {name}.", "Impossible de lire {name}."),
 }
 

@@ -32,6 +32,10 @@ _COMMANDS = re.compile(
     r"brew|apt(-get)?|dnf|yum|pacman|winget|scoop|choco|docker|podman|git|claude|code|make|eval|source|echo)\s"
 )
 
+_PROGRAMS = ("exe|msi|msix|scr|com|pif|dll|sys|bat|cmd|ps1|vbs|vbe|jse?|wsf|hta|lnk|jar|apk|dmg|pkg|deb|rpm|"
+             "appimage|sh|py|vsix|crx|xpi")  # fmt: skip
+_DOCUMENTS = ("pdf|doc[xm]?|xls[xm]?|ppt[xm]?|rtf|one|eml|msg|html?|svg|chm|url|txt|zip|rar|7z|tar|t?gz|xz|cab|"
+              "iso|img|jpe?g|png|mp[34]")  # fmt: skip
 
 PROMPTS = (
     (r"\s*PS(?: [^>\n]*)?>\s*", "powershell"),
@@ -110,10 +114,28 @@ def _staging(command: str) -> list[Note]:
     return notes
 
 
-def _is_file(text: str) -> bool:
+def missing(text: str) -> bool:
+    """Somebody gave the path of a file and nothing is there. Read as a command, it would look harmless."""
+    bare = text.strip().strip("\"'")
+    if not bare or re.search(r"[\n|;&<>`$]", bare) or _is_file(bare) or _is_file(bare, folder=True):
+        return False
+    first, _, rest = bare.partition(" ")
+    if not re.match(r"[A-Za-z]:[\\/]|\\\\|~[\\/]|\.{0,2}[\\/]|%\w+%[\\/]", bare):
+        if rest:  # "facture (1).pdf", but not "start setup.exe"
+            known = _COMMANDS.search(bare) or guess_language(bare) != "shell"
+            return not known and bool(re.search(rf"(?i)\.({_DOCUMENTS})$", bare))
+        return bool(re.fullmatch(rf"(?i)[^/\\:]+\.({_PROGRAMS}|{_DOCUMENTS})", bare))
+    if not rest:
+        return True
+    run = re.search(r"\s([-/]\w|https?:)", bare) or re.search(rf"(?i)\.({_PROGRAMS})$", first)
+    return not run and not re.match(r"/(usr|s?bin|opt)/", bare) and bool(re.search(r"\.\w{1,8}$", bare))
+
+
+def _is_file(text: str, folder: bool = False) -> bool:
     try:
-        return Path(text).expanduser().is_file()
-    except (OSError, ValueError):
+        place = Path(text).expanduser()
+        return place.is_dir() if folder else place.is_file()
+    except (OSError, ValueError, RuntimeError):
         return False
 
 

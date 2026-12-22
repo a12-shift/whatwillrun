@@ -119,3 +119,8 @@ def test_reading_a_command_does_not_run_it(run, tmp_path):
     for command in (f"echo x > {witness}", f"New-Item {witness}", f'cmd /c "echo x > {witness}"'):
         run(command)
     assert not witness.exists()
+
+
+def test_a_wrong_path_is_said_and_gets_no_answer(run):
+    code, out, err = run("C:/nowhere/outil é.exe")
+    assert code == cli.FAILED and not out and "outil é.exe" in err

@@ -43,6 +43,7 @@ from route import commands, files, links, projects, rules, sources, tools  # noq
 from route.case import DONE, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
 from route.keys import key  # noqa: E402
 from route.report import page, summary  # noqa: E402
+from whatwillrun import target as reader  # noqa: E402
 
 MARKS = {"plain": " ", "odd": "?", "bad": "!"}
 
@@ -73,6 +74,9 @@ def main() -> int:
 
 def _run(options: argparse.Namespace) -> int:
     given = " ".join(options.words) or sys.stdin.read()
+    if reader.missing(given):
+        print(f"There is no file {given.strip()}. Nothing was checked: look at the path.", file=sys.stderr)
+        return 3
     target = commands.recognise(given)
     if not target.value:
         print(
@@ -289,6 +293,6 @@ def _language() -> str:
 
 
 if __name__ == "__main__":
-    for stream in (sys.stdout, sys.stderr):
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # Windows reads what is piped in its own old alphabet
         stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     sys.exit(main())

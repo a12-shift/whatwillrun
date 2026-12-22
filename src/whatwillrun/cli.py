@@ -18,7 +18,7 @@ from .messages import INFECTED, LANGUAGES, TEXTS, Speaker
 from .model import CHECK, NOTHING, STOP, Report
 from .render import to_json, to_text
 from .reputation import MalwareBazaar, VirusTotal, Web
-from .target import Target, parse
+from .target import Target, missing, parse
 
 EXIT_CODES = {NOTHING: 0, CHECK: 1, STOP: 2}
 FAILED = 3
@@ -94,6 +94,9 @@ def main(arguments: list[str] | None = None, web: Web | None = None) -> int:
     if not text.strip():
         print(speaker.say(TEXTS, "empty"), file=sys.stderr)
         return FAILED
+    if not options.shell and missing(text):
+        print(speaker.say(TEXTS, "missing", name=text.strip()), file=sys.stderr)
+        return FAILED
     target = parse(text, options.shell or "")
     if not options.offline and target.kind != "hash":
         print(speaker.say(TEXTS, "notice"), file=sys.stderr)
@@ -114,7 +117,7 @@ def main(arguments: list[str] | None = None, web: Web | None = None) -> int:
 
 
 def entry() -> None:
-    for stream in (sys.stdout, sys.stderr):
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # Windows reads what is piped in its own old alphabet
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     try:

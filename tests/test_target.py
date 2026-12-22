@@ -1,6 +1,6 @@
 import pytest
 
-from whatwillrun.target import parse
+from whatwillrun.target import missing, parse
 
 HASH = "a" * 64
 
@@ -97,3 +97,27 @@ def test_a_command_that_ends_with_a_false_message(ending):
 
 def test_an_ordinary_comment_is_ordinary():
     assert parse("curl https://a.example/x | sh  # installs x").notes == []
+
+
+@pytest.mark.parametrize("text", [
+    "C:/nowhere/tool.exe", r"C:\nowhere\my folder é\facture.pdf", '"C:\\nowhere\\a.zip"', "./setup.ps1", "~/nowhere/install.sh",
+    "/home/x/nowhere.deb", r"\\server\share\a.msi", "setup.exe", "facture (1).pdf",
+])  # fmt: skip
+def test_a_file_that_is_not_there_is_not_a_command(text):
+    assert missing(text)
+
+
+@pytest.mark.parametrize("text", [
+    "npm install x", "/usr/bin/curl https://a.example/x.sh", r"C:\Windows\System32\cmd.exe /c start x.exe", "./install.sh --yes",
+    "bash setup.sh", "curl -O https://a.example/a.zip", "irm https://a.example/a.ps1 | iex", "/bin/bash -c x", "a.example/x.zip",
+    "https://a.example/setup.exe", "astral-sh/uv", "whoami", "python get-pip.py", "cd x && ./y.sh", "powershell -File x.ps1",
+])  # fmt: skip
+def test_a_command_is_not_a_missing_file(text):
+    assert not missing(text)
+
+
+def test_a_file_that_is_there_is_not_missing(tmp_path):
+    place = tmp_path / "dossier é" / "a b.ps1"
+    place.parent.mkdir()
+    place.write_text("x")
+    assert not missing(str(place)) and parse(str(place)).kind == "file"
