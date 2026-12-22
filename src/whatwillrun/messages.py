@@ -294,6 +294,10 @@ CONCLUSIONS = {
 }
 
 FACTS = {
+    "sample": (
+        "MalwareBazaar, which only keeps confirmed malware, has this very file{sample}",
+        "MalwareBazaar, qui ne garde que des malwares confirmés, a exactement ce fichier{sample}",
+    ),
     "agree": (
         "big antivirus engines that report it: {major} out of 11{family}",
         "grands antivirus qui l'accusent : {major} sur 11{family}",
@@ -409,6 +413,8 @@ TEXTS = {
         "VirusTotal limite le nombre de questions (4 par minute, 500 par jour avec une clé gratuite) : réessayez plus tard.",
     ),
     "bad_key": ("VirusTotal refused the key.", "VirusTotal a refusé la clé."),
+    "bazaar_bad_key": ("MalwareBazaar refused the key.", "MalwareBazaar a refusé la clé."),
+    "in_bazaar": ("known to MalwareBazaar", "connu de MalwareBazaar"),
     "github_limited": (
         "GitHub limits the number of questions: set GITHUB_TOKEN or try again in an hour.",
         "GitHub limite le nombre de questions : définissez GITHUB_TOKEN ou réessayez dans une heure.",

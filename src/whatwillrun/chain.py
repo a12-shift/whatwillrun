@@ -17,7 +17,7 @@ from .github import Asset, GitHub, Project
 from .model import SHARE_DETECTED, SHARE_MALWARE, SOURCES, Gap, Report, Signal, Step
 from .normalize import clean
 from .pages import copied_commands, lure
-from .reputation import Reputation, VirusTotal, Web, registry_share
+from .reputation import MalwareBazaar, Reputation, VirusTotal, Web, registry_share
 from .rules import check_address, scan_text
 from .shell import only_text
 from .sniff import ARCHIVES, file_kind, list_archive, read_member, script_language
@@ -51,8 +51,8 @@ _PROGRAM_NAME = re.compile(
 
 
 class Chain:
-    def __init__(self, web: Web, virustotal: VirusTotal, github: GitHub):
-        self.web, self.virustotal, self.github = web, virustotal, github
+    def __init__(self, web: Web, virustotal: VirusTotal, github: GitHub, bazaar: MalwareBazaar | None = None):
+        self.web, self.virustotal, self.github, self.bazaar = web, virustotal, github, bazaar
         self.report = Report("")
         self.done: dict[tuple[str, str], Step] = {}
         self.passwords: dict[str, str] = {}
@@ -541,7 +541,12 @@ class Chain:
             self.lookups += 1
             step.reputation = self.virustotal.look_up(step.sha256)
         found = step.reputation
-        if found.state not in ("malware", "detected", "doubt", "clean"):
+        if self.bazaar and found.state != "malware":
+            step.sample = self.bazaar.look_up(step.sha256)
+            if step.confirmed:
+                name = step.sample.family
+                self._signal("known_malware", step, 0, f"{name} (MalwareBazaar)" if name else "MalwareBazaar")
+        if not step.confirmed and found.state not in ("malware", "detected", "doubt", "clean"):
             step.registry = registry_share(self.web, step.sha256)
             rule = "known_malware" if step.registry >= SHARE_MALWARE else "detected"
             if step.registry >= SHARE_DETECTED:

@@ -1,7 +1,7 @@
 import pytest
 
 from web import FakeWeb
-from whatwillrun.reputation import VirusTotal, registry_address, registry_share
+from whatwillrun.reputation import BAZAAR, MalwareBazaar, Sample, VirusTotal, registry_address, registry_share
 
 HASH = "a" * 64
 URL = f"https://www.virustotal.com/api/v3/files/{HASH}"
@@ -147,3 +147,59 @@ def test_the_registry_has_nothing_to_say():
     assert registry_share(FakeWeb({registry_address(HASH): "<html>"}), HASH) == 0
     assert registry_share(FakeWeb({registry_address(HASH): []}), HASH) == 0
     assert registry_share(registry("something else"), HASH) == 0
+
+
+QUESTION = f"{BAZAAR}?query=get_info&hash={HASH}"
+
+
+def bazaar(page, key="secret"):
+    web = FakeWeb({QUESTION: page} if page is not None else {})
+    return MalwareBazaar(web, key).look_up(HASH), web
+
+
+def sample(**fields):
+    return {"query_status": "ok", "data": [{"sha256_hash": HASH, "signature": "PureRAT"} | fields]}
+
+
+def test_a_sample_of_malwarebazaar():
+    found, web = bazaar(sample())
+    assert found == Sample("malware", "PureRAT")
+    assert web.headers[QUESTION] == {"Auth-Key": "secret"}
+
+
+def test_a_sample_without_a_name_is_still_malware():
+    assert bazaar(sample(signature=None))[0] == Sample("malware", "")
+
+
+def test_a_file_that_malwarebazaar_does_not_have():
+    assert bazaar({"query_status": "hash_not_found"})[0] == Sample("unknown")
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        None,
+        "<html>",
+        [],
+        {"query_status": "ok"},
+        {"query_status": "ok", "data": []},
+        {"query_status": "ok", "data": ["x"]},
+        sample(sha256_hash="b" * 64),  # the answer to another question
+    ],
+)
+def test_an_answer_of_malwarebazaar_that_makes_no_sense(page):
+    assert bazaar(page)[0] == Sample("no_answer")
+
+
+@pytest.mark.parametrize(
+    ("error", "state"),
+    [("http_401", "bad_key"), ("http_403", "bad_key"), ("offline", "offline"), ("http_502", "no_answer")],
+)
+def test_when_malwarebazaar_does_not_answer(error, state):
+    assert bazaar(Exception(error))[0] == Sample(state)
+
+
+def test_malwarebazaar_is_not_asked_without_a_key():
+    found, web = bazaar(sample(), key="")
+    assert (found, web.asked) == (Sample("no_key"), [])
+    assert "secret" not in repr(MalwareBazaar(FakeWeb(), "secret"))

@@ -114,7 +114,7 @@ Some things never reassure it, because I measured that malware has them too: a v
 - PowerShell, sh and bash, and batch files. The scripts are never run: the tool works out the variables, the conditions, the functions and what `sed`, `grep` or `awk` would print, then follows the addresses it finds.
 - Code hidden in base64, gzip, XOR, AES or numbers, and commands cut in pieces to escape a search.
 - Pages that fill your clipboard and ask for "Windows + R" (ClickFix), mshta, DNS and finger tricks, programs loaded in memory.
-- Programs and archives. It compares their fingerprint with VirusTotal if you give it a key, or with the free register of Team Cymru, and shows how old and how followed the GitHub project is.
+- Programs and archives. It compares their fingerprint with VirusTotal and MalwareBazaar if you give it their keys, or with the free register of Team Cymru, and shows how old and how followed the GitHub project is.
 
 All the signals, with their weight, are in [docs/signals.md](docs/signals.md).
 
@@ -147,11 +147,12 @@ Look at the "first try" rows to know what to expect from a script the tool has n
 | The sites written in the command and its scripts | An ordinary request, with your IP address and the name of the program that would ask for it (PowerShell, curl, a browser) | Always, except with `--offline` |
 | GitHub | The names of the projects met on the way. With `--deep`, a search for projects of the same name | Same |
 | VirusTotal | Fingerprints, never files | Only if you set `VT_API_KEY` |
+| [MalwareBazaar](https://bazaar.abuse.ch/), a collection of confirmed malware | Fingerprints of programs, never files | Only if you set `ABUSECH_AUTH_KEY`, when VirusTotal has not already recognised a malware |
 | [Team Cymru](https://hash.cymru.com/), through the DNS of Cloudflare | Fingerprints of programs, never files | When VirusTotal has no key, no answer left for today or has never seen the file |
 
 Nothing else leaves your computer and there are no statistics. Nothing is written on your disk. The owner of a trap can see that somebody looked at it.
 
-Both keys are free and optional, and are read from the environment: `VT_API_KEY` for [VirusTotal](https://docs.virustotal.com/docs/please-give-me-an-api-key), `GITHUB_TOKEN` to ask GitHub more than 60 questions an hour.
+The three keys are free and optional, and are read from the environment: `VT_API_KEY` for [VirusTotal](https://docs.virustotal.com/docs/please-give-me-an-api-key), `ABUSECH_AUTH_KEY` for [MalwareBazaar](https://auth.abuse.ch/) (its rules only allow a non-commercial use), `GITHUB_TOKEN` to ask GitHub more than 60 questions an hour.
 
 ## With Claude Code
 

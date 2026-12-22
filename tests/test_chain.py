@@ -7,7 +7,7 @@ import pytest
 from web import FakeWeb
 from whatwillrun.chain import Chain
 from whatwillrun.github import GitHub
-from whatwillrun.reputation import Reputation, VirusTotal, registry_address
+from whatwillrun.reputation import BAZAAR, MalwareBazaar, Reputation, VirusTotal, registry_address
 from whatwillrun.target import parse
 from wrapping import psobfuscator
 
@@ -208,6 +208,59 @@ def test_the_second_opinion_counts_against_an_established_project():
 def test_no_second_opinion_when_virustotal_has_answered():
     report = check(PROGRAM, {"https://a.example/x.exe": b"MZ"}, Engines("clean"))
     assert not any("cymru" in url for url, _ in report.web.asked)
+
+
+def with_bazaar(known, engines=None, text=None, pages=None):
+    """The answer when MalwareBazaar knows, or does not know, the program of the command."""
+    body = b"MZ" + bytes(300)
+    digest = hashlib.sha256(body).hexdigest() if pages is None else "a" * 64
+    answer = {"query_status": "hash_not_found"}
+    if known is not None:
+        answer = {"query_status": "ok", "data": [{"sha256_hash": digest, "signature": known}]}
+    web = FakeWeb(
+        (pages or {"https://a.example/x.exe": body}) | {f"{BAZAAR}?query=get_info&hash={digest}": answer}
+    )
+    chain = Chain(web, engines or Engines("clean"), GitHub(web), MalwareBazaar(web, "secret"))
+    report = chain.follow(parse(text or PROGRAM))
+    report.web = web
+    return report
+
+
+@pytest.mark.parametrize("state", ["clean", "doubt", "detected", "unknown", "limited", "no_key"])
+def test_a_sample_of_malwarebazaar_is_enough(state):
+    report = with_bazaar("PureRAT", Engines(state))
+    assert report.answer == "stop"
+    known = next(s for s in report.reasons if s.rule == "known_malware")
+    assert known.evidence == "PureRAT (MalwareBazaar)"
+    assert not any("cymru" in url for url, _ in report.web.asked)
+
+
+def test_a_sample_without_a_name():
+    assert with_bazaar("").reasons[0].evidence == "MalwareBazaar"
+
+
+def test_the_silence_of_malwarebazaar_proves_nothing():
+    assert with_bazaar(None).answer == "nothing_found"
+    assert with_bazaar(None, Engines("unknown")).answer == "check"
+    assert any("cymru" in url for url, _ in with_bazaar(None, Engines("unknown")).web.asked)
+
+
+def test_malwarebazaar_is_not_asked_when_virustotal_has_settled_it():
+    report = with_bazaar("PureRAT", Engines("malware"))
+    assert not any(BAZAAR in url for url, _ in report.web.asked)
+    assert [s.rule for s in report.signals].count("known_malware") == 1
+
+
+def test_an_established_project_does_not_excuse_a_sample():
+    url = "https://github.com/o/r/releases/download/v1/x.exe"
+    pages = established("o/r") | {
+        "https://api.github.com/repos/o/r/releases/tags/v1": {
+            "assets": [{"name": "x.exe", "size": 9_000_000, "digest": "sha256:" + "a" * 64}]
+        },
+    }
+    report = with_bazaar("PureRAT", text=f"iwr {url} -OutFile x.exe; .\\x.exe", pages=pages)
+    assert report.answer == "stop"
+    assert not next(step for step in report.steps if step.kind == "program").verified
 
 
 def test_a_known_malware_is_enough():

@@ -11,6 +11,7 @@ class Site:
     def __init__(self, pages):
         self.pages = dict(pages)
         self.requests = []
+        self.forms = []
         site = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -32,6 +33,10 @@ class Site:
                 self.end_headers()
                 with contextlib.suppress(OSError):
                     self.wfile.write(body)
+
+            def do_POST(self):
+                site.forms.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
+                self.do_GET()
 
             def log_message(self, *args):
                 pass

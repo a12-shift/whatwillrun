@@ -8,7 +8,7 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 
 - A script that manages to run something, to write on the disk, or to reach the local network through the tool.
 - A page that sends text able to act on the terminal of the reader.
-- A key (`VT_API_KEY`, `GITHUB_TOKEN`) sent to another site than its own, or shown.
+- A key (`VT_API_KEY`, `ABUSECH_AUTH_KEY`, `GITHUB_TOKEN`) sent to another site than its own, or shown.
 - A script that makes the tool answer NOTHING FOUND by breaking it. A failure must give CHECK FIRST.
 
 ## How the tool protects itself

@@ -11,7 +11,7 @@ from whatwillrun.chain import Chain
 from whatwillrun.deep import study
 from whatwillrun.github import GitHub
 from whatwillrun.render import to_json, to_text
-from whatwillrun.reputation import Reputation
+from whatwillrun.reputation import BAZAAR, MalwareBazaar, Reputation
 from whatwillrun.target import parse
 
 HASH = "a" * 64
@@ -39,10 +39,14 @@ def pages(uploaders=("bot", "bot"), attested=False, stars=9000, **owner):
     return found
 
 
-def look(known, web_pages=None, command=COMMAND):
+def look(known, web_pages=None, command=COMMAND, sample=None):
     web = FakeWeb(web_pages if web_pages is not None else pages())
+    if sample is not None:
+        data = [{"sha256_hash": HASH, "signature": sample}]
+        web.pages[f"{BAZAAR}?query=get_info&hash={HASH}"] = {"query_status": "ok", "data": data}
     github = GitHub(web)
-    report = Chain(web, Engines(known={HASH: known}), github).follow(parse(command))
+    engines = Engines(known={HASH: known})
+    report = Chain(web, engines, github, MalwareBazaar(web, "secret")).follow(parse(command))
     before = report.answer
     study(report, github)
     return before, report
@@ -108,6 +112,26 @@ def test_engines_that_agree_are_not_a_false_alarm():
         look(Reputation("detected", 9, 63, "lumma", sources=65, major=2))[1].findings[0].conclusion
         == "undecided"
     )
+
+
+DETECTED = Reputation("detected", 9, 63, "sharphound", sources=50, major=2)
+
+
+@pytest.mark.parametrize("name", ["Lumma", ""])
+@pytest.mark.parametrize("known", [DETECTED, Reputation("clean", 0, 66, sources=500), Reputation("no_key")])
+def test_a_sample_of_malwarebazaar_is_never_lifted(known, name):
+    """Even in a project that everybody follows, and even when the engines give the name of the project."""
+    before, report = look(known, pages(attested=True), sample=name)
+    assert (before, report.answer, report.lifted) == ("stop", "stop", [])
+    assert report.findings[0].conclusion == "malicious"
+    assert "sample" in report.findings[0].facts
+
+
+def test_a_sample_that_bears_the_name_of_the_project_is_the_tool_itself():
+    before, report = look(DETECTED, sample="SharpHound")
+    assert (before, report.answer, report.findings[0].conclusion) == ("stop", "check", "dangerous_tool")
+    before, report = look(DETECTED, pages(("stranger", "bot")), sample="SharpHound")
+    assert (before, report.answer) == ("stop", "stop")
 
 
 def test_two_sandboxes_against_a_file_of_unknown_origin():

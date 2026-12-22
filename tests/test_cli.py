@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import re
@@ -6,16 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from test_chain import SITE, infection
+from test_chain import PROGRAM, SITE, infection
 from web import FakeWeb
 from whatwillrun import cli
+from whatwillrun.reputation import BAZAAR
 
 SOURCE = Path(cli.__file__).parent
 
 
 @pytest.fixture
 def run(monkeypatch, capsys):
-    for name in ("VT_API_KEY", "VIRUSTOTAL_API_KEY", "GITHUB_TOKEN", "GH_TOKEN"):
+    for name in ("VT_API_KEY", "VIRUSTOTAL_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "ABUSECH_AUTH_KEY"):
         monkeypatch.delenv(name, raising=False)
 
     def go(*arguments, pages=None, tty=True, stdin=""):
@@ -71,6 +73,23 @@ def test_json_can_be_read_by_another_program(run):
 
 def test_the_language_can_be_chosen(run):
     assert run("--lang", "fr", "echo hello")[1].startswith("RIEN TROUVÉ")
+
+
+def test_malwarebazaar_is_asked_with_the_key_of_the_environment(run, monkeypatch):
+    body = b"MZ" + bytes(300)
+    digest = hashlib.sha256(body).hexdigest()
+    question = f"{BAZAAR}?query=get_info&hash={digest}"
+    sample = {"query_status": "ok", "data": [{"sha256_hash": digest, "signature": "PureRAT"}]}
+    pages = {"https://a.example/x.exe": body, question: sample}
+    assert run(PROGRAM, pages=pages)[0] == 1
+    monkeypatch.setenv("ABUSECH_AUTH_KEY", "secret")
+    code, out, _ = run(PROGRAM, pages=pages)
+    assert code == 2
+    assert "PureRAT (MalwareBazaar)" in out and "secret" not in out
+    data = json.loads(run("--json", PROGRAM, pages=pages)[1])
+    assert data["steps"][-1]["malware_bazaar"] == {"state": "malware", "family": "PureRAT"}
+    refused = run(PROGRAM, pages=pages | {question: Exception("http_403")})[1]
+    assert "MalwareBazaar refused the key" in refused
 
 
 def test_help_after_an_infection(run):

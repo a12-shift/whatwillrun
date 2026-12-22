@@ -114,7 +114,7 @@ Certaines choses ne le rassurent jamais, parce que j'ai mesuré que des malwares
 - PowerShell, sh et bash, et les fichiers batch. Les scripts ne sont jamais lancés : l'outil calcule les variables, les conditions, les fonctions et ce qu'afficheraient `sed`, `grep` ou `awk`, puis il suit les adresses qu'il trouve.
 - Le code caché en base64, gzip, XOR, AES ou en nombres, et les commandes coupées en morceaux pour échapper à une recherche.
 - Les pages qui remplissent votre presse-papiers et demandent « Windows + R » (ClickFix), mshta, les détours par le DNS ou finger, les programmes chargés en mémoire.
-- Les programmes et les archives. Il compare leur empreinte avec VirusTotal si vous lui donnez une clé, ou avec le registre gratuit de Team Cymru, et il montre l'âge du projet GitHub et combien de personnes le suivent.
+- Les programmes et les archives. Il compare leur empreinte avec VirusTotal et MalwareBazaar si vous lui donnez leurs clés, ou avec le registre gratuit de Team Cymru, et il montre l'âge du projet GitHub et combien de personnes le suivent.
 
 La liste des signaux, avec leur poids, est dans [docs/signals.md](docs/signals.md) (en anglais).
 
@@ -147,11 +147,12 @@ Pour savoir à quoi vous attendre avec un script que l'outil n'a jamais rencontr
 | Les sites écrits dans la commande et dans ses scripts | Une demande ordinaire, avec votre adresse IP et le nom du programme qui l'aurait faite (PowerShell, curl, un navigateur) | Toujours, sauf avec `--offline` |
 | GitHub | Le nom des projets rencontrés en chemin. Avec `--deep`, une recherche des projets du même nom | Pareil |
 | VirusTotal | Des empreintes, jamais de fichier | Seulement si vous définissez `VT_API_KEY` |
+| [MalwareBazaar](https://bazaar.abuse.ch/), une collection de malwares confirmés | Les empreintes des programmes, jamais de fichier | Seulement si vous définissez `ABUSECH_AUTH_KEY`, quand VirusTotal n'a pas déjà reconnu un malware |
 | [Team Cymru](https://hash.cymru.com/), par le DNS de Cloudflare | Les empreintes des programmes, jamais de fichier | Quand VirusTotal n'a pas de clé, plus de réponse pour la journée, ou n'a jamais vu le fichier |
 
 Rien d'autre ne quitte votre ordinateur et il n'y a pas de statistiques. Rien n'est écrit sur votre disque. Le propriétaire d'un piège peut voir que quelqu'un l'a regardé.
 
-Les deux clés sont gratuites, facultatives, et lues dans l'environnement : `VT_API_KEY` pour [VirusTotal](https://docs.virustotal.com/docs/please-give-me-an-api-key), `GITHUB_TOKEN` pour poser plus de 60 questions par heure à GitHub.
+Les trois clés sont gratuites, facultatives, et lues dans l'environnement : `VT_API_KEY` pour [VirusTotal](https://docs.virustotal.com/docs/please-give-me-an-api-key), `ABUSECH_AUTH_KEY` pour [MalwareBazaar](https://auth.abuse.ch/) (ses règles n'autorisent qu'un usage non commercial), `GITHUB_TOKEN` pour poser plus de 60 questions par heure à GitHub.
 
 ## Avec Claude Code
 

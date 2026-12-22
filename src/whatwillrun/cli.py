@@ -16,7 +16,7 @@ from .languages import READERS
 from .messages import INFECTED, LANGUAGES, TEXTS, Speaker
 from .model import CHECK, NOTHING, STOP, Report
 from .render import to_json, to_text
-from .reputation import VirusTotal, Web
+from .reputation import MalwareBazaar, VirusTotal, Web
 from .target import Target, parse
 
 EXIT_CODES = {NOTHING: 0, CHECK: 1, STOP: 2}
@@ -28,7 +28,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="whatwillrun",
         description="See what will really run before you paste a command or install something. Nothing is run.",
         epilog="Exit codes: 0 nothing found, 1 check first, 2 stop, 3 the check itself failed. "
-        "Optional keys, read from the environment: VT_API_KEY, GITHUB_TOKEN.",
+        "Optional keys, read from the environment: VT_API_KEY, ABUSECH_AUTH_KEY, GITHUB_TOKEN.",
     )
     parser.add_argument("what", nargs="*", help="a command between quotes, an address, owner/repo, a file or a "
                         "fingerprint; nothing or - to paste it")  # fmt: skip
@@ -70,7 +70,8 @@ def check(target: Target, offline: bool = False, web: Web | None = None, deep: b
     keys = os.environ
     virustotal = VirusTotal(web, keys.get("VT_API_KEY") or keys.get("VIRUSTOTAL_API_KEY") or "")
     github = GitHub(web, keys.get("GITHUB_TOKEN") or keys.get("GH_TOKEN") or "")
-    report = Chain(web, virustotal, github).follow(target)
+    bazaar = MalwareBazaar(web, keys.get("ABUSECH_AUTH_KEY") or "")
+    report = Chain(web, virustotal, github, bazaar).follow(target)
     if deep:
         study(report, github)
     return report

@@ -10,6 +10,7 @@ import re
 
 from .github import GitHub, Origin
 from .model import Finding, Report, Signal, Step
+from .reputation import Reputation
 from .verdict import decide
 
 MALICIOUS, TOOL, FALSE_ALARM, UNDECIDED = "malicious", "dangerous_tool", "false_alarm", "undecided"
@@ -45,12 +46,18 @@ def study(report: Report, github: GitHub) -> None:
 
 
 def _finding(step: Step, origin: Origin) -> Finding:
-    found = step.reputation
-    if found is None or found.state not in _STATES:
+    found = step.reputation if step.reputation and step.reputation.state in _STATES else Reputation("")
+    if not found.state and not step.confirmed:
         return Finding(step.number, UNDECIDED, ("no_virustotal",))
     proven = step.known_source and (origin.attested or bool(origin.same_hand))
-    named = proven and _same_name(found.family, step.project.name if step.project else "")
-    facts = ["agree" if found.major >= 3 or found.family else "disagree"]
+    names = [found.family] if found.family or not step.confirmed else []
+    if step.sample and step.confirmed:
+        names.append(step.sample.family)
+    project = step.project.name if step.project else ""
+    named = proven and all(_same_name(name, project) for name in names)
+    facts = ["sample"] if step.confirmed else []
+    if found.state:
+        facts.append("agree" if found.major >= 3 or found.family else "disagree")
     if named:
         facts.append("own_name")
     if found.sandboxes >= 2:
@@ -58,7 +65,7 @@ def _finding(step: Step, origin: Origin) -> Finding:
     facts.append("attested" if proven and origin.attested else "same_hand" if proven else "origin_unknown")
     if named:
         conclusion = TOOL
-    elif found.state == "malware" or (found.sandboxes >= 2 and not proven):
+    elif step.confirmed or found.state == "malware" or (found.sandboxes >= 2 and not proven):
         conclusion = MALICIOUS
     elif proven and found.major < 3 and not found.family:
         conclusion = FALSE_ALARM

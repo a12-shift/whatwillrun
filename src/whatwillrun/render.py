@@ -91,7 +91,9 @@ class _Page:
                 f"  - {safe(step.name, 60)}{colon}{self.speaker.say(CONCLUSIONS, finding.conclusion)}."
             )
             family = f" ({safe(found.family, 40)})" if found and found.family else ""
-            values = {"major": found.major if found else 0, "sandboxes": found.sandboxes if found else 0}
+            name = step.sample.family if step.sample else ""
+            values = {"major": found.major if found else 0, "sandboxes": found.sandboxes if found else 0,
+                      "sample": f" ({safe(name, 40)})" if name else ""}  # fmt: skip
             rows += [
                 f"      {self.speaker.say(FACTS, fact, family=family, **values)}" for fact in finding.facts
             ]
@@ -123,6 +125,8 @@ class _Page:
         if found and found.state in REPUTATION:
             facts.append(self.speaker.say(REPUTATION, found.state, malicious=found.malicious,
                                           engines=found.engines))  # fmt: skip
+        if step.confirmed:
+            facts.append(self.text("in_bazaar"))
         if step.member and step.url:
             facts.append(self.text("in_archive", name=safe(step.url.rsplit("/", 1)[-1], 60)))
         return facts
@@ -196,6 +200,8 @@ class _Page:
             rows.append(f"  - {self.text('content_trusted', names=', '.join(trusted))}")
         states = {step.reputation.state for step in self.report.steps if step.reputation}
         rows += [f"  - {self.text(state)}" for state in ("no_key", "limited", "bad_key") if state in states]
+        if any(step.sample and step.sample.state == "bad_key" for step in self.report.steps):
+            rows.append(f"  - {self.text('bazaar_bad_key')}")
         if any(step.project and step.project.error == "limited" for step in self.report.steps):
             rows.append(f"  - {self.text('github_limited')}")
         return rows
@@ -230,6 +236,8 @@ def to_json(report: Report) -> str:
                                   "major": found.major, "sandboxes": found.sandboxes,
                                   "revoked_certificate": found.revoked}  # fmt: skip
             data["team_cymru"] = item.registry
+        if item.sample:
+            data["malware_bazaar"] = {"state": item.sample.state, "family": item.sample.family}
         if item.project:
             data["project"] = {"name": item.project.name, "stars": item.project.stars,
                                "created": item.project.created, "followers": item.project.followers,

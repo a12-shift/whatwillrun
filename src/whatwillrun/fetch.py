@@ -9,7 +9,7 @@ import socket
 import ssl
 import time
 from dataclasses import dataclass, field
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 
 MAX_HOPS = 5
 KEPT = 80_000_000  # the end of a bigger file is only used for its fingerprint
@@ -20,7 +20,7 @@ AGENTS = {
     "curl": "curl/8.11.1",
     "": "whatwillrun",
 }
-_PRIVATE_HEADERS = {"authorization", "x-apikey", "cookie"}
+_PRIVATE_HEADERS = {"authorization", "x-apikey", "auth-key", "cookie"}
 
 
 @dataclass
@@ -90,15 +90,18 @@ class Fetcher:
         self.max_bytes = max_bytes
         self.timeout = timeout
         self.max_seconds = max_seconds
-        self.seen: dict[tuple[str, str, str], Fetched] = {}
+        self.seen: dict[tuple[str, str, str, str], Fetched] = {}
 
-    def get(self, url: str, agent: str = "", headers: dict[str, str] | None = None) -> Fetched:
-        key = (url, agent, (headers or {}).get("Accept", ""))
+    def get(self, url: str, agent: str = "", headers: dict[str, str] | None = None,
+            form: dict[str, str] | None = None) -> Fetched:  # fmt: skip
+        """Ask for an address, or send it a form."""
+        sent = urlencode(form or {})
+        key = (url, agent, (headers or {}).get("Accept", ""), sent)
         if key not in self.seen:
-            self.seen[key] = self._get(url, agent, headers or {})
+            self.seen[key] = self._get(url, agent, headers or {}, sent)
         return self.seen[key]
 
-    def _get(self, url: str, agent: str, headers: dict[str, str]) -> Fetched:
+    def _get(self, url: str, agent: str, headers: dict[str, str], form: str) -> Fetched:
         page = Fetched(url)
         deadline = time.monotonic() + self.max_seconds
         first_host = urlsplit(url).netloc if "://" in url else ""
@@ -107,7 +110,8 @@ class Fetcher:
             page.hops.append(here)
             page.final_url = here
             try:
-                following = self._one(here, agent, headers, page, deadline, first_host)
+                following = self._one(here, agent, headers, page, deadline, first_host, form)
+                form = ""  # a redirection never receives it
             except _Refused as refusal:
                 page.error = str(refusal)
                 return page
@@ -134,7 +138,7 @@ class Fetcher:
         return addresses[0]
 
     def _one(self, url: str, agent: str, headers: dict[str, str], page: Fetched, deadline: float,
-             first_host: str) -> str | None:  # fmt: skip
+             first_host: str, form: str = "") -> str | None:  # fmt: skip
         """Ask for one address. Returns the next one when there is a redirection."""
         try:
             parts = urlsplit(url)
@@ -152,7 +156,11 @@ class Fetcher:
         sent |= {k: v for k, v in headers.items() if same_site or k.lower() not in _PRIVATE_HEADERS}
         path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         try:
-            connection.request("GET", _quoted(path), headers=sent)
+            if form:
+                sent["Content-Type"] = "application/x-www-form-urlencoded"
+                connection.request("POST", _quoted(path), body=form, headers=sent)
+            else:
+                connection.request("GET", _quoted(path), headers=sent)
             answer = connection.getresponse()
             page.status = answer.status
             page.content_type = answer.headers.get("Content-Type", "")

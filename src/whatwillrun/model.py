@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .github import Project
-from .reputation import Reputation
+from .reputation import Reputation, Sample
 
 STOP, CHECK, NOTHING = "stop", "check", "nothing_found"
 SHARE_MALWARE, SHARE_DETECTED = 40, 20  # engines out of 100, for the register of Team Cymru
@@ -37,6 +37,7 @@ class Step:
     reason: str = ""  # why its content was not read
     flags: frozenset[str] = frozenset()  # admin, hidden, background, installed
     reputation: Reputation | None = None
+    sample: Sample | None = None  # what MalwareBazaar says, None when it was not asked
     registry: int = 0  # share of engines that report it, according to Team Cymru, when VirusTotal is silent
     project: Project | None = None
     elsewhere: bool = False
@@ -47,12 +48,19 @@ class Step:
     def verified(self) -> bool:
         """A program is not opened. What is known about it comes from others."""
         found = self.reputation
+        if self.confirmed:
+            return False
         if found and found.state in ("clean", "doubt"):
             # One or two engines out of sixty are wrong every day. And no detection at all proves
             # nothing on a new file: malware sent once or twice often has none.
             return found.engines >= 40 and (found.sources >= SOURCES or self.known_source)
         reported = self.registry >= SHARE_DETECTED or (found and found.state in ("malware", "detected"))
         return self.known_source and not reported
+
+    @property
+    def confirmed(self) -> bool:
+        """A malware that somebody analysed and gave to MalwareBazaar."""
+        return self.sample is not None and self.sample.state == "malware"
 
     @property
     def known_source(self) -> bool:

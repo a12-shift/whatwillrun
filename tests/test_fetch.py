@@ -39,12 +39,33 @@ def test_a_file_that_is_too_big_is_cut(site):
     assert (page.error, page.sha256, page.complete) == ("too_big", "", False)
 
 
-def test_secrets_are_not_sent_to_another_site(site, fetcher):
+@pytest.mark.parametrize("name", ["Authorization", "x-apikey", "Auth-Key"])
+def test_secrets_are_not_sent_to_another_site(site, fetcher, name):
     other = site({"/b": "ok"})
     first = site({"/a": (302, {"Location": other.url + "/b"}, "")})
-    fetcher.get(first.url + "/a", headers={"Authorization": "Bearer x"})
-    assert "Authorization" in first.requests[0][1]
-    assert "Authorization" not in other.requests[0][1]
+    fetcher.get(first.url + "/a", headers={name: "Bearer x"})
+    assert name in first.requests[0][1]
+    assert name not in other.requests[0][1]
+
+
+def test_a_form_is_sent(site, fetcher):
+    web = site({"/api": "ok"})
+    assert fetcher.get(web.url + "/api", form={"query": "get_info", "hash": "a b"}).text == "ok"
+    assert web.forms == ["query=get_info&hash=a+b"]
+    assert web.requests[0][1]["Content-Type"] == "application/x-www-form-urlencoded"
+
+
+def test_two_forms_are_two_questions(site, fetcher):
+    web = site({"/api": "ok"})
+    for value in ("a", "b", "a"):
+        fetcher.get(web.url + "/api", form={"hash": value})
+    assert web.forms == ["hash=a", "hash=b"]
+
+
+def test_a_form_is_not_sent_again_after_a_redirection(site, fetcher):
+    web = site({"/api": (302, {"Location": "/b"}, ""), "/b": "ok"})
+    assert fetcher.get(web.url + "/api", form={"hash": "a"}).text == "ok"
+    assert web.forms == ["hash=a"]
 
 
 def test_the_same_page_is_only_asked_once(site, fetcher):

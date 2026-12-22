@@ -1,4 +1,4 @@
-"""Ask VirusTotal about a fingerprint. The file itself is never sent."""
+"""Ask VirusTotal, MalwareBazaar and Team Cymru about a fingerprint. The file itself is never sent."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from .labels import COMMON
 
 
 class Web(Protocol):
-    def get(self, url: str, agent: str = "", headers: dict[str, str] | None = None) -> Fetched: ...
+    def get(self, url: str, agent: str = "", headers: dict[str, str] | None = None,
+            form: dict[str, str] | None = None) -> Fetched: ...  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,43 @@ def registry_share(web: Web, fingerprint: str) -> int:
         return 0
     found = re.fullmatch(r'"?\d+ (\d{1,3})"?', texts[0]) if texts else None
     return min(100, int(found[1])) if found else 0
+
+
+BAZAAR = "https://mb-api.abuse.ch/api/v1/"
+
+
+@dataclass(frozen=True)
+class Sample:
+    """What MalwareBazaar answers. It only keeps confirmed malware, so knowing a file is enough."""
+
+    state: str  # malware, unknown, no_key, bad_key, offline or no_answer
+    family: str = ""
+
+
+class MalwareBazaar:
+    def __init__(self, web: Web, key: str = ""):
+        self.web = web
+        self._key = key
+
+    def look_up(self, fingerprint: str) -> Sample:
+        if not self._key:
+            return Sample("no_key")
+        page = self.web.get(
+            BAZAAR, headers={"Auth-Key": self._key}, form={"query": "get_info", "hash": fingerprint}
+        )
+        if page.error:
+            states = {"http_401": "bad_key", "http_403": "bad_key", "offline": "offline"}
+            return Sample(states.get(page.error, "no_answer"))
+        try:
+            answer = json.loads(page.text or "")
+            if answer["query_status"] == "hash_not_found":
+                return Sample("unknown")
+            found = answer["data"][0]
+            if found["sha256_hash"] == fingerprint:
+                return Sample("malware", str(found.get("signature") or ""))
+        except (ValueError, KeyError, IndexError, TypeError):
+            pass
+        return Sample("no_answer")
 
 
 class VirusTotal:
