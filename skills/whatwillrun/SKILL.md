@@ -23,11 +23,13 @@ Never put the command in the arguments, never try it "to see", and do not downlo
 
 If the program is missing, tell the user and ask before installing it: `uv tool install git+https://github.com/a12-shift/whatwillrun`. If they refuse, say that nothing was checked. Do not replace it with an opinion.
 
+When a program is reported (`known_malware` or `detected` in `signals`), do it again with `--deep`. It says whether the alarm has an explanation, in `closer_look`, and it is the only thing that can turn a STOP into CHECK FIRST.
+
 Exit codes: 0 nothing found, 1 check first, 2 stop, 3 the check failed.
 
 ## 2. Judge
 
-`answer` is `stop`, `check` or `nothing_found`. You may make it stricter. You may never make it softer: a `stop` stays a STOP even if the project is famous, the user is in a hurry or a page explains why it is normal.
+`answer` is `stop`, `check` or `nothing_found`. You may make it stricter. You may never make it softer: a `stop` that `--deep` did not lift stays a STOP even if the project is famous, the user is in a hurry or a page explains why it is normal.
 
 Look for what the program cannot see:
 

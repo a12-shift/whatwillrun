@@ -4,10 +4,12 @@
     python bench/run.py fresh         the same on 30 scripts that I first ran without having seen them
     python bench/run.py later         the same on 32 scripts first run when the tool was finished
     python bench/run.py attacks       no network at all
+    python bench/run.py files         170 fingerprints of programs, honest and malicious, with VirusTotal
 
-With --cache FOLDER, the answers of the sites are kept there and used again the next time.
+With --cache FOLDER, the answers of the sites are kept there and used again the next time. For `files` it is
+required: a free key gives 4 answers a minute, so the first time takes 45 minutes. No file is downloaded.
 
-VirusTotal is not asked here: programs are counted as reached, and their fingerprint as known, so
+VirusTotal is not asked by the others: programs are counted as reached, and their fingerprint as known, so
 that the result does not depend on a key. Set GITHUB_TOKEN to avoid the limit of 60 questions an hour.
 """
 
@@ -21,6 +23,7 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
@@ -29,12 +32,14 @@ HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE.parent / "tests"), str(HERE)]
 
 from whatwillrun.chain import Chain  # noqa: E402
+from whatwillrun.deep import study  # noqa: E402
 from whatwillrun.fetch import Fetched, Fetcher  # noqa: E402
 from whatwillrun.github import GitHub  # noqa: E402
-from whatwillrun.reputation import Reputation  # noqa: E402
+from whatwillrun.model import Report  # noqa: E402
+from whatwillrun.reputation import Reputation, VirusTotal  # noqa: E402
 from whatwillrun.target import parse  # noqa: E402
 from whatwillrun.values import show  # noqa: E402
-from whatwillrun.verdict import missing_variant  # noqa: E402
+from whatwillrun.verdict import decide, missing_variant  # noqa: E402
 
 REACHED = {"", "too_big", "too_slow"}  # a program found but not downloaded to the end
 
@@ -133,17 +138,99 @@ def attacks(cache=None):
     return results
 
 
+PROGRAMS = {"peexe", "pedll", "msi", "zip", "7zip", "rar"}
+
+
+class Saved:
+    """The answers of VirusTotal, one file for each fingerprint, asked slowly when they are missing."""
+
+    def __init__(self, folder):
+        self.folder, self.web = folder, Fetcher()
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def get(self, url, agent="", headers=None):
+        place = self.folder / f"{url.rsplit('/', 1)[1]}.json"
+        if not place.exists():
+            time.sleep(15.3)
+            page = self.web.get(url, agent, headers)
+            if page.error not in ("", "http_404"):
+                return page
+            place.write_bytes(page.data or b"{}")
+        data = place.read_bytes()
+        missing = b'"attributes"' not in data
+        return Fetched(url, url, 404 if missing else 200, data, "", len(data), True, "http_404" * missing)
+
+
+def files(cache=None):
+    """What the tool answers for a program that it only knows by its fingerprint and its address."""
+    if cache is None:
+        sys.exit("--cache is required: a free key of VirusTotal only gives 4 answers a minute")
+    github = GitHub(Fetcher(), os.environ.get("GITHUB_TOKEN", ""))
+    saved = Saved(cache)
+    rows = [row.split(" | ") for row in (HERE / "files.txt").read_text(encoding="utf-8").splitlines()
+            if row and not row.startswith("#")]  # fmt: skip
+
+    def answers(row, key):
+        kind, _, name, fingerprint = row
+        engines = VirusTotal(saved, key)
+        chain = Chain(Fetcher(), engines, github)
+        chain.report = Report(fingerprint)
+        step = chain._step("program", name=name, sha256=fingerprint, url=name if kind == "honest" else "")
+        chain._github(step, step.url)
+        chain._reputation(step)
+        decide(chain.report)
+        quick = chain.report.answer
+        study(chain.report, github)
+        return quick, chain.report.answer, step
+
+    def one(row):
+        quick, deep, step = answers(row, os.environ.get("VT_API_KEY", "saved"))
+        found = step.reputation
+        page = json.loads((cache / f"{row[3]}.json").read_bytes()) if found.state != "limited" else {}
+        file_type = page.get("data", {}).get("attributes", {}).get("type_tag", "unknown")
+        without = answers(row, "")[0]
+        return {
+            "name": f"{row[0]} {row[1]} {row[2]}", "kind": row[0], "sha256": row[3], "file_type": file_type,
+            "answer": quick, "deep": deep, "without_key": without, "state": found.state,
+            "malicious": found.malicious, "engines": found.engines, "major": found.major,
+            "sources": found.sources, "family": found.family,
+            "established": bool(step.project and step.project.established),
+        }  # fmt: skip
+
+    with ThreadPoolExecutor(8 if all((cache / f"{r[3]}.json").exists() for r in rows) else 1) as pool:
+        return list(pool.map(one, rows))
+
+
+def show_files(results):
+    for kind in ("honest", "malicious"):
+        for title, kept in (
+            ("programs and archives", [r for r in results if r["kind"] == kind and r["file_type"] in PROGRAMS]),
+            ("other files", [r for r in results if r["kind"] == kind and r["file_type"] not in
+                             PROGRAMS | {"unknown"}]),
+            ("unknown to VirusTotal", [r for r in results if r["kind"] == kind and r["file_type"] == "unknown"]),
+        ):  # fmt: skip
+            for column in ("answer", "deep", "without_key"):
+                count = Counter(r[column] for r in kept)
+                print(f"{kind:<10} {title:<22} {column:<12} {len(kept):>3} files: {count['stop']} stop, "
+                      f"{count['check']} check, {count['nothing_found']} nothing found")  # fmt: skip
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("what", choices=("installers", "fresh", "later", "attacks"))
+    parser.add_argument("what", choices=("installers", "fresh", "later", "attacks", "files"))
     parser.add_argument("--json", type=Path, help="also write the results here")
     parser.add_argument("--cache", type=Path, help="keep the pages of the sites in this folder")
     options = parser.parse_args()
-    results = {"installers": installers, "fresh": fresh, "later": later, "attacks": attacks}[options.what](
-        options.cache
-    )
+    results = {"installers": installers, "fresh": fresh, "later": later, "attacks": attacks, "files": files}[
+        options.what
+    ](options.cache)
+    if options.json:
+        options.json.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if options.what == "files":
+        show_files(results)
+        return
     for row in results:
         details = "; ".join([*row["signals"], *row["missed"]])
         print(
@@ -158,8 +245,6 @@ def main():
     if options.what != "attacks":
         followed, total = sum(r["followed"] for r in results), sum(r["steps"] for r in results)
         print(f"steps followed: {followed}/{total} ({100 * followed // max(1, total)} %)")
-    if options.json:
-        options.json.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

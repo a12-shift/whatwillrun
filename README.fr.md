@@ -97,12 +97,24 @@ Le code 3 veut dire que le contrôle lui-même a échoué. `--json` donne le rap
 
 L'outil n'écrit jamais « sûr ». Il ne peut pas le savoir.
 
+### Quand vous voulez savoir pourquoi
+
+Un STOP sur un programme peut être une erreur : les antivirus accusent souvent des outils honnêtes. `--deep` cherche la raison de l'alerte.
+
+```sh
+whatwillrun --deep SpecterOps/SharpHound
+```
+
+Il regarde combien de grands antivirus sont d'accord, si le nom qu'ils donnent est celui du projet lui-même, et si le fichier a été publié par le compte qui publiait déjà les versions précédentes. Si tout cela explique l'alerte, le STOP devient À VÉRIFIER, avec l'explication : c'est un outil dangereux mais honnête, ou une fausse alerte. Il ne devient jamais RIEN TROUVÉ.
+
+Certaines choses ne le rassurent jamais, parce que j'ai mesuré que des malwares les ont aussi : une signature valide, un bac à sable qui dit « inoffensif », aucune détection sur un fichier que personne n'a vu. Et ce qui est écrit dans un script (antivirus coupé, mots de passe volés) n'est jamais levé, quel que soit son auteur.
+
 ## Ce qu'il sait suivre
 
 - PowerShell, sh et bash, et les fichiers batch. Les scripts ne sont jamais lancés : l'outil calcule les variables, les conditions, les fonctions et ce qu'afficheraient `sed`, `grep` ou `awk`, puis il suit les adresses qu'il trouve.
 - Le code caché en base64, gzip, XOR, AES ou en nombres, et les commandes coupées en morceaux pour échapper à une recherche.
 - Les pages qui remplissent votre presse-papiers et demandent « Windows + R » (ClickFix), mshta, les détours par le DNS ou finger, les programmes chargés en mémoire.
-- Les programmes et les archives. Il compare leur empreinte avec VirusTotal si vous lui donnez une clé, et il montre l'âge du projet GitHub et combien de personnes le suivent.
+- Les programmes et les archives. Il compare leur empreinte avec VirusTotal si vous lui donnez une clé, ou avec le registre gratuit de Team Cymru, et il montre l'âge du projet GitHub et combien de personnes le suivent.
 
 La liste des signaux, avec leur poids, est dans [docs/signals.md](docs/signals.md) (en anglais).
 
@@ -125,7 +137,7 @@ Pour savoir à quoi vous attendre avec un script que l'outil n'a jamais rencontr
 - Il n'ouvre pas les programmes. Si le seul problème est dans un `.exe` tout neuf, vous lirez « inconnu de VirusTotal », ce qui est une raison d'attendre et rien de plus.
 - Les paquets npm, pip, winget ou Docker sont nommés, pas ouverts. [GuardDog](https://github.com/DataDog/guarddog) le fait pour npm et PyPI.
 - En Python, JavaScript et VBScript, il cherche seulement des signes connus.
-- Il ne reconnaît pas encore la copie d'un projet connu. Vérifiez que le nom est le bon.
+- Il ne reconnaît pas toutes les copies d'un projet connu. `--deep` vous prévient quand un projet reprend le nom d'un autre bien plus connu, mais une copie peut choisir un autre nom.
 - Un site peut m'envoyer une page et vous en envoyer une autre. L'outil demande deux fois, comme la commande puis comme un navigateur, et il vous prévient si les réponses diffèrent, mais un attaquant soigneux peut encore choisir selon le pays ou l'heure.
 
 ## Qui est contacté
@@ -133,7 +145,7 @@ Pour savoir à quoi vous attendre avec un script que l'outil n'a jamais rencontr
 | Qui | Ce qu'il reçoit | Quand |
 |---|---|---|
 | Les sites écrits dans la commande et dans ses scripts | Une demande ordinaire, avec votre adresse IP et le nom du programme qui l'aurait faite (PowerShell, curl, un navigateur) | Toujours, sauf avec `--offline` |
-| GitHub | Le nom des projets rencontrés en chemin | Pareil |
+| GitHub | Le nom des projets rencontrés en chemin. Avec `--deep`, une recherche des projets du même nom | Pareil |
 | VirusTotal | Des empreintes, jamais de fichier | Seulement si vous définissez `VT_API_KEY` |
 | [Team Cymru](https://hash.cymru.com/), par le DNS de Cloudflare | Les empreintes des programmes, jamais de fichier | Quand VirusTotal n'a pas de clé, plus de réponse pour la journée, ou n'a jamais vu le fichier |
 

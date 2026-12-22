@@ -97,12 +97,24 @@ Exit code 3 means that the check itself failed. `--json` prints the full report,
 
 The tool never says "safe". It cannot know that.
 
+### When you want to know why
+
+A STOP on a program can be a mistake: antivirus engines often report honest tools. `--deep` looks for the reason of the alarm.
+
+```sh
+whatwillrun --deep SpecterOps/SharpHound
+```
+
+It looks at how many of the big engines agree, whether the name they give is the name of the project itself, and whether the file was published by the account that published the older versions. If all of this explains the alarm, the STOP becomes CHECK FIRST, with the explanation: this is a dangerous tool, but an honest one, or a false alarm. It never becomes NOTHING FOUND.
+
+Some things never reassure it, because I measured that malware has them too: a valid signature, a sandbox that says "harmless", no detection on a file that nobody has seen. And what is written in a script (antivirus turned off, passwords stolen) is never lifted, whoever wrote it.
+
 ## What it can follow
 
 - PowerShell, sh and bash, and batch files. The scripts are never run: the tool works out the variables, the conditions, the functions and what `sed`, `grep` or `awk` would print, then follows the addresses it finds.
 - Code hidden in base64, gzip, XOR, AES or numbers, and commands cut in pieces to escape a search.
 - Pages that fill your clipboard and ask for "Windows + R" (ClickFix), mshta, DNS and finger tricks, programs loaded in memory.
-- Programs and archives. It compares their fingerprint with VirusTotal if you give it a key, and shows how old and how followed the GitHub project is.
+- Programs and archives. It compares their fingerprint with VirusTotal if you give it a key, or with the free register of Team Cymru, and shows how old and how followed the GitHub project is.
 
 All the signals, with their weight, are in [docs/signals.md](docs/signals.md).
 
@@ -125,7 +137,7 @@ Look at the "first try" rows to know what to expect from a script the tool has n
 - It does not open programs. If the only thing wrong is inside a new `.exe`, you get "unknown to VirusTotal", which is a reason to wait, and no more.
 - npm, pip, winget or Docker packages are named, not opened. [GuardDog](https://github.com/DataDog/guarddog) does that for npm and PyPI.
 - In Python, JavaScript and VBScript it only searches for known signs.
-- It does not recognise a copy of a known project yet. Check that the name is the right one.
+- It does not recognise every copy of a known project. `--deep` warns you when a project takes the name of a much better known one, but a copy can choose another name.
 - A site can send me one page and send you another. The tool asks twice, as the command and as a browser, and tells you when the answers differ, but a careful attacker can still choose by country or by hour.
 
 ## Who is contacted
@@ -133,7 +145,7 @@ Look at the "first try" rows to know what to expect from a script the tool has n
 | Who | What they receive | When |
 |---|---|---|
 | The sites written in the command and its scripts | An ordinary request, with your IP address and the name of the program that would ask for it (PowerShell, curl, a browser) | Always, except with `--offline` |
-| GitHub | The names of the projects met on the way | Same |
+| GitHub | The names of the projects met on the way. With `--deep`, a search for projects of the same name | Same |
 | VirusTotal | Fingerprints, never files | Only if you set `VT_API_KEY` |
 | [Team Cymru](https://hash.cymru.com/), through the DNS of Cloudflare | Fingerprints of programs, never files | When VirusTotal has no key, no answer left for today or has never seen the file |
 
