@@ -5,9 +5,11 @@
     python bench/run.py later         the same on 32 scripts first run when the tool was finished
     python bench/run.py attacks       no network at all
     python bench/run.py files         170 fingerprints of programs, with VirusTotal and MalwareBazaar
+    python bench/run.py archives      the same on 80 archives, drawn after the rule on closed archives
 
-With --cache FOLDER, the answers of the sites are kept there and used again the next time. For `files` it is
-required: a free key gives 4 answers a minute, so the first time takes 45 minutes. No file is downloaded.
+With --cache FOLDER, the answers of the sites are kept there and used again the next time. For `files` and
+`archives` it is required: a free key gives 4 answers a minute, so the first time takes 45 and 20 minutes. No
+file is downloaded.
 
 VirusTotal is not asked by the others: programs are counted as reached, and their fingerprint as known, so
 that the result does not depend on a key. Set GITHUB_TOKEN to avoid the limit of 60 questions an hour.
@@ -173,14 +175,18 @@ class Saved:
         return Fetched(url, url, 404 if missing else 200, data, "", len(data), True, "http_404" * missing)
 
 
-def files(cache=None):
+def archives(cache=None):
+    return files(cache, "archives.txt")
+
+
+def files(cache=None, file="files.txt"):
     """What the tool answers for a program that it only knows by its fingerprint and its address."""
     if cache is None:
         sys.exit("--cache is required: a free key of VirusTotal only gives 4 answers a minute")
     web = Fetcher()
     github = GitHub(web, os.environ.get("GITHUB_TOKEN", ""))
     saved = Saved(cache)
-    rows = [row.split(" | ") for row in (HERE / "files.txt").read_text(encoding="utf-8").splitlines()
+    rows = [row.split(" | ") for row in (HERE / file).read_text(encoding="utf-8").splitlines()
             if row and not row.startswith("#")]  # fmt: skip
 
     def answers(row, virustotal, bazaar):
@@ -232,20 +238,22 @@ def show_files(results):
                       f"{count['check']} check, {count['nothing_found']} nothing found")  # fmt: skip
 
 
+LISTS = {"installers": installers, "fresh": fresh, "later": later, "attacks": attacks, "files": files,
+         "archives": archives}  # fmt: skip
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("what", choices=("installers", "fresh", "later", "attacks", "files"))
+    parser.add_argument("what", choices=[*LISTS])
     parser.add_argument("--json", type=Path, help="also write the results here")
     parser.add_argument("--cache", type=Path, help="keep the pages of the sites in this folder")
     options = parser.parse_args()
-    results = {"installers": installers, "fresh": fresh, "later": later, "attacks": attacks, "files": files}[
-        options.what
-    ](options.cache)
+    results = LISTS[options.what](options.cache)
     if options.json:
         options.json.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if options.what == "files":
+    if options.what in ("files", "archives"):
         show_files(results)
         return
     for row in results:
