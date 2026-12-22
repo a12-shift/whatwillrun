@@ -158,7 +158,7 @@ Claude peut rendre la réponse plus sévère. Il ne peut pas l'adoucir sans écr
 
 - **Sur votre ordinateur.** Chaque vérification est retenue : ce qui a été jugé STOP le reste, et « la dernière fois, ça allait » ne compte jamais. Quand Claude trouve en lisant ce qu'aucune étape n'avait vu, il peut écrire une règle qui servira aux vérifications suivantes. Cette règle doit reconnaître le piège, et elle est refusée si elle sonne aussi sur des fichiers ordinaires de votre ordinateur.
 - **Avec vous.** Dites qu'une réponse était fausse, et pourquoi. La prochaine vérification de la même chose en tient compte.
-- **Pour tout le monde, si vous voulez.** Le plugin sait écrire un signalement à partir de ce qu'il a appris, sans votre nom, vos dossiers ni vos adresses privées. Vous le lisez, et c'est vous qui appuyez sur le bouton. J'en fais un test et une correction, et la version suivante l'apporte à tout le monde.
+- **Pour tout le monde, si vous voulez.** Le plugin sait écrire un signalement à partir de ce qu'il a appris, sans votre nom, vos dossiers ni vos adresses privées. Vous le lisez, et c'est vous qui appuyez sur le bouton. J'en fais un test et une correction, et la version suivante l'apporte à tout le monde. Claude Code ne met pas ces plugins à jour tout seul : tapez `/plugin`, ouvrez **Marketplaces**, choisissez whatwillrun et activez la mise à jour automatique.
 
 Une leçon peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
 

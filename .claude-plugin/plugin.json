@@ -1,7 +1,7 @@
 {
   "name": "whatwillrun",
   "description": "Checks a file, a link, a command, a project, a package or an extension without running it, and shows each step while it works.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": {
     "name": "stalactite",
     "url": "https://github.com/a12-shift"

@@ -158,7 +158,7 @@ Claude may make the answer stricter. It cannot make it softer without writing a 
 
 - **On your computer.** Each check is remembered: the same thing judged STOP is STOP again, and "it was fine last time" never counts. When Claude finds by reading what no step had seen, it can write a rule that serves in the next checks. That rule must recognise the trap, and is refused if it also rings on ordinary files of your computer.
 - **From you.** Say that an answer was wrong and why. The next check of the same thing takes it into account.
-- **For everybody, if you want.** The plugin can write an issue from what it learned, without your name, your folders or your private addresses. You read it, and you press the button. I turn it into a test and a correction, and the next version brings it to everybody.
+- **For everybody, if you want.** The plugin can write an issue from what it learned, without your name, your folders or your private addresses. You read it, and you press the button. I turn it into a test and a correction, and the next version brings it to everybody. Claude Code does not update such plugins by itself: type `/plugin`, open **Marketplaces**, choose whatwillrun and turn auto-update on.
 
 A lesson can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that his trap is fine.
 
