@@ -21,6 +21,12 @@ jobs:
           enable-cache: false
       - run: uv sync --locked
       - run: uv run pytest
+      - name: Give the links of the README a full address, for PyPI
+        run: |
+          pictures="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME"
+          pages="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
+          sed -i -E "s#(src|srcset)=\"docs/#\1=\"$pictures/docs/#g; s#\]\(([A-Za-z][^():]*)\)#]($pages/\1)#g" README.md
+          ! grep -nE '\]\([A-Za-z][^():]*\)|(src|srcset)="docs/' README.md
       - run: uv build
       - name: Read the changelog of this version
         run: |

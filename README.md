@@ -64,7 +64,7 @@ What to do
 You need [uv](https://docs.astral.sh/uv/) (or pipx) and Python 3.11 or later. It works on Windows, macOS and Linux.
 
 ```sh
-uv tool install git+https://github.com/a12-shift/whatwillrun
+uv tool install whatwillrun
 ```
 
 ## Use
