@@ -7,21 +7,27 @@ HASH = "a" * 64
 URL = f"https://www.virustotal.com/api/v3/files/{HASH}"
 
 
-def answer(malicious=0, clean=60, label="", names=(), results=()):
+MAJOR = ("Kaspersky", "Microsoft", "ESET-NOD32", "Sophos", "Symantec")
+
+
+def answer(malicious=0, clean=60, names=(), family="", found_by=None, sources=100, **more):
+    """`found_by` gives what each engine says. Without it, big ones agree on the family."""
+    if found_by is None:
+        found_by = {engine: f"{engine[:4]}.{family or 'Generic'}.A" for engine in MAJOR[:malicious]}
     attributes = {
         "last_analysis_stats": {"malicious": malicious, "suspicious": 0, "undetected": clean, "harmless": 0},
         "last_analysis_results": {
-            str(i): {"category": "malicious", "result": r} for i, r in enumerate(results)
+            engine: {"category": "malicious", "result": result} for engine, result in found_by.items()
         },
-        "first_submission_date": 1_700_000_000,
+        "unique_sources": sources,
         "names": list(names),
     }
-    if label:
+    if family:
         attributes["popular_threat_classification"] = {
-            "suggested_threat_label": label,
-            "popular_threat_name": [{"value": label.split(".")[-1].split("/")[0], "count": 9}],
+            "suggested_threat_label": f"trojan.{family}",
+            "popular_threat_name": [{"value": family, "count": 9}],
         }
-    return {"data": {"attributes": attributes}}
+    return {"data": {"attributes": attributes | more}}
 
 
 def ask(page, key="secret"):
@@ -31,22 +37,75 @@ def ask(page, key="secret"):
 
 def test_a_clean_file():
     found, web = ask(answer(clean=70, names=["uv.exe"]))
-    assert (found.state, found.malicious, found.engines) == ("clean", 0, 70)
+    assert (found.state, found.malicious, found.engines, found.sources) == ("clean", 0, 70, 100)
     assert web.headers[URL] == {"x-apikey": "secret"}
 
 
 def test_a_named_malware():
-    found, _ = ask(answer(malicious=40, label="trojan.lumma/stealer"))
+    found, _ = ask(answer(malicious=40, family="lumma"))
     assert (found.state, found.family) == ("malware", "lumma")
 
 
-@pytest.mark.parametrize("label", ["trojan.generic", "trojan.msil", "", "hacktool.agent/heur"])
-def test_vague_names_are_not_a_proof(label):
-    assert ask(answer(malicious=27, label=label))[0].state == "detected"
+@pytest.mark.parametrize(
+    "family",
+    [
+        "generic",
+        "msil",
+        "",
+        "heur",
+        "usblej26",
+        "gen2",
+        "upx",
+        "vmprotect",
+        "miner",
+        "keylogger",
+        "malicious",
+    ],
+)
+def test_vague_or_made_up_names_are_not_a_proof(family):
+    assert ask(answer(malicious=4, clean=50, family=family))[0].family == ""
+    said = {engine: f"{engine[:4]}.{family}" for engine in MAJOR[:4]}
+    assert ask(answer(27, family=family, found_by=said))[0].state == "detected"
+
+
+@pytest.mark.parametrize(
+    "found_by",
+    [
+        {"Avira": "TR/Lumex.A", "F-Secure": "Trojan.TR/Lumex.A"},  # the same engine under two names
+        {"TrendMicro": "Trojan.Lumex", "TrendMicro-HouseCall": "Trojan.Lumex"},
+        {"BitDefender": "Gen:Lumex.1", "GData": "Gen:Lumex.1", "Emsisoft": "Gen:Lumex.1 (B)"},
+        {"Avast": "Win32:Lumex", "AVG": "Win32:Lumex"},
+        {"Ikarus": "Trojan.Win32.Lumex", "Zillya": "Trojan.Win32.Lumex"},  # one copies the other
+    ],
+)
+def test_a_name_repeated_by_one_company_is_not_a_proof(found_by):
+    others = {engine: "Trojan.Generic" for engine in ("Kaspersky", "Microsoft", "Sophos")}
+    assert ask(answer(17, family="lumex", found_by=others | found_by))[0].state == "detected"
+
+
+def test_small_engines_alone_are_not_a_proof():
+    small = {engine: "Trojan.Lumma" for engine in ("Bkav", "Zillya", "Jiangmin", "MaxSecure", "Cynet")}
+    assert ask(answer(6, family="lumma", found_by=small))[0].state == "detected"
+    two = small | {"Kaspersky": "Trojan.Lumma", "Microsoft": "Trojan.Lumma"}
+    assert ask(answer(7, family="lumma", found_by=two))[0].state == "detected"
+
+
+def test_five_big_engines_need_no_common_name():
+    """New malware is often recognised by all the big ones, each with its own word."""
+    said = {engine: f"{engine[:4]}.Generic" for engine in MAJOR}
+    assert ask(answer(26, found_by=said))[0].state == "malware"
+    assert ask(answer(26, found_by=dict(list(said.items())[:4])))[0].state == "detected"
 
 
 def test_one_or_two_detections_are_only_doubts():
-    assert ask(answer(malicious=2, label="trojan.lumma"))[0].state == "doubt"
+    assert ask(answer(malicious=2, family="lumma"))[0].state == "doubt"
+
+
+def test_a_certificate_taken_back_by_its_issuer():
+    signature = {"verified": "A certificate was explicitly revoked by its issuer."}
+    assert ask(answer(signature_info=signature))[0].revoked
+    assert not ask(answer(signature_info={"verified": "Signed"}))[0].revoked
+    assert not ask(answer())[0].revoked
 
 
 def test_an_unknown_file():

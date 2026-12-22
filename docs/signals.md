@@ -60,6 +60,7 @@ Some honest installers do one of these. Few do two of different kinds.
 | `file_drop` | comes from a site where anyone can drop a file | origin |
 | `owner_without_history` | the GitHub account behind it has no followers and no other project | origin |
 | `detected` | is reported by several antivirus engines, without a precise name | reputation |
+| `revoked_certificate` | is signed with a certificate that its issuer has taken back | reputation |
 | `mines_coins` | mines cryptocurrency | abuse |
 
 ## Said, without changing the answer
@@ -77,3 +78,4 @@ Common in honest installers, but good to know before you start.
 | `page_for_browsers` | the site shows an ordinary page to browsers | evasion |
 | `doubt` | is reported by one or two antivirus engines | reputation |
 | `never_seen` | has never been seen by VirusTotal | reputation |
+| `rarely_seen` | almost nobody has sent it to VirusTotal yet, so the silence of the antivirus engines proves nothing | reputation |

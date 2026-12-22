@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .fetch import Fetched
+from .labels import COMMON
 
 
 class Web(Protocol):
@@ -21,14 +22,38 @@ class Reputation:
     engines: int = 0
     family: str = ""
     names: tuple[str, ...] = ()
+    sources: int = 0  # how many different people sent this file
+    revoked: bool = False  # the certificate that signs it was taken back by its issuer
 
 
 # Labels that engines give when they only find something unusual.
 _VAGUE = re.compile(
-    r"(?i)^(|generic\w*|agent\w*|msil|heur\w*|malware|trojan|gen|variant|win32|win64|artemis|wacatac|unsafe|"
+    r"(?i)^(|generic\w*|agent\w*|msil|heur\w*|malware|trojan|gen\d*|variant|win32|win64|artemis|wacatac|unsafe|"
     r"suspicious|packed|obfus\w*|injector|hacktool|riskware|tool|dropper|downloader|python|nodejs|golang|rust|"
-    r"autoit|script|powershell|kryptik|tedy|zusy|lazy|barys|marte|fragtor|ulise|convagent|sabsik|bulz|jaik)$"
+    r"autoit|script|powershell|kryptik|tedy|zusy|lazy|barys|marte|fragtor|ulise|convagent|sabsik|bulz|jaik|"
+    r"usbl\w{4})$"
 )
+# Chosen before looking at any result. The others often repeat what these say.
+_MAJOR = {
+    "Avast", "BitDefender", "CrowdStrike", "ESET-NOD32", "Fortinet", "Kaspersky", "Malwarebytes", "Microsoft",
+    "Sophos", "Symantec", "TrendMicro",
+}  # fmt: skip
+# Engines of one company, or that use the same engine: together, they are one opinion.
+_SAME = {
+    engine: group[0]
+    for group in (
+        ("Alibaba", "alibabacloud"),
+        ("Avast", "AVG"),
+        ("Avira", "F-Secure", "WithSecure"),
+        ("BitDefender", "ALYac", "Ad-Aware", "Arcabit", "CTX", "Emsisoft", "FireEye", "GData",
+         "MicroWorld-eScan", "Trellix", "VIPRE"),
+        ("K7AntiVirus", "K7GW"),
+        ("McAfee", "McAfeeD", "Skyhigh", "TrellixENS"),
+        ("Sophos", "ZoneAlarm"),
+        ("TrendMicro", "TrendMicro-HouseCall"),
+    )
+    for engine in group
+}  # fmt: skip
 
 
 class VirusTotal:
@@ -59,17 +84,35 @@ class VirusTotal:
         stats = found.get("last_analysis_stats") or {}
         malicious = int(stats.get("malicious", 0))
         engines = malicious + sum(int(stats.get(k, 0)) for k in ("undetected", "harmless", "suspicious"))
-        family = self._family(found)
-        if malicious >= 5:
-            state = "malware" if family else "detected"
+        said = {
+            engine: str(result.get("result") or "").lower()
+            for engine, result in (found.get("last_analysis_results") or {}).items()
+            if result.get("category") == "malicious"
+        }
+        family = self._family(found, said)
+        major = len(_MAJOR & said.keys())
+        if malicious >= 5 and (major >= 5 or (major >= 3 and family)):
+            state = "malware"
         else:
             state = "detected" if malicious >= 3 else "doubt" if malicious else "clean"
-        return Reputation(state, malicious, engines, family, tuple(found.get("names") or ())[:3])
+        return Reputation(
+            state, malicious, engines, family, tuple(found.get("names") or ())[:3],
+            sources=int(found.get("unique_sources") or 0),
+            revoked="revoked" in str((found.get("signature_info") or {}).get("verified", "")),
+        )  # fmt: skip
 
     @staticmethod
-    def _family(found: dict) -> str:
+    def _family(found: dict, said: dict[str, str]) -> str:
+        """The name on which the most companies agree, two at least."""
         classes = found.get("popular_threat_classification") or {}
-        names = [str(entry.get("value", "")) for entry in classes.get("popular_threat_name") or ()]
-        label = str(classes.get("suggested_threat_label", ""))
-        names += re.split(r"[./]", label)[1:]
-        return next((name for name in names if name and not _VAGUE.match(name) and len(name) > 2), "")
+        names = [str(entry.get("value", "")).lower() for entry in classes.get("popular_threat_name") or ()]
+        labels: dict[str, str] = {}  # engines that write exactly the same thing copy each other
+        for engine, result in said.items():
+            labels.setdefault(result.removesuffix(" (b)").removeprefix("malware."), _SAME.get(engine, engine))
+        agree = {
+            name: len({company for label, company in labels.items() if name in label})
+            for name in names
+            if len(name) > 2 and name not in COMMON and not _VAGUE.match(name)
+        }
+        best = max(agree, key=agree.__getitem__, default="")
+        return best if agree.get(best, 0) >= 2 else ""

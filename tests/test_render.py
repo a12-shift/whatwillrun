@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from test_chain import SITE, Engines, check, infection
+from test_chain import SITE, Engines, check, infection, told
 from whatwillrun import messages
 from whatwillrun.render import _size, safe, to_json, to_text
 from whatwillrun.rules import RULES
@@ -82,3 +82,12 @@ def test_sizes_are_written_the_way_people_write_them():
     assert [_size(n) for n in (0, 999, 1500, 23_400, 999_999, 1_336_000, 48_000_000)] == [
         "0 B", "999 B", "1.5 KB", "23 KB", "1000 KB", "1.3 MB", "48 MB"]  # fmt: skip
     assert [_size(n, french=True) for n in (12, 1500, 48_000_000)] == ["12 o", "1,5 Ko", "48 Mo"]
+
+
+def test_a_rare_file_says_why_no_detection_is_not_enough():
+    report = told("clean", 0, 60, sources=1)
+    assert "only 1 person has sent it to VirusTotal" in to_text(report).split("Not checked")[1]
+    assert "une seule personne l'a envoyé à VirusTotal" in to_text(report, "fr").split("Pas vérifié")[1]
+    assert "only 4 people have sent it" in to_text(told("clean", 0, 60, sources=4))
+    assert "Good to know" not in to_text(report)
+    assert json.loads(to_json(report))["steps"][1]["virustotal"]["sources"] == 1

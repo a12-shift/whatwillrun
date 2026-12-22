@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (not released)
+
+- A program without any detection no longer counts as recognised when fewer than 10 people have sent it to VirusTotal, unless it comes from an established project. The installer of a real campaign got NOTHING FOUND this way.
+- "Known malware" now needs 5 of the 11 big engines, or 3 of them and a name shared by two companies. Engines of one company count once, and words that name nothing are ignored, with the list of [AVClass](https://github.com/malicialab/avclass). pe-sieve and restic no longer get STOP.
+- Says when a program is signed with a certificate that its issuer has taken back.
+
 ## 0.1.0
 
 First version.

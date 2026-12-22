@@ -159,6 +159,10 @@ RULES = {
         "is reported by several antivirus engines, without a precise name",
         "est signalé par plusieurs antivirus, sans nom précis",
     ),
+    "revoked_certificate": (
+        "is signed with a certificate that its issuer has taken back",
+        "est signé avec un certificat que son émetteur a retiré",
+    ),
     "mines_coins": ("mines cryptocurrency", "mine de la cryptomonnaie"),
     "installs_service": ("installs a service", "installe un service"),
     "asks_admin": ("asks for administrator rights", "demande les droits d'administrateur"),
@@ -171,6 +175,10 @@ RULES = {
     ),
     "doubt": ("is reported by one or two antivirus engines", "est signalé par un ou deux antivirus"),
     "never_seen": ("has never been seen by VirusTotal", "n'a jamais été vu par VirusTotal"),
+    "rarely_seen": (
+        "almost nobody has sent it to VirusTotal yet, so the silence of the antivirus engines proves nothing",
+        "presque personne ne l'a encore envoyé à VirusTotal, donc le silence des antivirus ne prouve rien",
+    ),
 }
 
 # Why something could not be read or recognised.
@@ -298,6 +306,18 @@ TEXTS = {
     "content_unopened": (
         "I neither opened nor ran it, and nobody vouches for it: https://www.virustotal.com/gui/file/{sha256}",
         "je ne l'ai ni ouvert ni lancé, et personne ne le connaît : https://www.virustotal.com/gui/file/{sha256}",
+    ),
+    "content_rare_one": (
+        "only 1 person has sent it to VirusTotal, so the silence of the antivirus engines proves nothing: "
+        "https://www.virustotal.com/gui/file/{sha256}",
+        "une seule personne l'a envoyé à VirusTotal, donc le silence des antivirus ne prouve rien : "
+        "https://www.virustotal.com/gui/file/{sha256}",
+    ),
+    "content_rare": (
+        "only {people} people have sent it to VirusTotal, so the silence of the antivirus engines proves nothing: "
+        "https://www.virustotal.com/gui/file/{sha256}",
+        "seulement {people} personnes l'ont envoyé à VirusTotal, donc le silence des antivirus ne prouve rien : "
+        "https://www.virustotal.com/gui/file/{sha256}",
     ),
     "content_trusted": (
         "{names}: I neither opened nor ran it. I only compared its fingerprint.",

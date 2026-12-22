@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlsplit
 from . import languages
 from .fetch import Fetched, decode
 from .github import Asset, GitHub, Project
-from .model import Gap, Report, Signal, Step
+from .model import SOURCES, Gap, Report, Signal, Step
 from .normalize import clean
 from .pages import copied_commands, lure
 from .reputation import Reputation, VirusTotal, Web
@@ -542,6 +542,10 @@ class Chain:
             self._signal("doubt", step, 0, detections)
         elif found.state == "unknown":
             self._signal("never_seen", step, 0, step.sha256)
+        if found.state in ("clean", "doubt") and found.sources < SOURCES and not step.known_source:
+            self._signal("rarely_seen", step, 0, f"{found.sources}")
+        if found.revoked:
+            self._signal("revoked_certificate", step, 0, step.sha256)
 
     def _combine(self) -> None:
         """Signs that mean more together, or in a certain place."""

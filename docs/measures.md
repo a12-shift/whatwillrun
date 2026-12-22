@@ -11,7 +11,7 @@ Measured on 21 December 2026 with version 0.1.0. Installers change, so a later r
 | [`later.txt`](../bench/later.txt) | 32 others, measured the same way once the tool was finished. |
 | [`attacks.py`](../bench/attacks.py) | 55 harmless copies of attacks, each with its MITRE ATT&CK number. The addresses cannot exist and the programs are zeros. |
 
-VirusTotal is left out of the measure. For the installers and for the attacks, every program is declared clean, as if the malware was too new to be known. That is the worst case for the attacks: with a key, a known malware gives STOP at once.
+VirusTotal is left out of the measure. For the installers and for the attacks, every program is declared clean, as if the malware was too new to be known. That is the worst case for the attacks. With a key, a malware that the antivirus engines already know gives STOP, but a new one often has no detection at all: see below.
 
 ## Results
 

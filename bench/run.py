@@ -43,7 +43,7 @@ class Known:
     """Answers that every fingerprint is known and that no engine reports it."""
 
     def look_up(self, fingerprint):
-        return Reputation("clean", 0, 70)
+        return Reputation("clean", 0, 70, sources=100)
 
 
 class Remembered:

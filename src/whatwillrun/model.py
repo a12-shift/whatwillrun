@@ -8,6 +8,7 @@ from .github import Project
 from .reputation import Reputation
 
 STOP, CHECK, NOTHING = "stop", "check", "nothing_found"
+SOURCES = 10  # people who sent a file to VirusTotal, for its silence to mean something
 
 
 @dataclass(frozen=True)
@@ -43,11 +44,16 @@ class Step:
     @property
     def verified(self) -> bool:
         """A program is not opened. What is known about it comes from others."""
-        state = self.reputation.state if self.reputation else ""
-        if state == "clean" or (state == "doubt" and self.reputation.engines >= 40):
-            return True  # one or two engines out of sixty are wrong every day
-        known_source = self.project is not None and self.project.established
-        return known_source and bool(self.sha256) and state not in ("malware", "detected", "doubt")
+        found = self.reputation
+        if found and found.state in ("clean", "doubt"):
+            # One or two engines out of sixty are wrong every day. And no detection at all proves
+            # nothing on a new file: malware sent once or twice often has none.
+            return found.engines >= 40 and (found.sources >= SOURCES or self.known_source)
+        return self.known_source and not (found and found.state in ("malware", "detected"))
+
+    @property
+    def known_source(self) -> bool:
+        return self.project is not None and self.project.established and bool(self.sha256)
 
 
 @dataclass(frozen=True)

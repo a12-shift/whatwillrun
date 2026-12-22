@@ -68,6 +68,7 @@ RULES: dict[str, Rule] = {
     "file_drop": Rule(SERIOUS, "origin"),
     "owner_without_history": Rule(SERIOUS, "origin"),
     "detected": Rule(SERIOUS, "reputation"),
+    "revoked_certificate": Rule(SERIOUS, "reputation"),
     "mines_coins": Rule(SERIOUS, "abuse"),
     # Worth knowing, common in honest installers.
     "installs_service": Rule(NOTE, "persistence"),
@@ -79,6 +80,7 @@ RULES: dict[str, Rule] = {
     "page_for_browsers": Rule(NOTE, "evasion"),
     "doubt": Rule(NOTE, "reputation"),
     "never_seen": Rule(NOTE, "reputation"),
+    "rarely_seen": Rule(NOTE, "reputation"),
 }
 
 _TEXT = {

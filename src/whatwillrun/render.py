@@ -60,7 +60,7 @@ class _Page:
         self.lines.append(f"{head}{rest}")
         self.section("chain", self._steps())
         self.section("why", [self._signal(signal) for signal in report.reasons[:10]])
-        shown = ("doubt", "never_seen")  # already written next to the step
+        shown = ("doubt", "never_seen", "rarely_seen")  # already written elsewhere
         notes = {s.rule: s for s in report.signals
                  if LEVELS[s.rule].level == NOTE and not s.elsewhere and s.rule not in shown}  # fmt: skip
         self.section("signs", [self._signal(signal) for signal in list(notes.values())[:6]])
@@ -141,6 +141,12 @@ class _Page:
         hosts = [_host(url) for step in self.report.steps if not step.elsewhere for url in step.contacts]
         return [f"  - {host}" for host in dict.fromkeys(hosts) if host and host not in known][:10]
 
+    def _why_unverified(self, step: Step) -> str:
+        rare = any(s.rule == "rarely_seen" and s.step == step.number for s in self.report.signals)
+        people = step.reputation.sources if step.reputation else 0
+        key = "content_unopened" if not rare else "content_rare_one" if people <= 1 else "content_rare"
+        return self.text(key, sha256=step.sha256, people=people)
+
     def _unchecked(self) -> list[str]:
         rows, trusted = [], []
         colon = " : " if self.speaker.place else ": "
@@ -151,7 +157,7 @@ class _Page:
             if step.reason:
                 rows.append(f"  - {title}{colon}{self.speaker.reason(step.reason)}")
             elif step.kind in ("program", "archive") and unverified(step) and step.sha256:
-                rows.append(f"  - {title}{colon}{self.text('content_unopened', sha256=step.sha256)}")
+                rows.append(f"  - {title}{colon}{self._why_unverified(step)}")
             elif step.kind in ("program", "archive"):
                 trusted.append(safe(step.name, 60))
         for gap in self.report.gaps[:8]:
@@ -193,7 +199,8 @@ def to_json(report: Report) -> str:
         if item.reputation:
             found = item.reputation
             data["virustotal"] = {"state": found.state, "malicious": found.malicious, "engines": found.engines,
-                                  "family": found.family}  # fmt: skip
+                                  "family": found.family, "sources": found.sources,
+                                  "revoked_certificate": found.revoked}  # fmt: skip
         if item.project:
             data["project"] = {"name": item.project.name, "stars": item.project.stars,
                                "created": item.project.created, "followers": item.project.followers,
