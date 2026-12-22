@@ -21,24 +21,29 @@ const PANE = {
 } as const
 
 /** The engine beneath: a file that changes, and the panes that were opened. */
-function engine(on: any, file: { now: Check | null; size: number }) {
+function engine(on: any, file: { now: Check | null; size: number }, talk = { id: 'abc', withFile: 'abc' }) {
   const opened: string[] = []
+  const titles: string[] = []
   const paths: string[] = []
   on('command.register', () => ({ value: { command: 'route' } }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('session.id', () => ({ value: 'abc' }))
+  on('session.end', (_: any, e: any) => ({ sessionId: e.sessionId }))
+  on('session.id', () => ({ value: talk.id }))
   on('env.get', (_: any, e: any) => ({ value: e.name === 'WHATWILLRUN_HOME' ? undefined : 'C:/me' }))
   on('fs.stat', (_: any, e: any) => {
     paths.push(e.path)
-    if (!file.now) throw new Error('ENOENT')
+    if (!file.now || !e.path.endsWith(`${talk.withFile}.json`)) throw new Error('ENOENT')
     return { value: { kind: 'file', size: file.size, mtimeMs: file.size, isLink: false } }
   })
+  on('fs.list', () => ({ value: [{ name: `${talk.withFile}.json`, kind: 'file', size: 1, mtimeMs: 1, isLink: false }] }))
+  on('ui.panes', () => ({ value: opened.length ? [{ id: 'whatwillrun', title: '', isShown: true, isFocused: false, isPlaced: true }] : [] }))
   on('fs.read', () => ({ value: JSON.stringify(file.now) }))
   on('ui.open', (_: any, e: any) => {
     opened.push(e.id)
+    titles.push(e.title)
     return { value: { isPlaced: true } }
   })
-  return { opened, paths }
+  return { opened, titles, paths }
 }
 
 test('the pane opens with the check, follows it, and ends on the answer', async ($, on) => {
@@ -69,6 +74,58 @@ test('the pane opens with the check, follows it, and ends on the answer', async 
   expect(await ui.find({ type: 'Text', text: /^STOP/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Supprimez-le/ })).toBeDefined()
   expect(await ui.find({ type: 'Button', text: /rapport complet/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('/clear empties the state: the check comes back in the pane, until the new conversation has its own', async ($, on) => {
+  const clock = mock.clock(on)
+  const file = { now: OVER as Check | null, size: 1 }
+  const talk = { id: 'abc', withFile: 'abc' }
+  const { titles } = engine(on, file, talk)
+  let state: any
+  on('state.get', () => ({ value: { value: state, version: state ? 1 : 0 } }))
+  on('state.set', (_: any, e: any) => {
+    state = e.value
+    return { value: { isSet: true, version: 1 } }
+  })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  file.now = RUNNING
+  await clock.advance(1000)
+  file.now = OVER
+  file.size = 2
+  await clock.advance(1000)
+  expect(titles).toEqual(['Vérification'])
+
+  await $.session.end({ reason: 'clear', sessionId: 'abc', resume: { id: 'abc' } })
+  state = undefined
+  talk.id = 'new'
+  await clock.advance(1000)
+  expect(titles).toEqual(['Vérification', 'Vérification précédente'])
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await ui.find({ type: 'Text', text: /^STOP/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /conversation précédente/ })).toBeDefined()
+  await ui.unmount()
+
+  talk.withFile = 'new'
+  file.now = { ...RUNNING, folder: 'C:/cases/two', name: 'other.exe' }
+  file.size = 3
+  await clock.advance(1000)
+  expect(titles.at(-1)).toBe('Vérification')
+  const next = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await next.find({ type: 'Text', text: /other\.exe/ })).toBeDefined()
+  expect(await next.find({ type: 'Text', text: /conversation précédente/ })).toBeUndefined()
+  await next.unmount()
+})
+
+test('/route in a new conversation shows the last check of the computer', async ($, on) => {
+  const clock = mock.clock(on)
+  engine(on, { now: OVER, size: 1 }, { id: 'new', withFile: 'abc' })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await clock.advance(1000)
+  await $.command.run({ command: 'route', args: '' })
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await ui.find({ type: 'Text', text: /^STOP/ })).toBeDefined()
   await ui.unmount()
 })
 

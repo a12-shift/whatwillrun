@@ -17,6 +17,7 @@ export type Check = {
   finished: number
   steps: Step[]
   found: { weight: string; text: string }[]
+  isEarlier?: boolean // from the conversation before /clear, or from another one
   verdict: { answer: 'stop' | 'check' | 'nothing_found'; reason: string; by: string; advice: string } | null
 }
 

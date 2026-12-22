@@ -143,7 +143,7 @@ The repository is also a plugin. Give Claude anything that you do not trust and 
 
 ### You see the route
 
-A panel opens beside the conversation and fills up while the check runs: the step in progress, the tool or the source used, what it answered, what could not be checked. The same thing is kept as a page, with the evidence and the list of what left your computer. `/route` brings the panel back.
+A panel opens beside the conversation and fills up while the check runs: the step in progress, the tool or the source used, what it answered, what could not be checked. The same thing is kept as a page, with the evidence and the list of what left your computer. The check stays there after `/clear`, and `/route` brings the panel back.
 
 1. **Identify**: what it really is, whatever its name says.
 2. **Open**: archives, installers and documents are taken apart. Nothing is run.

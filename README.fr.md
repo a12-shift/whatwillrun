@@ -143,7 +143,7 @@ Le dépôt est aussi un plugin. Donnez à Claude ce qui vous paraît louche et d
 
 ### Vous voyez la route
 
-Un panneau s'ouvre à côté de la conversation et se remplit pendant l'analyse : l'étape en cours, l'outil ou la source utilisés, ce qu'ils ont répondu, ce qui n'a pas pu être vérifié. La même chose est gardée dans une page, avec les preuves et la liste de ce qui a quitté votre ordinateur. `/route` rouvre le panneau.
+Un panneau s'ouvre à côté de la conversation et se remplit pendant l'analyse : l'étape en cours, l'outil ou la source utilisés, ce qu'ils ont répondu, ce qui n'a pas pu être vérifié. La même chose est gardée dans une page, avec les preuves et la liste de ce qui a quitté votre ordinateur. L'analyse y reste après un `/clear`, et `/route` rouvre le panneau.
 
 1. **Identifier** : ce que c'est vraiment, quel que soit son nom.
 2. **Ouvrir** : les archives, les installateurs et les documents sont démontés. Rien n'est lancé.

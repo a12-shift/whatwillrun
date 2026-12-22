@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { Check, Step } from '../types'
 
@@ -42,33 +42,57 @@ function time(seconds: number, isFrench: boolean): string {
   return isFrench ? text.replace('.', ',') : text
 }
 
+const title = (told: Check, isEarlier: boolean) =>
+  told.lang === 'fr' ? (isEarlier ? 'Vérification précédente' : 'Vérification') : isEarlier ? 'Earlier check' : 'Check'
+
+/** Where the scripts write the check of each conversation, one file for each. */
+async function live($: EngineInterface): Promise<string> {
+  const own = await $.env.get('WHATWILLRUN_HOME')
+  const person = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? ''
+  return `${own ?? `${person}/.whatwillrun`}/live`
+}
+
 export const register: Register = on => {
-  let seen = ''
-  let opened = ''
+  let seen = '' // the last writing that was drawn
+  let opened = '' // the check whose pane was opened
+  let shown = '' // the conversation whose check is drawn
+  let earlier = '' // another conversation, whose check stays here until this one has its own
+
+  // /clear gives the conversation a new name and empties its state. The check that was beside it is still true.
+  on('session.end', ($, e, next) => {
+    if (e.reason === 'clear') earlier = shown
+    return next(e)
+  })
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'route', description: 'Show the route of the last check of whatwillrun' })
-    const own = await $.env.get('WHATWILLRUN_HOME')
-    const person = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? ''
-    const folder = `${own ?? `${person}/.whatwillrun`}/live`
+    const folder = await live($)
 
     // The scripts write this file at every step. Nothing is drawn that they did not do.
     const look = async () => {
-      const path = `${folder}/${await $.session.id()}.json`
-      const now = await $.fs.stat(path).catch(() => undefined)
-      const mark = now ? `${now.mtimeMs}/${now.size}` : ''
-      if (!mark || mark === seen) return
+      const own = await $.session.id()
+      const find = (id: string) => $.fs.stat(`${folder}/${id}.json`).catch(() => undefined)
+      const mine = await find(own)
+      const id = mine || !earlier ? own : earlier
+      const now = mine ?? (id === own ? undefined : await find(id))
+      if (!now) return
+      const mark = `${id}/${now.mtimeMs}/${now.size}`
+      const held = await read($, check)
+      if (mark === seen && held) return
       let told: Check
       try {
-        told = JSON.parse(await $.fs.read(path)) as Check
+        told = JSON.parse(await $.fs.read(`${folder}/${id}.json`)) as Check
       } catch {
         return // read again at the next turn of the clock
       }
+      const isEarlier = id !== own
+      await update($, check, () => ({ ...told, isEarlier }))
+      const isMoved = isEarlier && !held
       seen = mark
-      await update($, check, () => told)
-      if (told.folder !== opened && !told.finished) {
+      shown = id
+      if (isMoved ? (await $.ui.panes()).some(pane => pane.id === PANE && pane.isShown) : told.folder !== opened && !told.finished) {
         opened = told.folder // closed by the person, it stays closed until the next check
-        await $.ui.open({ id: PANE, title: told.lang === 'fr' ? 'Vérification' : 'Check' })
+        await $.ui.open({ id: PANE, title: title(told, isEarlier) })
       }
     }
     $.clock.every(EVERY, () => void look())
@@ -76,7 +100,13 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'route' }, async $ => {
-    await $.ui.open({ id: PANE, title: 'whatwillrun' })
+    const told = await read($, check)
+    if (!told) {
+      const files = await $.fs.list(await live($)).catch(() => [])
+      const last = files.filter(file => file.name.endsWith('.json')).sort((a, b) => b.mtimeMs - a.mtimeMs)[0]
+      earlier = last ? last.name.slice(0, -5) : ''
+    }
+    await $.ui.open({ id: PANE, title: told ? title(told, told.isEarlier ?? false) : 'whatwillrun' })
     return { text: 'whatwillrun' }
   })
 
@@ -102,6 +132,7 @@ export const register: Register = on => {
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="column">
           <Text weight="semibold">{told.name}</Text>
+          {told.isEarlier ? <Text dimColor size="footnote">{say('From an earlier conversation', "D'une conversation précédente")}</Text> : null}
           {answer ? (
             <Text weight="semibold" color={answer.color}>{say(answer.english, answer.french)}</Text>
           ) : (
