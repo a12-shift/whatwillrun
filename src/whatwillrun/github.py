@@ -11,7 +11,7 @@ from urllib.parse import quote, unquote
 
 from .reputation import Web
 from .rules import is_file_drop
-from .target import guess_language, parse
+from .target import PROMPTS, guess_language, parse
 
 API = "https://api.github.com"
 _ASSET = re.compile(
@@ -20,6 +20,18 @@ _ASSET = re.compile(
 _RUNS = re.compile(
     r"(?im)\|\s*(sudo\s+)?(\w*sh|iex|python3?|invoke-expression)\b|^\s*(PS[^>\n]*>\s*)?(iex|irm|iwr|curl|wget|"
     r"mshta|powershell|bash|sh|\./|\.\\)|\b(git clone|npx|npm (i|install)|pip install|uvx)\b"
+)
+_STARTS = re.compile(
+    r"(?i)^\s*(sudo|doas|cd|chmod|export|eval|exec|source|open|osascript|node|deno|bun|python[\d.]*|py|perl|ruby|php|"
+    r"npm|pnpm|yarn|bunx|uv|pip[\d.]*|pipx|brew|apt|apt-get|dnf|docker|git|go|cargo|make|cmd|start|start-process|"
+    r"saps|invoke-\w+|set-\w+|add-\w+|rundll32|regsvr32|msiexec|wscript|cscript|certutil|bitsadmin|reg|schtasks|"
+    r"[&.$]\s*\S+|[a-z]:\\\S+|\S+\.(exe|msi|bat|cmd|ps1|sh|vbs|js|hta))(\.exe)?(?=\s|$)"
+)
+_GOES_ON = re.compile(r"(\\|`|\^|\||&&)\s*$")
+_SHOWS = {"text", "txt", "plaintext", "plain", "output", "log"}  # what a program answers, not what is typed
+_SESSIONS = {"console", "shell-session", "shellsession", "sh-session", "terminal", *_SHOWS}
+_EXAMPLE = re.compile(  # curl … | sh: there is no address
+    r"(?i)(curl|wget|irm|iwr|invoke-\w+)(\s+-[\w-]+)*\s+(…|\.\.\.)\s*\|\s*(sudo\s+)?(\w*sh|iex|invoke-expression)"
 )
 _PROGRAMS = (
     r"(?i)\.(exe|msi|msix|zip|7z|rar|dmg|pkg|deb|rpm|appimage|apk|jar|bat|cmd|ps1|sh|vsix|tar\.\w+|tgz)$"
@@ -224,6 +236,38 @@ def _login(item: dict[str, Any]) -> str:
     return str((item.get("uploader") or {}).get("login", ""))
 
 
+def _prompt(line: str) -> tuple[int, str] | None:
+    """Where the command starts after the prompt, and the language it tells. A # is more often a comment."""
+    for shape, language in PROMPTS:
+        found = re.match(shape, line)
+        if found and "#" not in found[0]:
+            return found.end(), language
+    return None
+
+
+def _typed(block: str, name: str) -> tuple[str, str]:
+    """What somebody types in a terminal session, without what the terminal answers, and the language it tells.
+
+    A line that could be run is kept even without a prompt: a trap must not be able to hide there.
+    """
+    lines = block.split("\n")
+    prompts = [_prompt(line) for line in lines]
+    language = next((prompt[1] for prompt in prompts if prompt), "")
+    if name not in _SESSIONS or not (language or name in _SHOWS):
+        return block, ""
+    kept, goes_on = [], False
+    for line, prompt in zip(lines, prompts, strict=True):
+        follows = re.match(r"\s*>{1,2} ", line) if kept else None
+        if prompt or follows:
+            line = line[prompt[0] if prompt else follows.end() :]
+        if prompt or follows or goes_on or _RUNS.search(line) or _STARTS.search(line):
+            kept.append(line)
+            goes_on = bool(_GOES_ON.search(line))
+        else:
+            goes_on = False
+    return "\n".join(kept), language
+
+
 def readme_commands(text: str) -> list[Command]:
     found: list[Command] = []
     outside = text
@@ -231,14 +275,20 @@ def readme_commands(text: str) -> list[Command]:
         outside = outside.replace(block[0], "\n" * block[0].count("\n"))
         if block[3].lower() in _OTHER_LANGUAGES or not _RUNS.search(block[4]):
             continue
-        target = parse(re.sub(rf"(?m)^{block[1]}", "", block[4]))
+        name = block[3].lower()
+        typed, prompt = _typed(re.sub(rf"(?m)^{block[1]}", "", block[4]), name)
+        if not _RUNS.search(typed):
+            continue
+        target = parse(typed)
         line = text.count("\n", 0, block.start(4)) + 1
         told = {"bash": "shell", "sh": "shell", "shell": "shell", "zsh": "shell", "powershell": "powershell",
                 "pwsh": "powershell", "ps1": "powershell", "cmd": "batch", "bat": "batch"}  # fmt: skip
         if target.kind == "command":
-            language = told.get(block[3].lower(), target.language)
+            language = told.get(name) or prompt or target.language
             found.append(Command(target.value, language, line))
     for piece in re.finditer(r"(?<!`)`([^`\n]{8,})`(?!`)", outside):
+        if _EXAMPLE.fullmatch(piece[1].strip()):
+            continue
         if re.search(r"(?i)\|\s*(sudo\s+)?(\w*sh|iex)\b|\biex\b|^mshta\b|^powershell\b", piece[1]):
             found.append(
                 Command(piece[1], guess_language(piece[1]), text.count("\n", 0, text.find(piece[0])) + 1)

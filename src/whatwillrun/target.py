@@ -33,14 +33,17 @@ _COMMANDS = re.compile(
 )
 
 
+PROMPTS = (
+    (r"\s*PS(?: [^>\n]*)?>\s*", "powershell"),
+    (r"\s*[A-Za-z]:\\[^>\n]*>\s*", "batch"),
+    (r"\s*(?:[\w.-]+@[\w.-]+[^$#\n]*)?[$#%❯➜]\s+", "shell"),
+)
+
+
 def _without_prompt(text: str) -> tuple[str, str]:
     """Remove what the terminal shows before a command. Returns the text and the language it tells."""
     text = text.strip("\n")
-    for pattern, language in (
-        (r"\s*PS(?: [^>\n]*)?>\s*", "powershell"),
-        (r"\s*[A-Za-z]:\\[^>\n]*>\s*", "batch"),
-        (r"\s*(?:[\w.-]+@[\w.-]+[^$#\n]*)?[$#%❯➜]\s+", "shell"),
-    ):
+    for pattern, language in PROMPTS:
         found = re.match(pattern, text)
         if found:
             lines = text[found.end() :].split("\n")
