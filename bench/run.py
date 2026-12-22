@@ -6,10 +6,11 @@
     python bench/run.py attacks       no network at all
     python bench/run.py files         170 fingerprints of programs, with VirusTotal and MalwareBazaar
     python bench/run.py archives      the same on 80 archives, drawn after the rule on closed archives
+    python bench/run.py windows       100 installers and 100 recent malware, without any key, about a minute
 
 With --cache FOLDER, the answers of the sites are kept there and used again the next time. For `files` and
-`archives` it is required: a free key gives 4 answers a minute, so the first time takes 45 and 20 minutes. No
-file is downloaded.
+`archives` it is required, and `windows` then uses the keys too: a free key gives 4 answers a minute, so the
+first time takes 45, 20 and 50 minutes. No file is downloaded.
 
 VirusTotal is not asked by the others: programs are counted as reached, and their fingerprint as known, so
 that the result does not depend on a key. Set GITHUB_TOKEN to avoid the limit of 60 questions an hour.
@@ -33,6 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE.parent / "tests"), str(HERE)]
 
+from whatwillrun.catalog import Winget  # noqa: E402
 from whatwillrun.chain import Chain  # noqa: E402
 from whatwillrun.deep import study  # noqa: E402
 from whatwillrun.fetch import Fetched, Fetcher  # noqa: E402
@@ -142,7 +144,7 @@ def attacks(cache=None):
     return results
 
 
-COLUMNS = ("both", "both_deep", "virustotal", "virustotal_deep", "malwarebazaar", "no_key")
+COLUMNS = ("both", "no_winget", "both_deep", "virustotal", "virustotal_deep", "malwarebazaar", "no_key")
 PROGRAMS = {"peexe", "pedll", "msi", "zip", "7zip", "rar"}
 
 
@@ -179,6 +181,38 @@ def archives(cache=None):
     return files(cache, "archives.txt")
 
 
+def windows(cache=None):
+    """Without a key, an official installer can only be recognised by its project or by the catalogue of winget."""
+    if cache:
+        return files(cache, "windows.txt")
+    web = Fetcher()
+    github = GitHub(web, os.environ.get("GITHUB_TOKEN", ""))
+    catalog = Winget(web, github)
+    catalog.look_up("https://www.7-zip.org/7z.exe", "", "0" * 64)  # reads the index once, before the threads
+
+    def answer(row, winget):
+        chain = Chain(web, VirusTotal(web), github, None, winget)
+        chain.report = Report(row[3])
+        step = chain._step("program", name=row[2], sha256=row[3], url=row[2] if row[0] == "honest" else "")
+        chain._github(step, step.url)
+        chain._reputation(step)
+        decide(chain.report)
+        return chain.report.answer, step.listing
+
+    def one(row):
+        found, listing = answer(row, catalog)
+        return {
+            "name": f"{row[0]} {row[1]} {row[2]}", "kind": row[0], "sha256": row[3], "file_type": "unknown",
+            "no_key": found, "no_key_no_winget": answer(row, None)[0],
+            "winget": listing.state if listing else "", "package": listing.package if listing else "",
+        }  # fmt: skip
+
+    rows = [row.split(" | ") for row in (HERE / "windows.txt").read_text(encoding="utf-8").splitlines()
+            if row and not row.startswith("#")]  # fmt: skip
+    with ThreadPoolExecutor(8) as pool:
+        return list(pool.map(one, rows))
+
+
 def files(cache=None, file="files.txt"):
     """What the tool answers for a program that it only knows by its fingerprint and its address."""
     if cache is None:
@@ -189,10 +223,13 @@ def files(cache=None, file="files.txt"):
     rows = [row.split(" | ") for row in (HERE / file).read_text(encoding="utf-8").splitlines()
             if row and not row.startswith("#")]  # fmt: skip
 
-    def answers(row, virustotal, bazaar):
+    catalog = Winget(web, github)
+    catalog.look_up("https://www.7-zip.org/7z.exe", "", "0" * 64)  # reads the index once, before the threads
+
+    def answers(row, virustotal, bazaar, winget=catalog):
         kind, _, name, fingerprint = row
         engines = VirusTotal(saved, virustotal)
-        chain = Chain(web, engines, github, MalwareBazaar(saved, bazaar))
+        chain = Chain(web, engines, github, MalwareBazaar(saved, bazaar), winget)
         chain.report = Report(fingerprint)
         step = chain._step("program", name=name, sha256=fingerprint, url=name if kind == "honest" else "")
         chain._github(step, step.url)
@@ -212,11 +249,14 @@ def files(cache=None, file="files.txt"):
         bazaar, _, alone = answers(row, "", second)
         return {
             "name": f"{row[0]} {row[1]} {row[2]}", "kind": row[0], "sha256": row[3], "file_type": file_type,
-            "both": both, "both_deep": deep, "virustotal": virustotal, "virustotal_deep": virustotal_deep,
+            "both": both, "both_deep": deep, "no_winget": answers(row, first, second, None)[0],
+            "virustotal": virustotal, "virustotal_deep": virustotal_deep,
             "malwarebazaar": bazaar, "no_key": answers(row, "", "")[0], "state": found.state,
             "malicious": found.malicious, "engines": found.engines, "major": found.major,
             "sources": found.sources, "family": found.family,
             "sample": alone.sample.state, "sample_family": alone.sample.family,
+            "winget": step.listing.state if step.listing else "",
+            "package": step.listing.package if step.listing else "",
             "established": bool(step.project and step.project.established),
         }  # fmt: skip
 
@@ -230,16 +270,16 @@ def show_files(results):
             ("programs and archives", [r for r in results if r["kind"] == kind and r["file_type"] in PROGRAMS]),
             ("other files", [r for r in results if r["kind"] == kind and r["file_type"] not in
                              PROGRAMS | {"unknown"}]),
-            ("unknown to VirusTotal", [r for r in results if r["kind"] == kind and r["file_type"] == "unknown"]),
+            ("unknown, or not asked", [r for r in results if r["kind"] == kind and r["file_type"] == "unknown"]),
         ):  # fmt: skip
-            for column in COLUMNS:
+            for column in [column for column in (*COLUMNS, "no_key_no_winget") if kept and column in kept[0]]:
                 count = Counter(r[column] for r in kept)
                 print(f"{kind:<10} {title:<22} {column:<16} {len(kept):>3} files: {count['stop']} stop, "
                       f"{count['check']} check, {count['nothing_found']} nothing found")  # fmt: skip
 
 
 LISTS = {"installers": installers, "fresh": fresh, "later": later, "attacks": attacks, "files": files,
-         "archives": archives}  # fmt: skip
+         "archives": archives, "windows": windows}  # fmt: skip
 
 
 def main():
@@ -253,7 +293,7 @@ def main():
     results = LISTS[options.what](options.cache)
     if options.json:
         options.json.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if options.what in ("files", "archives"):
+    if options.what in ("files", "archives", "windows"):
         show_files(results)
         return
     for row in results:

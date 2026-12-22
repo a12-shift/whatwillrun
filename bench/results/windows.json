@@ -1,0 +1,2002 @@
+[
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://download.sysinternals.com/files/WinObj.zip",
+    "kind": "honest",
+    "sha256": "585c75e0c2fb82fc43d8b986deac305fa3711db8d5f369dd874b66e721e6f5b3",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.Sysinternals.Suite"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://trillian.im/get/windows/6.6/trillian-v6.6.0.19.msi",
+    "kind": "honest",
+    "sha256": "f67474374ee3495ab14299abd7cfc7779dd24f96a3f45585c7d6d550aa2df653",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "CeruleanStudios.Trillian"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://dl.google.com/tag/s/dl/chrome/install/beta/googlechromebetastandaloneenterprise64.msi",
+    "kind": "honest",
+    "sha256": "b2b96ad063da7dde725b7bb9fca3495554a61e2e5b7ecf10d54d08ec05be5834",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Google.Chrome.Beta"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages http://downloadcenter.samsung.com/content/SW/201710/20171031152920648/SideSync_4.7.5.203.exe",
+    "kind": "honest",
+    "sha256": "3156e01f5dfc26d6f9d795000305acac8c3368d687cbdfa144d9bd74968de2f1",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages http://download.aida64.com/aida64engineer850.exe",
+    "kind": "honest",
+    "sha256": "0d52f669bbf3985c28cb0e0f659e41cfe1e04049666bec31383c45a01022b6e0",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://www.poweriso.net/PowerISO9-x64.exe",
+    "kind": "honest",
+    "sha256": "e86986b849aa32270ede79012357161544c0647329d5e8d1d68ae505ac765c91",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "PowerSoftware.PowerISO"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://viofotech.com/download/player/VIOFO%20Player.exe",
+    "kind": "honest",
+    "sha256": "489c8d80b671b2ea3d0a2e79ba70ac64f33ddc606d1cd5ed2d06c241768c0e68",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.jetbrains.com/toolbox/jetbrains-toolbox-3.10.1.90348.exe",
+    "kind": "honest",
+    "sha256": "2170c2a4568ade483521db4cb89f5f2b0d0c53e01e3317a407b17e4935aa2c94",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "JetBrains.Toolbox"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi",
+    "kind": "honest",
+    "sha256": "d5659ce5fff6c59a2a74a5e7c3c8ae5d0d353a1fb8700240b9a01090ba17e701",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Google.Chrome"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://download.sysinternals.com/files/PSTools.zip",
+    "kind": "honest",
+    "sha256": "4f49964cc9cbac2b5d87bdc8f9526012e9c4b243d8b7d0c0bb51f254a721ca2e",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.Sysinternals.PsTools"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://downloads.slack-edge.com/desktop-releases/windows/x64/4.53.304/Slack.msix",
+    "kind": "honest",
+    "sha256": "e27c40ccf68fa779bd8acc76b59ee791a71ec20252725e24d3254343fda59446",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "SlackTechnologies.Slack"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://bluemaxima.org/flashpoint/downloads/../Flashpoint%2010.1%20Infinity.exe",
+    "kind": "honest",
+    "sha256": "a5acf96bdc3a78a3de0f2022100cbdd39d51e50916b76ddd9e8e3c1412ba9a27",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Bluemaxima.NewgroundsAuditorium"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://downloads.1password.com/win/1PasswordSetup-8.12.50.msi",
+    "kind": "honest",
+    "sha256": "258fc8516ed131026d31de84b555b4f4407c447db413581e967a32632fea4c97",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "AgileBits.1Password"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://unchecky.com/files/unchecky_setup.exe",
+    "kind": "honest",
+    "sha256": "25896931db48f0f4c9e3681720fb7c89b531d912ce5f11d596078f8d917126b7",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages http://www.nirsoft.net/utils/devmanview-x64.zip",
+    "kind": "honest",
+    "sha256": "929bdcaeb09218dd528a27bfdef5f72e013f77b41c80e08a1f0f278cc782cf3f",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest bcurran3/ChocolateyPackages https://downloadmirror.intel.com/916206/Wired_driver_",
+    "kind": "honest",
+    "sha256": "476cc8cba2974b5093acf5659dd29b5b52b85e3459fae905f136167c2f5b91af",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://installers.collectorz.com/music-win/musiccollectorsetup2311.exe",
+    "kind": "honest",
+    "sha256": "f82f78a8f9e44c6a1af6c8c4a3788e81f52fc24a614c7aa5f384094308d3313b",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.jetbrains.com/rider/JetBrains.Rider-2026.3.2.exe",
+    "kind": "honest",
+    "sha256": "7b5ae0783970e61f8b983930e8a5dcc485b47b9f188e9def822dafbe5989b6c6",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "JetBrains.Rider"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://sourceforge.net/projects/sauerbraten/files/sauerbraten/2020_11_29/sauerbraten_2020_12_21_windows.exe/download",
+    "kind": "honest",
+    "sha256": "89842b3fe5cf591b761b84948e97e3a68e2fa451f5a0afb102a9347efca0a41e",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Sauerbraten.Cube2-Sauerbraten"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.jetbrains.com/python/pycharm-edu-2022.2.2.exe",
+    "kind": "honest",
+    "sha256": "f852268adebfe0bc1ae28ba020a0eab02f7d202e4984aa060cd3b573e299266b",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "JetBrains.PyCharm"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://desktop-download.mendeley.com/download/Mendeley-Desktop-1.19.8-win32.exe",
+    "kind": "honest",
+    "sha256": "99b308cda0047bdaae8727ebd92b7ce6c8342fe794732b61313db5444cf69f4f",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://sourceforge.net/projects/scribus/files/scribus/1.6.2/scribus-1.6.2-windows.exe/download",
+    "kind": "honest",
+    "sha256": "57065cfac522f6fa3d08de070df8a0bf84baa8eec881f4098a31c2a08a9690d6",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Scribus.Scribus"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://sourceforge.net/projects/win32diskimager/files/Archive/win32diskimager-1.0.0-install.exe",
+    "kind": "honest",
+    "sha256": "a51c9fc75c9caa44df03502838f229a70d484963f54675c241799093a59d8874",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Win32diskimager.win32diskimager"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://www.tweaking.com/files/setups/tweaking.com_windows_repair_aio.zip",
+    "kind": "honest",
+    "sha256": "91bbb2945bf5f772844d95a807ed264199fccb560dd877be2075d8be1a299aa0",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Tweaking.WindowsRepair"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://download.sysinternals.com/files/Sigcheck.zip",
+    "kind": "honest",
+    "sha256": "8756099c1ce3d3f450245c0d4b39aeb5b29309f56bf77f8c18f1469c418abf12",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Microsoft.Sysinternals.Sigcheck"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.jetbrains.com/go/goland-2026.3.2.exe",
+    "kind": "honest",
+    "sha256": "f0d34a4edcf943167b9f958f8e68c247b8feb748c579c42e3495228b828b4d56",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "JetBrains.GoLand"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://secure-appldnld.apple.com/itunes12/142-28289-20261026-6acff6c8-72eb-4045-84eb-fd35239ac645/iTunes64Setup.exe",
+    "kind": "honest",
+    "sha256": "221a24203f6182b7dc0e18055b1e9338a0c3c992c7fefe6b3be0460caf29db4d",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Apple.iTunes"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://www.ultraiso.com/uiso9_pe.exe",
+    "kind": "honest",
+    "sha256": "f851e2f620d7445a4a1140aaf2e2366b9d6bacd166b5dca21bc28a05489473ee",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "EZBSystems.UltraISO"
+  },
+  {
+    "name": "honest bcurran3/ChocolateyPackages https://downloadmirror.intel.com/918237/WiFi-",
+    "kind": "honest",
+    "sha256": "38d81a9fcde6de220cdeb712d33b86e8f648aa4c1267a46c6387c709508f7453",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://download.microsoft.com/download/8/B/4/8B42259F-5D70-43F4-AC2E-4B208FD8D66A/vcredist_x64.EXE",
+    "kind": "honest",
+    "sha256": "4487570bd86e2e1aac29db2a1d0a91eb63361fcaac570808eb327cd4e0e2240d",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Microsoft.VCRedist.2005.x64"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4.1-winx64.zip",
+    "kind": "honest",
+    "sha256": "1989c9a63674c01b0851523f6eaf21f1f4e233e678858423b5b9b6a24420b546",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Oracle.MySQL"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://download.sysinternals.com/files/SysinternalsSuite.zip",
+    "kind": "honest",
+    "sha256": "a5efcaa6bed325554d53d859ffa07acf1a8a151adb19f32f8cb1920a1472a6b0",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.Sysinternals.Suite"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-win32-1.3.4-setup.exe",
+    "kind": "honest",
+    "sha256": "6fe3fb20ef21672666dddb816ad73f2966e98b70edad9189183451a255c2b2d1",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "SurgeSynth.SurgeXT"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://sourceforge.net/projects/codeblocks/files/Binaries/25.03/Windows/codeblocks-25.03mingw-setup.exe",
+    "kind": "honest",
+    "sha256": "8712227526eb3bb26c90dd5c78301b3fa32bf5869a43294bbf4e9c5512c52792",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "CodeBlocks.CodeBlocks.MinGW"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages http://files.snapfiles.com/directdl/rmv403.zip",
+    "kind": "honest",
+    "sha256": "769c76301d7401cc7a6b8d2fca91d17bbb802c861503fdbe02682d7714ae07ea",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-Windows-x86_64-py311-installer.exe",
+    "kind": "honest",
+    "sha256": "845f7101d33faf257a82a0cadc5f4f3804441f46ee493eb32b92fcf9c7147a24",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "nothing_found",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://download.macromedia.com/pub/flashplayer/pdc/32.0.0.465/install_flash_player_32_active_x.msi",
+    "kind": "honest",
+    "sha256": "43deb7d2d92fce81f9c309905367682ca098ac6f602767f8034ad7040bba6383",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://sourceforge.net/projects/wesnoth/files/wesnoth/wesnoth-1.19.30/wesnoth-1.19.30-win64.exe/download",
+    "kind": "honest",
+    "sha256": "ffdaa458ecd64c2a5a813a6bbc4df72ba02a6df6e160616a7c934c25026bff31",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://github.com/Tribler/tribler/releases/download/v8.4.3/Tribler_8.4.3_x64.exe",
+    "kind": "honest",
+    "sha256": "af007ac7e77d823ea7beba1e4762fcf112a50e710b668f2ba923feceeac038dd",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "nothing_found",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://www.elby.ch/download/SetupVirtualCloneDrive5530.exe",
+    "kind": "honest",
+    "sha256": "c676e1cad4d505e3511715efc3be72617053dfb08812e24e0706238be6b8c627",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "ElaborateBytes.VirtualCloneDrive"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://download.virtualbox.org/virtualbox/7.2.24/VirtualBox-7.2.24-175303-Win.exe",
+    "kind": "honest",
+    "sha256": "689ce8e01977ebbc083ff2b7ba330f827d96e4a2d571738ef7882edf2a454bb5",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Oracle.VirtualBox"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://www.bacula.org/download/11691/?tmstv=1786091625",
+    "kind": "honest",
+    "sha256": "322a816a792171e2ce820fe103743363e119b9e0ef8f592de665b94921e4163e",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest AdmiringWorm/chocolatey-packages https://www.kymoto.org/downloads/ISStudio_Latest.exe",
+    "kind": "honest",
+    "sha256": "f2fa1c24674de9fc6aa60aa003d7daa8271ff1713def2c2119322c9a7e577b17",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "kymoto.InnoScriptStudio"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://edge.dropboxstatic.com/dbx-releng/client/Dropbox%20283.4.6250%20Offline%20Installer.x64.exe",
+    "kind": "honest",
+    "sha256": "7ec9231e8823aafebab362f5eb37bcdf7f5a79ae0183be0c8a1d442083c3f954",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Dropbox.Dropbox"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://edgedl.me.gvt1.com/android/studio/install/2026.2.3.7/android-studio-rabbit3-patch1-windows.exe",
+    "kind": "honest",
+    "sha256": "9ef514569296ee67fa9e649d519f9717db126817ece2ea0b33c11d755b87b7d9",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Google.AndroidStudio"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-9.0.9-signed.msi",
+    "kind": "honest",
+    "sha256": "0400f920eb5ef3c187cc9ba8a95680049c4b97de8a03bc8673c435db3128da4e",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "MongoDB.Server"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://dl-space.maxthon.com/mx6/space/maxthon_portable_6.1.3.3000_x86.zip",
+    "kind": "honest",
+    "sha256": "82e15a71d84ad0ead5b737d3dad25379815529ca2726fb34351f1df343e37a96",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://github.com/SwiftForWindows/SwiftForWindows/releases/download/v2.0/SwiftForWindows-2.0.exe",
+    "kind": "honest",
+    "sha256": "41389386525e1453a205593109c03767a51c75486574af6d0deab6ae5c13a0c1",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages http://bradsoft.com/download/FeedDemonInstall45.exe",
+    "kind": "honest",
+    "sha256": "a60a4e8dfd0f194e235f232fb525f84a6f6984e910e3c44b2de772f3035601dd",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "NewsGator.FeedDemon"
+  },
+  {
+    "name": "honest majkinetor/au-packages https://www.visualsvn.com/files/VisualSVN-Server-5.4.3-x64.msi",
+    "kind": "honest",
+    "sha256": "529b277d335ed0e2c6607632de32f962f431d2bc1894c52502084336920e8c56",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "VisualSVNSoftwareLtd.VisualSVNServer"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages http://download.aida64.com/aida64extreme850.exe",
+    "kind": "honest",
+    "sha256": "a3a2c5dba8f806f28b690230d6f443480504992292768d0cfcea08fdd99b3fb8",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://download.calibre-ebook.com/9.21.0/calibre-64bit-9.21.0.msi",
+    "kind": "honest",
+    "sha256": "7cf0b104dc427adebd89284b6d3324da687be29a14a956ec734c14557d9d682c",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "calibre.calibre"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://download.sysinternals.com/files/AdExplorer.zip",
+    "kind": "honest",
+    "sha256": "56536bff1e9da136a53f68c6f4f1cd51f79be919a27249a193a2bc8fc472e89a",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.Sysinternals.Suite"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://win.desktop.evernote.com/builds/Evernote-latest.exe",
+    "kind": "honest",
+    "sha256": "f2b750084673c4ba6db3f3fda80ffbcf16649c87a2d88552bec514e787d7d990",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Evernote.Evernote"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://download.sysinternals.com/files/DiskView.zip",
+    "kind": "honest",
+    "sha256": "0ceac1623419ce74cfd079823130a76e23d1932ba6cc396157a299e9f23ebe2d",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.Sysinternals.Suite"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://download.microsoft.com/download/1/a/a/1aaa9177-3578-4931-b8f3-373b24f63342/SQLServerReportingServices.exe",
+    "kind": "honest",
+    "sha256": "62f283f44490d6e23c8d48986d2acea914db9a51af41bc62428d31c7f395182b",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.SQLServer.2017.Express"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool/archive/refs/tags/v1.8.7.zip",
+    "kind": "honest",
+    "sha256": "33db05a672682efc5d59ca11a17c65a484b89e30dd67f1a90e4182f191fcfb7b",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "nothing_found",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.zip",
+    "kind": "honest",
+    "sha256": "7576310b219e04159d35ff61dd4a4ec4cdba4f35c00e002a136f00e96a908b0a",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "nothing_found",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages http://www.nirsoft.net/utils/wirelessnetview.zip",
+    "kind": "honest",
+    "sha256": "d33aca4977de8dfaaa859813d21fe7d20709f80ace32302891b604fdc0c6ff78",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages http://www.nirsoft.net/utils/wirelessnetview_setup.exe",
+    "kind": "honest",
+    "sha256": "33679ef67fc0d30ee5462fe1a4f1401b6a822a355719babb018a49b75edbe764",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://cdn-desktop.tunein.com/release/TuneIn-Setup-1.34.0.exe",
+    "kind": "honest",
+    "sha256": "6fe9711636dab50b397aea801716ade9dea5df25b7b880c91a99aeb8b864cc09",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "TuneIn.TuneIn"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages http://www.nirsoft.net/utils/chromecacheview.zip",
+    "kind": "honest",
+    "sha256": "f1e5ad756bba0f8a68e658dfe40aa382d99f71aea45566dfdbab1d36d991e10d",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "NirSoft.ChromeCacheView"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://cdn.lwks.com/releases/2021.2/lightworks_2021.2_r128258_64bit_setup.exe",
+    "kind": "honest",
+    "sha256": "9f3dfa9e375e975359d637179cb60ba23c999c8855ad109af129bb7ace2234e3",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "LWKS.Lightworks"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages http://www.realtimesoft.com/files/UltraMon_3.4.1_en_x64.msi",
+    "kind": "honest",
+    "sha256": "c950c739883802137b650c4be9eda050affa9bdd08f6d138a0d58b698d105a17",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "RealtimeSoft.UltraMon"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.0.3/win/x86_64/LibreOffice_26.8.0.3_Win_x86-64.msi",
+    "kind": "honest",
+    "sha256": "4aa6c6e1895f4055104effcb556bd3362d20c6ad707c149543304f395ef9db95",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "TheDocumentFoundation.LibreOffice"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.sysinternals.com/files/Regdelnull.zip",
+    "kind": "honest",
+    "sha256": "790c991925aa6a8d27f275f343e1850c565a6a451bdf219b798beb15f1452f6d",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.Sysinternals.Suite"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://downloads.plex.tv/plex-media-server-new/1.43.5.11079-b3b13e506/windows/PlexMediaServer-1.43.5.11079-b3b13e506-x86_64.exe",
+    "kind": "honest",
+    "sha256": "d201c1aacde7d22355202bf38a4ff871811db268d53d45dd399cc839a6810e9d",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Plex.PlexMediaServer"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://github.com/aptana/studio3/releases/download/3.7.2.201807301111/Aptana_Studio_3_Setup.exe",
+    "kind": "honest",
+    "sha256": "5b3640243d3451514f2a6e869ea574a704590bbb8dfdd352bfd6c3d5993b173e",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.cpuid.com/cpu-z/cpu-z_3.02.1-en.exe",
+    "kind": "honest",
+    "sha256": "ee46f1ab5a4165bb64a9a51c51cfae579ac1c2f869f976efee245aef11e11a9e",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "CPUID.CPU-Z"
+  },
+  {
+    "name": "honest majkinetor/au-packages https://sonatype-download.global.ssl.fastly.net/repository/downloads-prod-group/oss/nexus-2.15.1-02-bundle.zip",
+    "kind": "honest",
+    "sha256": "622b45939b95e4888807b2d85c6ff7283946df2c49b4a31364f6774dac343c1f",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://installers.collectorz.com/game-win/gamecollectorsetup2331.exe",
+    "kind": "honest",
+    "sha256": "dc564312fedd7345b3a9bf9030ac4643d90599ae88f8e70856e8cf4ccbd13955",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download2.veeam.com/VONE/v13/VeeamONE_13.2.0.8221_20261126.iso",
+    "kind": "honest",
+    "sha256": "d933123177682b832ee3b494492b8cc4d89f24b3c31b05271c4da7c005a29bf6",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Veeam.VeeamAgent"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.microsoft.com/download/6/7/8/67858AF1-B1B3-48B1-87C4-4483503E71DC/ENU/x64/SQLSysClrTypes.msi",
+    "kind": "honest",
+    "sha256": "221f054daedf13096a8a04612e9a4d38cfe9b4988512538affc0bb6d7662fc7b",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.DotNet.SDK.8"
+  },
+  {
+    "name": "honest bcurran3/ChocolateyPackages https://downloadmirror.intel.com/917145/npu_win_",
+    "kind": "honest",
+    "sha256": "5b2e71c8db93511bd1ead3e5e544b43180dce1a80d4fca20e8e116aacf3c8dd5",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest AdmiringWorm/chocolatey-packages https://master.qt.io/official_releases/qtcreator/13.0/13.0.0/installer_source/windows_x64/qtcreatorcdbext.7z",
+    "kind": "honest",
+    "sha256": "4591eef498f1a5808c7347f671b798ee13a17e20fb42075bb9235d613bf130d6",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://download.microsoft.com/download/745da347-bd51-4bf0-a84e-3465608d8856/",
+    "kind": "honest",
+    "sha256": "c1f8c502c09b8cba24b199a4b8e63446796baabaedd07654b0ea4d5f1a3eee5f",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.Azd"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://www.anyrail.com/downloads/AnyRail/7.24/AnyRail7.24.0.msi",
+    "kind": "honest",
+    "sha256": "a53f63da0af8bcf45c539b390d516fe6aeaaca5a6a5f841c66a02d142f799461",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.cdn.viber.com/desktop/windows/29.9.2/ViberSetup.msi",
+    "kind": "honest",
+    "sha256": "612d756f45093616fe83efad36983576a30edf0039e5efc75b891af83c672eb9",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Rakuten.Viber"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://updates.signal.org/desktop/signal-desktop-win-8.39.3.exe",
+    "kind": "honest",
+    "sha256": "bbf3fade5baabc570c6285cbebcd5c1e54459affa9ef51fc92c0f6826d93b1da",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "OpenWhisperSystems.Signal"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download2.veeam.com/VBR/v11/VeeamBackup&Replication_11.0.1.1261_20211005.iso",
+    "kind": "honest",
+    "sha256": "760e117fca61ca350b43ba9d2b99c76556e99ac0ae02b689022f381ee60b6e6e",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Veeam.VeeamAgent"
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://www.neckdiagrams.com/download-files/NeckDiagrams-2.4.2-Setup-64bit.exe",
+    "kind": "honest",
+    "sha256": "c335e8bb8802f5796e6fd3a5be4d2caeabbbf06e5dec296de3d7a56f554ac3cb",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.sysinternals.com/files/EFSDump.zip",
+    "kind": "honest",
+    "sha256": "9f74b906404402c94af5a3aa04808a07ef1fcc85607c2ea53283cee8b19bc175",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.Sysinternals.Suite"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://downloadmirror.intel.com/29981/eng/Intel%20SSD%20Toolbox%20-%20v3.5.15.exe",
+    "kind": "honest",
+    "sha256": "c413e0f323d63bbe7bc41befe9557e003ee440c32633b94ade1f632d3489f792",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages http://cdn.iobit.com/dl/IObit-Malware-Fighter-Setup.exe",
+    "kind": "honest",
+    "sha256": "81c970c56bc0b97bb9a2c5a9f4f012aa2fb326cbaaf6c15955a210f639376a56",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://github.com/supertuxkart/stk-code/releases/download/1.5/SuperTuxKart-1.5-installer-x86_64.exe",
+    "kind": "honest",
+    "sha256": "5a9c685970a04140991ced3193d8168e335d414583edcad57ca5ef7cd72f0ab0",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "nothing_found",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages http://ejie.me/uploads/setup_clover@3.3.5.exe",
+    "kind": "honest",
+    "sha256": "867086d6e99263feba39f8ee36900e65742bb10311e44264a302053c971ccfeb",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest dgalbraith/chocolatey-packages https://download.microsoft.com/download/C/4/8/C48F6E20-FE20-41C6-8C1C-408FE7B49A3A/Windows7-USB-DVD-Download-Tool-Installer-en-US.exe",
+    "kind": "honest",
+    "sha256": "6b7cea4838d892a0a0f625bab2df3d378a035c365209db3c573253f037882229",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Microsoft.DotNet.SDK.8"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://download.skype.com/s4l/download/win/Skype-8.150.0.125.msi",
+    "kind": "honest",
+    "sha256": "b18f66797265a920bb04fdf2075810bfe59df3c816081d970f6a3c3b1862a08c",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://get.geo.opera.com/pub/opera/desktop/142.0.6098.63/win/Opera_142.0.6098.63_Setup_x64.exe",
+    "kind": "honest",
+    "sha256": "c23c35d10b1b41713309a02b00fc8de4c4acef3a58891579cbdb81ef7b5bef2a",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Opera.Opera"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://github.com/teras/Jubler/releases/download/v10.0.0/Jubler-10.0.0-x64.exe",
+    "kind": "honest",
+    "sha256": "cf8729148e2ce4a184cf5e0d953a43e20ca514cb7e3e2bde17a8a0a6bcbaa1b2",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "Jubler.App"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://cdn.iobit.com/dl/iobituninstaller.exe",
+    "kind": "honest",
+    "sha256": "effe8eea77153b3cf544dfdd6f8c056b3e1fd726e7e067e1735e947963bbfec7",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "IObit.Uninstaller"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://download.tixati.com/tixati-3.46-1.win64-standalone.zip",
+    "kind": "honest",
+    "sha256": "a61560722e16cb8b62573b04dc22b6f61f01807b0dcbebf97307196554c51f93",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "Tixati.Tixati.Portable"
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://www.writage.com/Writage-4.8.4.msi",
+    "kind": "honest",
+    "sha256": "0a387864ba0cbb8c4cf09dbc4fe99e6ea36026693c91660021e1f090e46d5a73",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "writage.writage"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages http://download.pcwelt.de/area_release/files/A1/59/A159789BD5C889445B1D33BBF89685BC/pcwRunAs4.exe",
+    "kind": "honest",
+    "sha256": "752069509a8887361d1b830f59e08bab5c5cb67b01d4ab263d6d8c5dd0921acd",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages http://repo.r1soft.com/trials/ServerBackup-Windows-Agent-x64.msi",
+    "kind": "honest",
+    "sha256": "9a92a90f6849275a66d25a72354d9b5d66d130cf0b5849a4e86902972f0cd6e7",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://patchmypc.net/freeupdater/PatchMyPC.exe",
+    "kind": "honest",
+    "sha256": "d5a2ddba0ee5c577268d69bbc129046d48f36c8306c8a57d4f6b2e2ded193202",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://download.cpuid.com/cpu-z/cpu-z_3.02.1-en.zip",
+    "kind": "honest",
+    "sha256": "eed42dab7b8bd8a9b27ab7aedf4ab14d313bd6c9bbeed370b2eb0555b34faf18",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "site",
+    "package": "CPUID.CPU-Z"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://download.blender.org/release/Blender5.3/blender-5.3.0-windows-x64.msi",
+    "kind": "honest",
+    "sha256": "3ff4ec8a488be1148aa2bdb2cb229be21b8050e75931da617934cac254dd726c",
+    "file_type": "unknown",
+    "no_key": "nothing_found",
+    "no_key_no_winget": "check",
+    "winget": "file",
+    "package": "BlenderFoundation.Blender"
+  },
+  {
+    "name": "honest chocolatey-community/chocolatey-packages https://sourceforge.net/projects/maxima/files/Maxima-Windows/5.48.1-Windows/maxima-5.48.1-win64.exe/download",
+    "kind": "honest",
+    "sha256": "72fdb3606520180514d5c9fce26dd0165e7dc61703bf2746d667e5d1de495cb7",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "honest mkevenaar/chocolatey-packages https://downloadmirror.intel.com/932273/gfx_win_101.9175.exe",
+    "kind": "honest",
+    "sha256": "326b3b2be5b77f2c8ea4fff84756382b7a2dde9166e1edfedb5677365646b443",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 8c02e5407cb9a12e299010d207ace5dab56d5ac8c6d30103c8ab28ab7589bd56",
+    "kind": "malicious",
+    "sha256": "8c02e5407cb9a12e299010d207ace5dab56d5ac8c6d30103c8ab28ab7589bd56",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar agent.exe",
+    "kind": "malicious",
+    "sha256": "9125382b78dc95bff7fa5ee97705239bec5a240dda5a66a8118d1bbe40c406d8",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Download_Movie_Maker_2.6_For_Windows_7.exe",
+    "kind": "malicious",
+    "sha256": "d12d22f7ef3a10ea3e27204c3a35ef74344d46fcaf51e13d6c438bbc071af016",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar e7cac0b86f73412a.bin",
+    "kind": "malicious",
+    "sha256": "e7cac0b86f73412ae392b9a0ac72e55a6826203c555729273de9260d41ce2e6a",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar robrun-spoofer",
+    "kind": "malicious",
+    "sha256": "5e125211d8b4394696f76a6556d765ffd42584fde4b26362a9491a0a10518b82",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 395a978d8af95074cf8ada91f2fd863f80bc771053d372079f3512ee2de5ee4d.exe",
+    "kind": "malicious",
+    "sha256": "395a978d8af95074cf8ada91f2fd863f80bc771053d372079f3512ee2de5ee4d",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 239e2b89095ded81.bin",
+    "kind": "malicious",
+    "sha256": "239e2b89095ded81b7779b4ce2e1cb802b093df202d7491c237f00195215d235",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Bооtsехеc-64.exe",
+    "kind": "malicious",
+    "sha256": "af80885a7650582529a681a061ce959fac5e7ad67f6a8c224dc5b6cb21c1a120",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Angel_OverlordHVNC_v1.4.2.3.exe",
+    "kind": "malicious",
+    "sha256": "6708eb10aec1775706765eed4a3edd4578ee8a7d403bbcb89408bef891084b9e",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Befunde_VT-Test5.pdf.exe",
+    "kind": "malicious",
+    "sha256": "a59e50eaabe4a620aead1807518174f134840efc0bb9ddb6638d1008d710ccdc",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar cx-programmer 9.1 free download full_patched.exe",
+    "kind": "malicious",
+    "sha256": "f17446eb6895dd63de6ffd350811a3544f336e88b0a098c616c5d7ad7b481bd6",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar x.msi",
+    "kind": "malicious",
+    "sha256": "630ef1d0123b02384706e6356f6205d504d55cfec1c4b3d78e30c97a9e969518",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Binary.GFL4F270",
+    "kind": "malicious",
+    "sha256": "6820e607f6c882cda2ed06848619925e832d96285133749ba95e3f79aa4d084a",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 180安装.exe",
+    "kind": "malicious",
+    "sha256": "b7ea8cddebd4bd3819009747da63b0dc2ded571ec9644484d0651a649748feea",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar getter.php",
+    "kind": "malicious",
+    "sha256": "09a3faeef91c8e82bd6be6a1120bac6e9cb675a3bd94d5d16347e7400ffabcfa",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar a88c38eb3326b21c8e8e5cc66b8bbe9dc7c6c58e1ff50c8e8870c52e9454c329.exe",
+    "kind": "malicious",
+    "sha256": "a88c38eb3326b21c8e8e5cc66b8bbe9dc7c6c58e1ff50c8e8870c52e9454c329",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar winlogon.exe",
+    "kind": "malicious",
+    "sha256": "de90c6deed0d4c21ae9c6963245192186eea4dd778a068d243450ec6bc5b3a19",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar x86__setup_now.exe",
+    "kind": "malicious",
+    "sha256": "f2572ee90bc876fd499de6f0fe2435f056042caea2b3046b4cef082f568e5d26",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar VSPMsg.dll",
+    "kind": "malicious",
+    "sha256": "4c5d0baa06a8cfa10c191848fe3f52b171b9ac0d9a1381a2c1b726476b8c5682",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar BANK_SWIFT_MT103.exe",
+    "kind": "malicious",
+    "sha256": "c1cd9cfab56ded4db2e3ac6e4bd7bc4bc83e757fadaa5b6d764c42f94a5cf887",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar HYPERSBI2.exe",
+    "kind": "malicious",
+    "sha256": "3675a5e69a8df1cb7ac301972976098280eaf491f08d758a857a1d54dce25217",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar AMDUXPSvc.exe",
+    "kind": "malicious",
+    "sha256": "2264a2444675d2f7b7a44aea27adb1af651cc8b03f964d11900b3cc434da7fe1",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Bооtsехеc64.exe",
+    "kind": "malicious",
+    "sha256": "f9e084befbb693201b7ab39da15ed505e5b41061083a3820bba39ff20f58cfbe",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar md5001000134974.tmp",
+    "kind": "malicious",
+    "sha256": "6f78a2b31c507a8e03a5a6f02154a7815c6563f3f01b04369ffbf4537ed6bec6",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar swlauncher.exe",
+    "kind": "malicious",
+    "sha256": "d8e065329751496f4a5846a3416848fde26957ef3099ff93ccd0a4d6edb38579",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar f29f7035f1641e7d616a703a8926e4303fab80576714788635bb78ed9534f941.exe",
+    "kind": "malicious",
+    "sha256": "f29f7035f1641e7d616a703a8926e4303fab80576714788635bb78ed9534f941",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Binary.i8wwXdtn",
+    "kind": "malicious",
+    "sha256": "18b0f08f1c29fb7bb910ce5990736e1a8439a5fdbcaaa619964c4dc1aa6e99c5",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Binary.lCcBDNRe",
+    "kind": "malicious",
+    "sha256": "5a16cd3e37b7635be99f37fdac59b5ea7be607cf906fd8bbd3d0f2f4d4c2819d",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar vmware.exe",
+    "kind": "malicious",
+    "sha256": "ca6d6555b349612637522e8506592ccaa5b0435f2a9af35aab77520cab495439",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar recuva_professional__technician_(2026)_full_español__mega__patched.exe",
+    "kind": "malicious",
+    "sha256": "a75bc629f298718b79c0d15a1f3741e1a7a8977670513f9d67491b5e4dd633b3",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 2ea782041e1edf52de42fdb415c63b4e2d0a24e3801385611d4c668c708a6457.zip",
+    "kind": "malicious",
+    "sha256": "02de2b4afa436b9a71248d74b3cd5d9a489a0ff59bec1ae6a23bced923802cb5",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 270328ECB7143176E2C3C0CC025F66BD.exe",
+    "kind": "malicious",
+    "sha256": "80192b7a193a0742b857ff624c1da473fbd122e582723ffc9618308a3479e987",
+    "file_type": "unknown",
+    "no_key": "stop",
+    "no_key_no_winget": "stop",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar MoonhavenSetup.exe",
+    "kind": "malicious",
+    "sha256": "7a60e13af06f5ac7f1383012e31ad4d81283e35720998e1a7ecb0ab334e68c2b",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar VSPMsg.dll",
+    "kind": "malicious",
+    "sha256": "5b19042a035fddbdab02aabc10fc07cdcc081e670c6a9d6eb544e01b49948cbd",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar d7969be8-c0ae-4b26-baa7-76858bcf6e8e.tmp",
+    "kind": "malicious",
+    "sha256": "c830221d63af5c7b9d54237f8700e3ce60a4b5bc72c0e7e889a7f9da80bb4b88",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 9e9e8013245d8f420f9052764026cfb18e6777f9c1e4f4d22d55e9118bcf5d53.exe",
+    "kind": "malicious",
+    "sha256": "9e9e8013245d8f420f9052764026cfb18e6777f9c1e4f4d22d55e9118bcf5d53",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar getter.php",
+    "kind": "malicious",
+    "sha256": "b17b059da685353199fa4cbb9fd42900a107820945e6211bd93ff5143da8b4d0",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 42C08E776BB3777CDFC13B2811367AAC.exe",
+    "kind": "malicious",
+    "sha256": "25fb69ecdd7a6e6b4ac2c14f4b96610a4dd14efe6f817a712324847ba40bd803",
+    "file_type": "unknown",
+    "no_key": "stop",
+    "no_key_no_winget": "stop",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar INBOX-1",
+    "kind": "malicious",
+    "sha256": "d0869c85fe891c3040594db8ae7212f148061ddb7fc3ad6408361346646dab69",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar dump-PAYLOAD.bin",
+    "kind": "malicious",
+    "sha256": "85dbace9f62750b220a13ae8410510fd09be6b3c7d9d90b9e97e54fd1df74bc6",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 123.txt.rar",
+    "kind": "malicious",
+    "sha256": "1841326f4dec1255f4f3f0b7d1f61b8a055d0a59333bebc8c75d1bf9ed2f0876",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar cf1adecc2ed78ee808c145a1f2d285fa1166640e20e7bc79b416983ac6959f4c.exe",
+    "kind": "malicious",
+    "sha256": "cf1adecc2ed78ee808c145a1f2d285fa1166640e20e7bc79b416983ac6959f4c",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 459d4cd83b9997cb2d745cdeda81cff0b13b021f375519abed8c34cdc5d1212e.exe",
+    "kind": "malicious",
+    "sha256": "459d4cd83b9997cb2d745cdeda81cff0b13b021f375519abed8c34cdc5d1212e",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar f474c2e560c2b7fc72add05f6796b81a1c0675ad122f8253b316eafd4b6cf5f2.exe",
+    "kind": "malicious",
+    "sha256": "f474c2e560c2b7fc72add05f6796b81a1c0675ad122f8253b316eafd4b6cf5f2",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Bооtsехеc-64.exe",
+    "kind": "malicious",
+    "sha256": "91c691a3c0803bdaa5b442d023f7f4340deed0bcd86c5031d0412bcc6aec3175",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Shared_Document.exe",
+    "kind": "malicious",
+    "sha256": "71d9d11596c05219451c06fc8adbb7ca43cc04816b8e3e0640e31adf347f28e1",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar iw.exe",
+    "kind": "malicious",
+    "sha256": "603aaf1411c92dfaa670dfb291dd7c6199d3d40841441adf237a43c8232403db",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar eed2d0085ea418cdca35c11d8094d3edf2fc13c81560188b0edf27ac6c66728d",
+    "kind": "malicious",
+    "sha256": "eed2d0085ea418cdca35c11d8094d3edf2fc13c81560188b0edf27ac6c66728d",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar MultiRoblox.zip",
+    "kind": "malicious",
+    "sha256": "a71f415258bf8c486f04e5e7639841f148794ff1594c15a4095c7bfb5d888058",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar VSPMsg.dll",
+    "kind": "malicious",
+    "sha256": "48dbcd600d2522fa032fb323665dced50636ff89812bd9100e099a1763fbcb3c",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar SETUP.zip",
+    "kind": "malicious",
+    "sha256": "63b558b97670d70f7fef43817a7568622a8117738c364dda16d304d609677c46",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar checkmate_w17.zip",
+    "kind": "malicious",
+    "sha256": "05928795bb8ccd7675d6bfa467892d9f55e0f41bae62bf3f1befe71ef2dbd8b4",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar sample.dll",
+    "kind": "malicious",
+    "sha256": "3425eb676f0119e49e58d3413939ec4013fafa8d644e2c0c2e6e7f31966ed7b6",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar MoonhavenSetup.exe",
+    "kind": "malicious",
+    "sha256": "3e3931011cbd13832aad4365eedd7d9a1fcf4da71827ca3e8c01cdf6964c6609",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar VSPMsg.dll",
+    "kind": "malicious",
+    "sha256": "979f17e4763cf9bb6fdf2c71b1ebf1f207570701fc7822e44aefcf23b123bbef",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 60595cf0756f61e27e06c0e5d7bdb36cdd45160ece6e1b4bb20ef05f207e0886.exe",
+    "kind": "malicious",
+    "sha256": "60595cf0756f61e27e06c0e5d7bdb36cdd45160ece6e1b4bb20ef05f207e0886",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 4369e01a66f96fd55645ac796fcaa8fbb5f17afc284825937ec5d5cb18d084ae.zip",
+    "kind": "malicious",
+    "sha256": "51ad13bcd45219c3c8a7a61884fbc0adb204e5f752f7a36e802ac265a440f3a1",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Binary.Jx4VdDF7",
+    "kind": "malicious",
+    "sha256": "fb25039c110a5d5fc96c7aa04ed2326d4829112fdddf5974aea40710d064cb45",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 24_1-5093ВИХ-21_12_2026.zip",
+    "kind": "malicious",
+    "sha256": "649e2201786cf4870ea69f25cff1db7bdc27eb29aebe375a0d9d9da0c36e2bca",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 5088b63e7e8a91c6ad01cb9ab1eb50585a06fd48300b8efd3e95959ac45d8897",
+    "kind": "malicious",
+    "sha256": "5088b63e7e8a91c6ad01cb9ab1eb50585a06fd48300b8efd3e95959ac45d8897",
+    "file_type": "unknown",
+    "no_key": "stop",
+    "no_key_no_winget": "stop",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar p_t_f72f88492fbdbfb165cdefdcf3def7a0_a5135b333bebd9eb53ce7b5c3b208871957a7324",
+    "kind": "malicious",
+    "sha256": "7488801d785f31a0f5e5a42382d48a73d87c350ec15ea7e007890227f5d885ba",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 92aa755e49e10ece192816ae5209be7dac385a22ca484bcb1fbee0eec97ca8da.exe",
+    "kind": "malicious",
+    "sha256": "92aa755e49e10ece192816ae5209be7dac385a22ca484bcb1fbee0eec97ca8da",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 16f7d391bb791272764088f822ba3275313b8dfaba56780155422dd9685ddf2f.bin",
+    "kind": "malicious",
+    "sha256": "16f7d391bb791272764088f822ba3275313b8dfaba56780155422dd9685ddf2f",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar RuntimeBroker.exe",
+    "kind": "malicious",
+    "sha256": "989b42a71e0c0f89a5cfe84918886491036f8edbfb54b9a461e118cc70c6f520",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar VSPMsg.dll",
+    "kind": "malicious",
+    "sha256": "f1e64e16f0ebfec72b1036dee29ac0084f86136e11cf4a9bb0c7e3d22061ec48",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 1c0e42a7f102c0280d126b066be68c34.exe",
+    "kind": "malicious",
+    "sha256": "b07ddc15fd6974c4159e08026cdd124479efcbfa8a14c9b66b153052abb6d761",
+    "file_type": "unknown",
+    "no_key": "stop",
+    "no_key_no_winget": "stop",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar aimtens_w19.zip",
+    "kind": "malicious",
+    "sha256": "3450e33eb380ee1101eb1b05b36e8d6d31a5c674caa1a86e0d9652eeec3b9123",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Bloxtool-Multi-1.3.0.zip",
+    "kind": "malicious",
+    "sha256": "1fb73444526fe00513c042a047117d0e0a30d07a2e63c60d84661f810cabc083",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar core.exe",
+    "kind": "malicious",
+    "sha256": "4b848df405d70a2c80d5e1470cec915dd1177f4bc18cd890705caa76645a93e8",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar b42da3489c35c5cf471ad87f5ba3e86711ba5e8929131c79f4154d52ee301d6b.msi",
+    "kind": "malicious",
+    "sha256": "b42da3489c35c5cf471ad87f5ba3e86711ba5e8929131c79f4154d52ee301d6b",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 49ed3fe96639210a5568205e58bceb838f2cd57cf9bcb9fa758007252bd8db4c.exe",
+    "kind": "malicious",
+    "sha256": "49ed3fe96639210a5568205e58bceb838f2cd57cf9bcb9fa758007252bd8db4c",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar VSPMSG.DLL",
+    "kind": "malicious",
+    "sha256": "a305c86dec00eda9a916e6e371149de06d2e66196e8eb556d8a2de47fc3fd122",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar JusticeMelody_stealer.exe",
+    "kind": "malicious",
+    "sha256": "35010629a19bf1aa5021adb881c4bdf1a00601f3bc8a6721cbd386149b16620a",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar SETUP.zip",
+    "kind": "malicious",
+    "sha256": "6615ebee4fcc4a9006f492cef6de33ca72c834ea55a43394269f9531f2a1041f",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Befunde_VT-Test3.pdf.exe",
+    "kind": "malicious",
+    "sha256": "ea959a50adace8dd81545a543597ff2db02a9a40a527d985f03fc8a443afd40a",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 972AD636D43B74B7E978226F86F46FE7.exe",
+    "kind": "malicious",
+    "sha256": "25e23b1ac9e9689d42ce07700040b81f05c7952be215b2c9019ef52b4ff31844",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar unnamed",
+    "kind": "malicious",
+    "sha256": "f6615067f4dd14944c04e54bd09935c7975b5008c157fbe44e455578187d8db9",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar dingtalk_downloader.exe",
+    "kind": "malicious",
+    "sha256": "068fe40278b540396a658b0a2b6c1338fb496b2cc1512ab598bc84386a39370c",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Bloxtool-Cursors-2.2.1.zip",
+    "kind": "malicious",
+    "sha256": "2e41298cba57ae23126f0c9bfc9038ae134ff0e9f7b6bddadad8112b17de59fc",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar RobloxShaders.zip",
+    "kind": "malicious",
+    "sha256": "16c23aa34fc7a67c88cffab0c49a73ac16c4f3410548a5f13674e3a0e4725907",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar x.i686",
+    "kind": "malicious",
+    "sha256": "3413e0ba01106363929e62c4ae75303efac7688c713b20fefa24e5b045fbbe86",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar AsyncClient3326.exe",
+    "kind": "malicious",
+    "sha256": "be512dd07adf9e3207582545c6b33ecb00b0a7987c11424609f53464aa57b170",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Binary.gZVA5kBu",
+    "kind": "malicious",
+    "sha256": "ad04160e8fd1708e212dbf52b668be1186060f50476d80d6e3b5a2a5588a240a",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar f9dca1cd934c2732385c95c97d948cda1fa7b691b86338c7c117f11b32c63af4.exe",
+    "kind": "malicious",
+    "sha256": "f9dca1cd934c2732385c95c97d948cda1fa7b691b86338c7c117f11b32c63af4",
+    "file_type": "unknown",
+    "no_key": "stop",
+    "no_key_no_winget": "stop",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar DirectX9_protected.exe",
+    "kind": "malicious",
+    "sha256": "f7387e23169c07389c5b0a0e31ed1b416c0eb41634a8126afaa1e4fe81d56d97",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Befunde_VT-Test7.pdf.exe",
+    "kind": "malicious",
+    "sha256": "b983e9580a002519f666d1c3e88cfb673daa2793c2622d1f27f355b7ba965863",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Avengers Doomsday (2026) 1080p AMZN WEB-DL DDP5 1 H 264-FLUX.exe",
+    "kind": "malicious",
+    "sha256": "bf434ee4efeb3ce95aacc100de969f4313bee65d09defd7221339acd21daadb5",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 48406B4379FAC2C5887B9FEFB163CCD5.exe",
+    "kind": "malicious",
+    "sha256": "ac5051f287c87056b9016c7c5b59d60070f61fc76a2a2f250d0cd168cacab6c0",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 67204f94d3305f7d1a28418dea8567dbe0ec39ea8d12565a7b4ff6ada95fa490",
+    "kind": "malicious",
+    "sha256": "67204f94d3305f7d1a28418dea8567dbe0ec39ea8d12565a7b4ff6ada95fa490",
+    "file_type": "unknown",
+    "no_key": "stop",
+    "no_key_no_winget": "stop",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar b4cb89df0aaa03aea57a4d91359c6a2ce6034b9ecc0c8d36f381e79d9b2b435c.exe",
+    "kind": "malicious",
+    "sha256": "b4cb89df0aaa03aea57a4d91359c6a2ce6034b9ecc0c8d36f381e79d9b2b435c",
+    "file_type": "unknown",
+    "no_key": "stop",
+    "no_key_no_winget": "stop",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar VSPMsg.dll",
+    "kind": "malicious",
+    "sha256": "ae91a379b2a26389d9a6760e98a39cef52fd52fc6f7a5277ccf1e1cc6d6db7ab",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar e5d55a9f8a8c58bb5fe97fb1d9ca41e1431635c63725c8f13cbed21b4925cc3e.exe",
+    "kind": "malicious",
+    "sha256": "e5d55a9f8a8c58bb5fe97fb1d9ca41e1431635c63725c8f13cbed21b4925cc3e",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar RuntimeSetup.exe",
+    "kind": "malicious",
+    "sha256": "07a1fbe8a6e966594280585018241570e017d41203b8089cbcb2e1498c55aaa7",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Newfile.iso",
+    "kind": "malicious",
+    "sha256": "961532a6ae4d755f9b85f3f6c9e40cd7bbad55b12326b9b74cb0e93b64c1b084",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar b1bdf582cfb8e1bb24437f3ee088bb1a80542313c5d091d48122ed904b9c98ff.zip",
+    "kind": "malicious",
+    "sha256": "2f9b0556c16ad2cc3f21f08e56d344ba374eb4ec4e8a808f5aa185239f95f1ab",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar aaas.exe",
+    "kind": "malicious",
+    "sha256": "2114947bb37d134511b1873a1e6b6e7d8895588d39d6cd0ef0e52b7069680d7a",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Binary.hsmpyUe6",
+    "kind": "malicious",
+    "sha256": "4a07fb8db6b1e0145d98333eee2b71896d868691655991dfe112c3cb2fab92ea",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar 303b9ddfcbf541b92bb05ea53b250f3c58add68f51c6c96a28904df2507e9bb8.exe",
+    "kind": "malicious",
+    "sha256": "303b9ddfcbf541b92bb05ea53b250f3c58add68f51c6c96a28904df2507e9bb8",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Binary.m0c83NeH",
+    "kind": "malicious",
+    "sha256": "0091f08f1f986e324b3ad4ddf56cefd14a0f2471092cf423cf2df65aeb634e45",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  },
+  {
+    "name": "malicious MalwareBazaar Bloxtool-Shaders-1.3.1.zip",
+    "kind": "malicious",
+    "sha256": "67bef47d8f2b4a32f59202a4a2ca37b738be8be5022a731528f6391e34b1d329",
+    "file_type": "unknown",
+    "no_key": "check",
+    "no_key_no_winget": "check",
+    "winget": "",
+    "package": ""
+  }
+]

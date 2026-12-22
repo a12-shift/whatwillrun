@@ -114,13 +114,13 @@ Certaines choses ne le rassurent jamais, parce que j'ai mesuré que des malwares
 - PowerShell, sh et bash, et les fichiers batch. Les scripts ne sont jamais lancés : l'outil calcule les variables, les conditions, les fonctions et ce qu'afficheraient `sed`, `grep` ou `awk`, puis il suit les adresses qu'il trouve.
 - Le code caché en base64, gzip, XOR, AES ou en nombres, et les commandes coupées en morceaux pour échapper à une recherche.
 - Les pages qui remplissent votre presse-papiers et demandent « Windows + R » (ClickFix), mshta, les détours par le DNS ou finger, les programmes chargés en mémoire.
-- Les programmes et les archives. Il compare leur empreinte avec VirusTotal et MalwareBazaar si vous lui donnez leurs clés, ou avec le registre gratuit de Team Cymru, et il montre l'âge du projet GitHub et combien de personnes le suivent.
+- Les programmes et les archives. Il compare leur empreinte avec VirusTotal et MalwareBazaar si vous lui donnez leurs clés, ou avec le registre gratuit de Team Cymru, et il montre l'âge du projet GitHub et combien de personnes le suivent. Quand personne ne connaît encore un programme, il le cherche dans le catalogue de winget : est-ce exactement le fichier que Microsoft référence, ou vient-il de l'endroit où son éditeur dépose ses programmes ?
 
 La liste des signaux, avec leur poids, est dans [docs/signals.md](docs/signals.md) (en anglais).
 
 ## Combien de fois il a raison
 
-Je l'ai essayé sur les commandes d'installation de 103 projets connus (uv, Rust, Homebrew, Docker, Scoop…) et sur 55 copies inoffensives d'attaques connues, que j'ai écrites à partir de descriptions publiques. Je lui ai ensuite donné, avec une clé VirusTotal, les empreintes de 115 programmes officiels et de 135 fichiers que des entreprises de sécurité ont publiés comme malveillants.
+Je l'ai essayé sur les commandes d'installation de 103 projets connus (uv, Rust, Homebrew, Docker, Scoop…) et sur 55 copies inoffensives d'attaques connues, que j'ai écrites à partir de descriptions publiques. Je lui ai ensuite donné, avec une clé VirusTotal, les empreintes de 115 programmes officiels et de 135 fichiers que des entreprises de sécurité ont publiés comme malveillants. Les dernières lignes portent sur 100 autres installateurs Windows et 100 malwares des deux derniers jours, sans aucune clé.
 
 | | Nombre | STOP | À VÉRIFIER | RIEN TROUVÉ |
 |---|--:|--:|--:|--:|
@@ -134,12 +134,18 @@ Je l'ai essayé sur les commandes d'installation de 103 projets connus (uv, Rust
 | Les 95 mêmes, après ma correction | 95 | 52 | 43 | 0 |
 | Autres archives officielles, **premier essai** | 40 | 1 | 21 | 18 |
 | Autres archives malveillantes, **premier essai** | 40 | 19 | 21 | 0 |
+| Les 115 mêmes fichiers officiels, avec le catalogue de winget | 115 | 2 | 19 | 94 |
+| Les 135 mêmes fichiers malveillants, avec le catalogue de winget | 135 | 71 | 64 | 0 |
+| Installateurs Windows, sans clé, **premier essai** | 100 | 0 | 42 | 58 |
+| Les 100 mêmes, après mes corrections | 100 | 0 | 34 | 66 |
+| Malwares des deux derniers jours, sans clé, **premier essai** | 100 | 7 | 93 | 0 |
 
 Pour savoir à quoi vous attendre avec un script que l'outil n'a jamais rencontré, regardez les lignes « premier essai ». Elles contiennent une fausse alerte (winutil), trois installateurs où il a répondu RIEN TROUVÉ alors qu'il avait manqué une étape, dix attaques et un faux jeu qu'il n'a pas vus. J'ai corrigé tout cela, donc les autres lignes sont flatteuses. Deux programmes officiels que beaucoup d'antivirus signalent reçoivent toujours STOP. Quand personne ne connaît encore un fichier, la meilleure réponse possible est À VÉRIFIER. Les détails et les résultats bruts sont dans [docs/measures.md](docs/measures.md) (en anglais), et `python bench/run.py attacks` refait la mesure chez vous.
 
 ## Ce qu'il ne fait pas
 
 - Il n'ouvre pas les programmes. Si le seul problème est dans un `.exe` tout neuf, vous lirez « inconnu de VirusTotal », ce qui est une raison d'attendre et rien de plus.
+- Il fait confiance au site d'un éditeur que winget connaît depuis un an. Si ce site a été piraté ce matin, le nouveau fichier a l'air normal. La réponse le précise.
 - Les paquets npm, pip, winget ou Docker sont nommés, pas ouverts. [GuardDog](https://github.com/DataDog/guarddog) le fait pour npm et PyPI.
 - En Python, JavaScript et VBScript, il cherche seulement des signes connus.
 - Il ne reconnaît pas toutes les copies d'un projet connu. `--deep` vous prévient quand un projet reprend le nom d'un autre bien plus connu, mais une copie peut choisir un autre nom.
@@ -152,8 +158,9 @@ Pour savoir à quoi vous attendre avec un script que l'outil n'a jamais rencontr
 | Les sites écrits dans la commande et dans ses scripts | Une demande ordinaire, avec votre adresse IP et le nom du programme qui l'aurait faite (PowerShell, curl, un navigateur) | Toujours, sauf avec `--offline` |
 | GitHub | Le nom des projets rencontrés en chemin. Avec `--deep`, une recherche des projets du même nom | Pareil |
 | VirusTotal | Des empreintes, jamais de fichier | Seulement si vous définissez `VT_API_KEY` |
-| [MalwareBazaar](https://bazaar.abuse.ch/), une collection de malwares confirmés | Les empreintes des programmes, jamais de fichier | Seulement si vous définissez `ABUSECH_AUTH_KEY`, quand VirusTotal n'a pas déjà reconnu un malware |
+| [MalwareBazaar](https://bazaar.abuse.ch/), une collection de malwares | Les empreintes des programmes, jamais de fichier | Seulement si vous définissez `ABUSECH_AUTH_KEY`, quand VirusTotal n'a pas déjà reconnu un malware |
 | [Team Cymru](https://hash.cymru.com/), par le DNS de Cloudflare | Les empreintes des programmes, jamais de fichier | Quand VirusTotal n'a pas de clé, plus de réponse pour la journée, ou n'a jamais vu le fichier |
+| [winget](https://github.com/microsoft/winget-pkgs), le catalogue de Microsoft | Un téléchargement de son index (4 Mo), puis les fiches de quatre logiciels au plus dont le nom ressemble. GitHub dit depuis quand une fiche existe | Quand aucun antivirus ne signale un programme et que rien ne le garantit |
 
 Rien d'autre ne quitte votre ordinateur et il n'y a pas de statistiques. Rien n'est écrit sur votre disque. Le propriétaire d'un piège peut voir que quelqu'un l'a regardé.
 

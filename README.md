@@ -114,13 +114,13 @@ Some things never reassure it, because I measured that malware has them too: a v
 - PowerShell, sh and bash, and batch files. The scripts are never run: the tool works out the variables, the conditions, the functions and what `sed`, `grep` or `awk` would print, then follows the addresses it finds.
 - Code hidden in base64, gzip, XOR, AES or numbers, and commands cut in pieces to escape a search.
 - Pages that fill your clipboard and ask for "Windows + R" (ClickFix), mshta, DNS and finger tricks, programs loaded in memory.
-- Programs and archives. It compares their fingerprint with VirusTotal and MalwareBazaar if you give it their keys, or with the free register of Team Cymru, and shows how old and how followed the GitHub project is.
+- Programs and archives. It compares their fingerprint with VirusTotal and MalwareBazaar if you give it their keys, or with the free register of Team Cymru, and shows how old and how followed the GitHub project is. When nobody knows a program yet, it looks for it in the catalogue of winget: is it the very file that Microsoft lists, or does it come from the place where its publisher puts its programs?
 
 All the signals, with their weight, are in [docs/signals.md](docs/signals.md).
 
 ## How often it is right
 
-I ran it on the install commands of 103 known projects (uv, Rust, Homebrew, Docker, Scoop…) and on 55 harmless copies of known attacks that I wrote from public descriptions. Then I gave it, with a key for VirusTotal, the fingerprints of 115 official programs and of 135 files that security companies published as malicious.
+I ran it on the install commands of 103 known projects (uv, Rust, Homebrew, Docker, Scoop…) and on 55 harmless copies of known attacks that I wrote from public descriptions. Then I gave it, with a key for VirusTotal, the fingerprints of 115 official programs and of 135 files that security companies published as malicious. The last rows are 100 other Windows installers and 100 malware of the last two days, without any key.
 
 | | Number | STOP | CHECK FIRST | NOTHING FOUND |
 |---|--:|--:|--:|--:|
@@ -134,12 +134,18 @@ I ran it on the install commands of 103 known projects (uv, Rust, Homebrew, Dock
 | The same 95, after my correction | 95 | 52 | 43 | 0 |
 | Other official archives, **first try** | 40 | 1 | 21 | 18 |
 | Other malicious archives, **first try** | 40 | 19 | 21 | 0 |
+| The same 115 official files, with the catalogue of winget | 115 | 2 | 19 | 94 |
+| The same 135 malicious files, with the catalogue of winget | 135 | 71 | 64 | 0 |
+| Windows installers, without a key, **first try** | 100 | 0 | 42 | 58 |
+| The same 100, after my corrections | 100 | 0 | 34 | 66 |
+| Malware of the last two days, without a key, **first try** | 100 | 7 | 93 | 0 |
 
 Look at the "first try" rows to know what to expect from a script the tool has never met. They include one false alarm (winutil), three installers where it answered NOTHING FOUND after missing a step, ten attacks and one fake game that it did not see. I corrected those, so the other rows are flattering. Two official programs that many antivirus engines report still get STOP. When nobody knows a file yet, the best answer you can get is CHECK FIRST. The details and the raw results are in [docs/measures.md](docs/measures.md), and `python bench/run.py attacks` does it again on your computer.
 
 ## What it does not do
 
 - It does not open programs. If the only thing wrong is inside a new `.exe`, you get "unknown to VirusTotal", which is a reason to wait, and no more.
+- It trusts the site of a publisher that winget has known for a year. If that site was hacked this morning, the new file looks normal. The answer says so.
 - npm, pip, winget or Docker packages are named, not opened. [GuardDog](https://github.com/DataDog/guarddog) does that for npm and PyPI.
 - In Python, JavaScript and VBScript it only searches for known signs.
 - It does not recognise every copy of a known project. `--deep` warns you when a project takes the name of a much better known one, but a copy can choose another name.
@@ -152,8 +158,9 @@ Look at the "first try" rows to know what to expect from a script the tool has n
 | The sites written in the command and its scripts | An ordinary request, with your IP address and the name of the program that would ask for it (PowerShell, curl, a browser) | Always, except with `--offline` |
 | GitHub | The names of the projects met on the way. With `--deep`, a search for projects of the same name | Same |
 | VirusTotal | Fingerprints, never files | Only if you set `VT_API_KEY` |
-| [MalwareBazaar](https://bazaar.abuse.ch/), a collection of confirmed malware | Fingerprints of programs, never files | Only if you set `ABUSECH_AUTH_KEY`, when VirusTotal has not already recognised a malware |
+| [MalwareBazaar](https://bazaar.abuse.ch/), a collection of malware | Fingerprints of programs, never files | Only if you set `ABUSECH_AUTH_KEY`, when VirusTotal has not already recognised a malware |
 | [Team Cymru](https://hash.cymru.com/), through the DNS of Cloudflare | Fingerprints of programs, never files | When VirusTotal has no key, no answer left for today or has never seen the file |
+| [winget](https://github.com/microsoft/winget-pkgs), the catalogue of Microsoft | A download of its index (4 MB), then the pages of up to four packages with a similar name. GitHub is asked how old a package is | When no engine reports a program and nobody vouches for it |
 
 Nothing else leaves your computer and there are no statistics. Nothing is written on your disk. The owner of a trap can see that somebody looked at it.
 

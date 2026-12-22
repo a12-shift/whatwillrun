@@ -89,6 +89,40 @@ The official archive that got STOP is `chroot.7z`, a small tool from 2021. 31 en
 
 An official archive gets CHECK FIRST more often than another program, because a new version has rarely been sent to VirusTotal by 10 people, and because a site outside of GitHub gives the tool nothing to recognise the author with.
 
+### The catalogue of winget
+
+Of the 115 official files above, 39 got CHECK FIRST, most of them because almost nobody had sent them to VirusTotal yet. The [catalogue of winget](https://github.com/microsoft/winget-pkgs) gives the address and the fingerprint of 370,000 installers. I measured what it is worth before using it.
+
+**The fingerprint alone is not enough.** 5 of the 39 files are in the catalogue. The others are mostly portable versions, when the catalogue has the installer. But the publisher often puts both in the same place, so the tool accepts two proofs: the very same file, or another file from the place where the catalogue takes the programs of this publisher.
+
+**Is the place a good proof?** I compared the 12,863 places of the catalogue with the 178,762 addresses that [URLhaus](https://urlhaus.abuse.ch/) received from 2 to 22 December 2026. 149,884 of these are in places open to everybody (GitHub outside of the releases, Dropbox, cloud storage), which the tool never accepts. The others come from 6,951 places, and none of them is in the catalogue.
+
+**Is the fingerprint a good proof?** MalwareBazaar has 1,204,459 samples, and 95 of them are in the catalogue. They are 7-Zip, WinRAR, AutoHotkey, Neovim, CPU-Z and other known programs, sent there by mistake or because an attacker had used them. Before this measure, the tool answered STOP to them. It now answers CHECK FIRST and says why.
+
+| | Files | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| The 115 official files, before | 115 | 2 | 39 | 74 |
+| The 115 official files, with the catalogue | 115 | 2 | 19 | 94 |
+| The 135 malicious files, before and after | 135 | 71 | 64 | 0 |
+
+I wrote the rule while looking at these files, so I drew 200 others, in [`windows.txt`](../bench/windows.txt): 100 Windows installers whose fingerprint is written in the packages of six maintainers of Chocolatey, and 100 programs and archives that MalwareBazaar had received in the last two days. This was measured without any key, the worst case.
+
+| | Files | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| Official installers, without the catalogue | 100 | 0 | 95 | 5 |
+| Official installers, **first try** | 100 | 0 | 42 | 58 |
+| Official installers, corrected | 100 | 0 | 34 | 66 |
+| Recent malware, **first try** and corrected | 100 | 7 | 93 | 0 |
+
+The corrections: a common word such as "desktop" hid the right package, and an address without a version number, whose file changes with each version, was taken for a replaced file. The 34 that are left are mostly not in the catalogue, or are downloaded without encryption, which the tool refuses to trust.
+
+What this does not prove:
+
+- The malicious files have no address in my lists, only a name, so these two tables only test the fingerprint. The comparison with URLhaus tests the place.
+- A publisher whose site is hacked is still trusted. The answer says so each time. One detection is enough to go back to CHECK FIRST, unless the catalogue has this very file.
+- The catalogue is not perfect: [a modified version of Zapret](https://github.com/microsoft/winget-pkgs/issues/366274) was reported there in April 2026. This is why a package must be a year old to count.
+- The site of a remote control tool is never a proof, because an attacker can send you the real one.
+
 ## What is still not followed
 
 | Installer | Answer | Why |
@@ -115,6 +149,7 @@ python bench/run.py fresh
 python bench/run.py later
 python bench/run.py files --cache answers      # needs VT_API_KEY, 45 minutes the first time
 python bench/run.py archives --cache answers   # the same, 20 minutes
+python bench/run.py windows                    # without a key, about a minute
 ```
 
 Set `GITHUB_TOKEN` first: without it, GitHub stops answering after 60 questions.
