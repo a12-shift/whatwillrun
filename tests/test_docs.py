@@ -8,6 +8,10 @@ from pathlib import Path
 import pytest
 
 from whatwillrun import __version__
+from whatwillrun.cli import check
+from whatwillrun.github import readme_commands
+from whatwillrun.model import STOP
+from whatwillrun.target import Target
 
 ROOT = Path(__file__).parent.parent
 sys.path.append(str(ROOT / "docs"))
@@ -20,9 +24,13 @@ def test_the_pages_are_up_to_date(name):
     assert (ROOT / "docs" / name).read_text(encoding="utf-8") == build.pages()[name], "run docs/build.py"
 
 
-@pytest.mark.parametrize(("file", "language"), [("README.md", "en"), ("README.fr.md", "fr")])
-def test_the_answer_in_the_readme_is_the_real_one(file, language):
-    assert build.answer(language).strip() in (ROOT / file).read_text(encoding="utf-8")
+@pytest.mark.parametrize("file", ["README.md", "README.fr.md"])
+def test_our_own_readme_is_not_taken_for_an_attack(file):
+    commands = readme_commands((ROOT / file).read_text(encoding="utf-8"))
+    assert commands
+    for command in commands:
+        report = check(Target("command", command.text, command.language), offline=True)
+        assert report.answer != STOP, command.text
 
 
 def test_the_version_is_the_same_everywhere():

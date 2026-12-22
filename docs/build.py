@@ -2,7 +2,7 @@
 
     python docs/build.py
 
-Writes the pictures and signals.md. A test compares them with what the tool says today.
+Writes the pictures, the whole answer and signals.md. A test compares them with what the tool says today.
 """
 
 from __future__ import annotations
@@ -40,6 +40,16 @@ def picture(language: str, size: Format) -> str:
     return film(report(), language, COMMAND, size, TITLES[language])
 
 
+def whole_answer(language: str) -> str:
+    title, about = {
+        "en": ("The whole answer", "What `whatwillrun` says about the command in the animation. It is a harmless copy of a "
+               "real campaign: the site does not exist and the programs are a few zeros."),
+        "fr": ("La réponse entière", "Ce que `whatwillrun` dit de la commande de l'animation. C'est une copie inoffensive "
+               "d'une vraie campagne : le site n'existe pas et les programmes sont quelques zéros."),
+    }[language]  # fmt: skip
+    return f'# {title}\n\n{about}\n\n```console\n$ whatwillrun "{COMMAND}"\n{answer(language).strip()}\n```\n'
+
+
 def signals() -> str:
     parts = ["# What whatwillrun looks for\n"]
     about = {
@@ -64,6 +74,8 @@ def pages() -> dict[str, str]:
         "demo.fr.svg": picture("fr", WIDE),
         "demo-phone.svg": picture("en", NARROW),
         "demo-phone.fr.svg": picture("fr", NARROW),
+        "answer.md": whole_answer("en"),
+        "answer.fr.md": whole_answer("fr"),
         "signals.md": signals(),
     }
 

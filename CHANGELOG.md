@@ -11,6 +11,7 @@
 - An official program that MalwareBazaar also has, such as 7-Zip 22.01, gets CHECK FIRST instead of STOP.
 - When VirusTotal has no key, no answer or no knowledge of a file, the free register of Team Cymru is asked. No account is needed.
 - A project with no command and no program to follow gets CHECK FIRST unless it is established: nothing was checked. The programs that its text offers with a link are followed too.
+- What a terminal answers in the README of a project is no longer read as a command, and neither is `curl … | sh` without an address. A line that could be run is still read, so that nothing can hide there.
 - Says when a project takes the name of a much better known one (with `--deep`).
 - Says when a program is signed with a certificate that its issuer has taken back.
 
