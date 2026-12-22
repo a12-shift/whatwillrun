@@ -27,3 +27,8 @@ body:
     attributes:
       label: Version
       description: whatwillrun --version
+  - type: input
+    id: lesson
+    attributes:
+      label: Lesson
+      description: Filled in by the plugin (check.py share). Leave it empty otherwise.

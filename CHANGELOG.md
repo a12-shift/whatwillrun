@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- The plugin learns from its checks, on your computer. What was judged STOP is STOP again, and an earlier good answer never counts in favour of anything.
+- Claude can keep a YARA rule for what the other steps missed. A rule that also rings on the ordinary files of your computer is refused.
+- When you say that an answer was wrong, the next check of the same thing takes it into account.
+- `check.py share` writes an issue from a lesson, without your name, your folders or a private address. You read it and send it yourself, or not.
+
 ## 0.3.0
 
 - The Claude Code plugin now checks files, links, mails, packages, extensions, skills and MCP servers, and no longer commands only.

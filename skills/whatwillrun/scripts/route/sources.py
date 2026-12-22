@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from whatwillrun import __version__
 from whatwillrun.fetch import Fetcher
 from whatwillrun.github import GitHub
 from whatwillrun.labels import COMMON
@@ -47,7 +48,7 @@ def register(base: str = AGENTS) -> str:
         return ""
     request = urllib.request.Request(
         f"{base}/api/v3/agents/register", method="POST", headers={"Content-Type": "application/json"},
-        data=json.dumps({"agent_family": "whatwillrun", "agent_version": "0.3"}).encode(),
+        data=json.dumps({"agent_family": "whatwillrun", "agent_version": __version__}).encode(),
     )  # fmt: skip
     try:
         with urllib.request.urlopen(request, timeout=30) as answer:

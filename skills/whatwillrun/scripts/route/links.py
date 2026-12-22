@@ -16,7 +16,7 @@ from whatwillrun.fetch import Fetched, Fetcher
 from whatwillrun.render import to_json
 from whatwillrun.sniff import script_language
 
-from . import kinds, rules, sites
+from . import kinds, learning, rules, sites
 from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import chain, weigh
 from .files import FileRoute
@@ -124,6 +124,8 @@ class LinkRoute:
             self.file.close()
             if known or self.file.vouched:
                 return  # the file has its own answer, wherever it comes from
+        else:
+            learning.recall(self.case, (), learning.same_site(self.address, self.place != 0))
         self.case.verdict = rules.decide(self.case, [] if known else [self.address.site], [])
         self.case.save()
 

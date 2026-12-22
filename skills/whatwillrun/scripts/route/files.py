@@ -16,7 +16,7 @@ from whatwillrun.languages import READERS
 from whatwillrun.reputation import MalwareBazaar, registry_share
 from whatwillrun.sniff import script_language
 
-from . import kinds, program, rules, system, traces, unpack
+from . import kinds, learning, program, rules, system, traces, unpack
 from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step, plain
 from .commands import read_script
 from .documents import attachments, look_document
@@ -217,6 +217,7 @@ class FileRoute:
                 "Claude",
             ).state = YOURS
         self._keep_reading()
+        learning.recall(self.case, self.items)
         self.case.verdict = rules.decide(
             self.case, [item.name for item in own], [item.name for item in unread][:5]
         )

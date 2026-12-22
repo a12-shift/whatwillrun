@@ -19,7 +19,7 @@ from whatwillrun.render import to_json
 from whatwillrun.reputation import MalwareBazaar
 from whatwillrun.rules import RULES as LEVELS
 
-from . import sites
+from . import learning, sites
 from .case import DONE, PROOF, SERIOUS, YOURS, Case, Step, Verdict
 from .keys import key
 from .rules import decide
@@ -126,6 +126,7 @@ def follow(case: Case, target: Target) -> None:
         say("Does each step fit what is announced?", "Chaque étape colle-t-elle avec ce qui est annoncé ?"),
         "Claude",
     ).state = YOURS
+    learning.recall(case)
     if read.state == DONE:
         order = ("nothing_found", "check", "stop")
         ruled = decide(case, [], [])

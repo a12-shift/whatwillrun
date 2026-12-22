@@ -154,6 +154,14 @@ Un panneau s'ouvre à côté de la conversation et se remplit pendant l'analyse 
 
 Claude peut rendre la réponse plus sévère. Il ne peut pas l'adoucir sans écrire une raison, que vous voyez dans le rapport, et il ne peut jamais écarter une preuve ni l'avis des antivirus.
 
+### Il apprend
+
+- **Sur votre ordinateur.** Chaque vérification est retenue : ce qui a été jugé STOP le reste, et « la dernière fois, ça allait » ne compte jamais. Quand Claude trouve en lisant ce qu'aucune étape n'avait vu, il peut écrire une règle qui servira aux vérifications suivantes. Cette règle doit reconnaître le piège, et elle est refusée si elle sonne aussi sur des fichiers ordinaires de votre ordinateur.
+- **Avec vous.** Dites qu'une réponse était fausse, et pourquoi. La prochaine vérification de la même chose en tient compte.
+- **Pour tout le monde, si vous voulez.** Le plugin sait écrire un signalement à partir de ce qu'il a appris, sans votre nom, vos dossiers ni vos adresses privées. Vous le lisez, et c'est vous qui appuyez sur le bouton. J'en fais un test et une correction, et la version suivante l'apporte à tout le monde.
+
+Une leçon peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
+
 ### Outils et sources
 
 Ce sont des outils qui existent déjà, dans une version fixe. Chaque téléchargement est comparé à une empreinte écrite dans [tools.json](skills/whatwillrun/references/tools.json), et Claude demande votre accord avant le premier.
@@ -240,7 +248,7 @@ La méthode, les résultats corrigés et chaque erreur sont dans [docs/measures.
 
 Il n'y a pas de statistiques, et la commande `whatwillrun` n'écrit rien sur votre disque. VirusTotal, MalwareBazaar et Team Cymru reçoivent des empreintes, jamais de fichier. Les sites de la commande sont vraiment contactés, donc le propriétaire d'un piège peut voir que quelqu'un l'a regardé. `--offline` ne contacte personne.
 
-Le plugin garde ses rapports et ses outils dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
+Le plugin garde ses rapports, ses outils et ce qu'il a appris dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
 
 <details>
 <summary>Qui est contacté, avec quoi et quand</summary>

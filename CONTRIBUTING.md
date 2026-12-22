@@ -34,6 +34,7 @@ The tests need no network. If you change a sentence or a signal, run `uv run pyt
 - `route/case.py` holds a check: its steps, what they found, what is missing. It is written on the disk after each step, for the panel and the report.
 - `route/files.py`, `projects.py`, `links.py` and `commands.py` choose the steps for each kind of target. `rules.py` weighs what they found.
 - `route/tools.py` installs the analysis tools of `references/tools.json`. A new version needs its new fingerprints, and a look at what changed.
+- `route/learning.py` remembers the checks, notes the lessons and keeps the learned rules. A lesson never makes an answer softer, and a test checks it. [improving.md](skills/whatwillrun/references/improving.md) says how a lesson becomes a correction.
 - `hooks/register.tsx` draws the panel, and `route/report.py` the page. `claude plugin validate .` and `claude plugin test .` check the panel.
 
 ## Publish a version

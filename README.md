@@ -154,6 +154,14 @@ A panel opens beside the conversation and fills up while the check runs: the ste
 
 Claude may make the answer stricter. It cannot make it softer without writing a reason, which you see in the report, and it can never set aside a proof or what antivirus engines say.
 
+### It learns
+
+- **On your computer.** Each check is remembered: the same thing judged STOP is STOP again, and "it was fine last time" never counts. When Claude finds by reading what no step had seen, it can write a rule that serves in the next checks. That rule must recognise the trap, and is refused if it also rings on ordinary files of your computer.
+- **From you.** Say that an answer was wrong and why. The next check of the same thing takes it into account.
+- **For everybody, if you want.** The plugin can write an issue from what it learned, without your name, your folders or your private addresses. You read it, and you press the button. I turn it into a test and a correction, and the next version brings it to everybody.
+
+A lesson can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that his trap is fine.
+
 ### Tools and sources
 
 The tools are existing ones, in a fixed version. Each download is compared with a fingerprint written in [tools.json](skills/whatwillrun/references/tools.json), and Claude asks before the first download.
@@ -240,7 +248,7 @@ The method, the corrected results and every mistake are in [docs/measures.md](do
 
 There are no statistics, and the `whatwillrun` command writes nothing on your disk. VirusTotal, MalwareBazaar and Team Cymru receive fingerprints, never files. The sites of the command are really contacted, so the owner of a trap can see that somebody looked at it. `--offline` contacts nobody.
 
-The plugin keeps its reports and tools in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints, the names of sites, packages and projects, and to VirusTotal the address of a link, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree, and only the name of their site is told. When GitHub stops answering anonymous questions, it asks through `gh`, if you have it and are signed in. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
+The plugin keeps its reports, its tools and what it learned in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints, the names of sites, packages and projects, and to VirusTotal the address of a link, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree, and only the name of their site is told. When GitHub stops answering anonymous questions, it asks through `gh`, if you have it and are signed in. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
 
 <details>
 <summary>Who is contacted, with what, and when</summary>

@@ -90,6 +90,7 @@ class Case:
     finished: float = 0.0
     session: str = ""
     visited: list[str] = field(default_factory=list)  # the sites that were really contacted
+    same: str = ""  # what an earlier check of the same thing would carry too (learning.py)
 
     def __post_init__(self) -> None:
         self._lock = threading.RLock()
@@ -210,7 +211,7 @@ class Case:
         with self._lock:
             return {
                 "schema": 1, "folder": str(self.folder), "target": self.target, "kind": self.kind, "name": self.name,
-                "lang": self.lang, "session": self.session, "started": self.started, "finished": self.finished,
+                "lang": self.lang, "session": self.session, "same": self.same, "started": self.started, "finished": self.finished,
                 "steps": [asdict(step) for step in self.steps],
                 "findings": [asdict(found) for found in self.findings],
                 "gaps": [asdict(missing) for missing in self.gaps],
@@ -258,6 +259,7 @@ class Case:
         case.verdict = Verdict(**told["verdict"]) if told["verdict"] else None
         case.started, case.finished, case.session = told["started"], told["finished"], told["session"]
         case.visited = told.get("visited", [])
+        case.same = told.get("same", "")
         return case
 
     @classmethod

@@ -15,7 +15,7 @@ from whatwillrun.fetch import Fetcher
 from whatwillrun.github import Origin
 from whatwillrun.render import to_json
 
-from . import history, kinds, registries, rules, startup, system, traces, unpack
+from . import history, kinds, learning, registries, rules, startup, system, traces, unpack
 from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import Target, chain, weigh
 from .files import FileRoute
@@ -241,6 +241,7 @@ class ProjectRoute(FileRoute):
         unknown = [
             item for item in self.runnable if item.number not in self.vouched and not item.notes.get("signed")
         ]
+        learning.recall(self.case, self.items)
         self.case.verdict = rules.decide(self.case, [item.name for item in unknown], [])
         self.case.save()
 

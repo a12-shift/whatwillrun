@@ -19,6 +19,11 @@ check.py did ID "result" [--weight W --family F]    write what this step found
 check.py explain N "why it is normal here"          after reading the place of the finding number N
 check.py verdict ANSWER "reason" "what to do"       close the check
 check.py show                                       the state of the check, as JSON
+check.py learn [--sample FILE] < rule               keep a YARA rule that recognises what this check taught
+check.py wrong ANSWER "why"                         the person says what the answer should have been
+check.py lessons                                    what the earlier checks taught, and the learned rules
+check.py share N [--name]                           an issue to send, already written. Nothing is sent from here
+check.py forget N | RULE | all                      drop a lesson, a rule, or everything
 check.py tools [install [NAME ...]]                 the analysis tools and the sources
 check.py connect virustotal                         1000 free questions a day for this person, after a clear yes
 """
@@ -41,7 +46,7 @@ os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "src")]
 
-from route import commands, files, links, projects, rules, sources, tools  # noqa: E402
+from route import commands, files, learning, links, projects, rules, sources, tools  # noqa: E402
 from route.case import DONE, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
 from route.keys import key  # noqa: E402
 from route.report import page, summary  # noqa: E402
@@ -55,7 +60,22 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
-        "action", choices=("run", "ask", "did", "explain", "verdict", "show", "tools", "connect")
+        "action",
+        choices=(
+            "run",
+            "ask",
+            "did",
+            "explain",
+            "verdict",
+            "show",
+            "learn",
+            "wrong",
+            "lessons",
+            "share",
+            "forget",
+            "tools",
+            "connect",
+        ),
     )
     parser.add_argument("words", nargs="*")
     parser.add_argument(
@@ -70,6 +90,8 @@ def main() -> int:
     parser.add_argument("--weight", choices=("proof", "serious", "note", "gap"))
     parser.add_argument("--family", default="reading")
     parser.add_argument("--link", default="")
+    parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
+    parser.add_argument("--name", action="store_true", help="say in the issue what was checked")
     options = parser.parse_args()
     return globals()[f"_{options.action}"](options)
 
@@ -213,7 +235,64 @@ def _verdict(options: argparse.Namespace) -> int:
     case.close(Verdict(answer, reason, "claude", " ".join(advice)))
     _remove(case.folder / "files")  # the copies that were looked at. The evidence stays
     print(case.folder / "report.html")
+    noted = learning.remember(case)
+    if noted:
+        print(f"Lessons noted on this computer: {', '.join(map(str, noted))} (check.py lessons)")
     return 0
+
+
+# What the checks teach
+
+
+def _learn(options: argparse.Namespace) -> int:
+    name, problem = learning.learn(
+        _case(options), " ".join(options.words) or sys.stdin.read(), options.sample
+    )
+    print(problem or f"Learned: {name}. The next checks look for it. check.py forget {name} removes it.",
+          file=sys.stderr if problem else sys.stdout)  # fmt: skip
+    return 3 if problem else 0
+
+
+def _wrong(options: argparse.Namespace) -> int:
+    answer, *why = options.words or [""]
+    if answer not in learning.ORDER:
+        print(f"Say what the answer should have been: {', '.join(learning.ORDER)}.", file=sys.stderr)
+        return 3
+    print(f"Noted: lesson {learning.correct(_case(options), answer, ' '.join(why))}.")
+    return 0
+
+
+def _lessons(options: argparse.Namespace) -> int:
+    done = learning.checks()
+    fixed = sum("corrected" in one for one in done)
+    print(f"{len(done)} checks remembered, {fixed} answers corrected by hand.")
+    for one in sorted(learning.lessons(), key=lambda one: -one["seen"]):
+        why = f" | {one['why']}" if one.get("why") else ""
+        print(f"  [{one['id']}] {one['type']} x{one['seen']} {one['about']}: {one['text']}{why}")
+    for name, place in learning.rules().items():
+        print(f"  rule {name}: {place}")
+    return 0
+
+
+def _share(options: argparse.Namespace) -> int:
+    told = (
+        learning.share(int(options.words[0]), options.name)
+        if options.words[:1] and options.words[0].isdigit()
+        else None
+    )
+    if not told:
+        print("Give the number of a lesson (check.py lessons).", file=sys.stderr)
+        return 3
+    print(
+        f"{told[0]}\n\nNothing was sent. To send it, open this address, read it again, then press the button of GitHub:\n{told[1]}"
+    )
+    return 0
+
+
+def _forget(options: argparse.Namespace) -> int:
+    done = bool(options.words) and learning.forget(options.words[0])
+    print("Forgotten." if done else "Nothing has this number or this name.")
+    return 0 if done else 3
 
 
 def _forget_old_copies() -> None:
