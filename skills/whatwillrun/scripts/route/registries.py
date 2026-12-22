@@ -1,0 +1,351 @@
+"""Bring a copy of a project, a package or an extension, without installing it, and what its catalogue says of it."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import tarfile
+import urllib.request
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from whatwillrun.fetch import Fetcher
+
+from .run import run
+
+MOST = 400_000_000
+
+
+@dataclass
+class Got:
+    """`problem`: why nothing came. `flag`: the catalogue itself says that it is malicious."""
+
+    folder: Path | None = None
+    name: str = ""
+    version: str = ""
+    publisher: str = ""
+    created: str = ""  # first publication
+    updated: str = ""  # publication of this version
+    repository: str = ""  # owner/name on GitHub, as the package declares it
+    ecosystem: str = ""  # as OSV.dev names it
+    page: str = ""  # where a person can read about it
+    built_in_public: bool = False  # the catalogue knows the public build that made the file
+    installs: str = ""
+    flag: str = ""
+    problem: str = ""
+    sha256: str = ""
+    more: dict[str, str] = field(default_factory=dict)
+
+
+def bring(web: Fetcher, registry: str, name: str, folder: Path) -> Got:
+    return {"npm": _npm, "pypi": _pypi, "vscode": _vscode, "openvsx": _openvsx, "chrome": _chrome}[registry](
+        web, name, folder
+    )
+
+
+# Git
+
+
+def clone(repository: str, ref: str, folder: Path, light: bool) -> str:
+    """Git only copies: no hook, no filter, no submodule, no link, and none of the settings of the person."""
+    git = shutil.which("git")
+    if not git:
+        return _zipball(repository, ref, folder)
+    command = [git, "-c", "core.symlinks=false", "-c", "core.longpaths=true", "-c", "core.hooksPath=/dev/null",
+               "-c", "protocol.file.allow=never", "-c", "protocol.ext.allow=never", "-c", "advice.detachedHead=false",
+               "clone", "--quiet", "--no-recurse-submodules", "--template=", "--single-branch"]  # fmt: skip
+    if light:
+        command += ["--depth", "1"]
+    if ref and not re.fullmatch(r"[0-9a-f]{40}", ref):
+        command += ["--branch", ref]
+    ran = run([*command, "--", f"https://github.com/{repository}.git", str(folder)], 300, more=QUIET)
+    if ran.code == 0 and re.fullmatch(r"[0-9a-f]{40}", ref):
+        ran = run([git, "-C", str(folder), "checkout", "--quiet", ref], 60, more=QUIET)
+    if ran.code == 0:
+        return ""
+    return (
+        "too slow"
+        if ran.late
+        else ran.err.decode("utf-8", "replace").strip().splitlines()[-1][:160]
+        if ran.err.strip()
+        else "git failed"
+    )
+
+
+QUIET = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1",
+         "GCM_INTERACTIVE": "never", "GIT_ASKPASS": "echo"}  # fmt: skip
+
+
+def _zipball(repository: str, ref: str, folder: Path) -> str:
+    data, problem = download(f"https://codeload.github.com/{repository}/zip/{quote(ref) or 'HEAD'}")
+    return problem or unpack(data, folder)
+
+
+# Packages
+
+
+def _npm(web: Fetcher, name: str, folder: Path) -> Got:
+    name, _, version = name.rpartition("@") if name.rfind("@") > 0 else (name, "", "")
+    got = Got(name=name, ecosystem="npm", page=f"https://www.npmjs.com/package/{name}")
+    told, got.problem = _json(web, f"https://registry.npmjs.org/{name.replace('/', '%2f')}")
+    if got.problem:
+        return got
+    got.version = (
+        version
+        if version in told.get("versions", {})
+        else str((told.get("dist-tags") or {}).get(version or "latest", ""))
+    )
+    release = (told.get("versions") or {}).get(got.version) or {}
+    dates = told.get("time") or {}
+    got.created, got.updated = dates.get("created", "")[:10], dates.get(got.version, "")[:10]
+    got.publisher = str((release.get("_npmUser") or {}).get("name", ""))
+    got.repository = _github(
+        (release.get("repository") or {}).get("url", "")
+        if isinstance(release.get("repository"), dict)
+        else ""
+    )
+    if "-security" in got.version or told.get("description") == "security holding package":
+        got.flag = "npm"
+    got.built_in_public = bool((release.get("dist") or {}).get("attestations"))
+    count, _ = _json(web, f"https://api.npmjs.org/downloads/point/last-week/{name}")
+    got.installs = str(count.get("downloads", ""))
+    return _bring(got, str((release.get("dist") or {}).get("tarball", "")), folder)
+
+
+def _pypi(web: Fetcher, name: str, folder: Path) -> Got:
+    name, _, version = name.partition("==")
+    got = Got(name=name, ecosystem="PyPI", page=f"https://pypi.org/project/{name}/")
+    told, got.problem = _json(web, f"https://pypi.org/pypi/{name}/{version + '/' if version else ''}json")
+    simple, _ = _json(web, f"https://pypi.org/simple/{name}/", "application/vnd.pypi.simple.v1+json")
+    if (simple.get("project-status") or {}).get("status") == "quarantined":
+        got.flag = "PyPI"
+    if got.problem:
+        return got
+    about = told.get("info") or {}
+    got.version, got.publisher = (
+        str(about.get("version", "")),
+        str(about.get("author") or about.get("author_email") or "")[:80],
+    )
+    files = simple.get("files") or []
+    got.created = min(
+        (str(one.get("upload-time", "")) for one in files if one.get("upload-time")), default=""
+    )[:10]
+    links = [str(link) for link in (about.get("project_urls") or {}).values()] + [
+        str(about.get("home_page") or "")
+    ]
+    got.repository = next(filter(None, map(_github, links)), "")
+    # The source archive holds setup.py, which runs during an installation. Without one, the smallest wheel.
+    ours = sorted(
+        told.get("urls") or [], key=lambda one: (one.get("packagetype") != "sdist", one.get("size", 0))
+    )
+    if not ours:
+        got.problem = "no file"
+        return got
+    got.updated = str(ours[0].get("upload_time", ""))[:10]
+    got.built_in_public = any(
+        one.get("provenance") for one in files if one.get("filename") == ours[0].get("filename")
+    )
+    return _bring(
+        got, str(ours[0].get("url", "")), folder, str((ours[0].get("digests") or {}).get("sha256", ""))
+    )
+
+
+# Extensions
+
+
+def _vscode(web: Fetcher, name: str, folder: Path) -> Got:
+    got = Got(
+        name=name, ecosystem="VSCode", page=f"https://marketplace.visualstudio.com/items?itemName={name}"
+    )
+    listed, _ = _json(web, "https://main.vscode-cdn.net/extensions/marketplace.json")
+    if name.lower() in {str(one).lower() for one in listed.get("malicious") or ()}:
+        got.flag = "Microsoft"
+    removed = (
+        web.get("https://raw.githubusercontent.com/microsoft/vsmarketplace/main/RemovedPackages.md").text
+        or ""
+    )
+    row = re.search(rf"(?im)^\|\s*{re.escape(name)}\s*\|\s*([\d/]+)\s*\|\s*([^|]+?)\s*\|", removed)
+    if row:
+        got.flag = got.flag or f"Microsoft ({row[2]}, {row[1]})"
+    question = {
+        "filters": [{"criteria": [{"filterType": 7, "value": name}]}],
+        "flags": 0x1 | 0x2 | 0x10 | 0x80 | 0x100 | 0x200,
+    }
+    told, got.problem = post(
+        "https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery?api-version=7.2-preview.1",
+        question,
+    )
+    found = ((told.get("results") or [{}])[0]).get("extensions") or []
+    if not found:
+        got.problem = got.problem or "http_404"
+        return got
+    about = found[0]
+    release = about["versions"][0]
+    publisher = about["publisher"]
+    got.version, got.created, got.updated = (
+        release["version"],
+        about["publishedDate"][:10],
+        release["lastUpdated"][:10],
+    )
+    got.publisher = publisher["displayName"] + (
+        f" ({publisher['domain']})" if publisher.get("isDomainVerified") else ""
+    )
+    got.installs = str(
+        int(
+            next(
+                (one["value"] for one in about.get("statistics") or () if one["statisticName"] == "install"),
+                0,
+            )
+        )
+    )
+    got.repository = next(
+        filter(None, (_github(str(one.get("value", ""))) for one in release.get("properties") or ())), ""
+    )
+    address = next(
+        (one["source"] for one in release["files"] if one["assetType"].endswith(".VSIXPackage")), ""
+    )
+    return _bring(got, address, folder)
+
+
+def _openvsx(web: Fetcher, name: str, folder: Path) -> Got:
+    got = Got(name=name, page=f"https://open-vsx.org/extension/{name.replace('.', '/', 1)}")
+    listed, _ = _json(
+        web,
+        "https://raw.githubusercontent.com/EclipseFdn/publish-extensions/HEAD/extension-control/extensions.json",
+    )
+    if name.lower() in {str(one).lower() for one in listed.get("malicious") or ()}:
+        got.flag = "Open VSX"
+    told, got.problem = _json(web, f"https://open-vsx.org/api/{name.replace('.', '/', 1)}")
+    if got.problem:
+        return got
+    got.version, got.updated = str(told.get("version", "")), str(told.get("timestamp", ""))[:10]
+    got.publisher = str((told.get("publishedBy") or {}).get("loginName", ""))
+    got.installs, got.repository = (
+        str(told.get("downloadCount", "")),
+        _github(str(told.get("repository") or "")),
+    )
+    return _bring(got, str((told.get("files") or {}).get("download", "")), folder)
+
+
+STORE = ("https://clients2.google.com/service/update2/crx?response=updatecheck&acceptformat=crx3&prodversion=143.0"
+         "&x=id%3D{id}%26v%3D0%26uc")  # fmt: skip
+
+
+def _chrome(web: Fetcher, name: str, folder: Path) -> Got:
+    got = Got(name=name, page=f"https://chromewebstore.google.com/detail/{name}")
+    if not re.fullmatch(r"[a-p]{32}", name):
+        got.problem = "not an extension id"
+        return got
+    answer = web.get(STORE.format(id=name)).text or ""
+    if re.search(r'_malware="true"', answer):
+        got.flag = "Google"
+    elif re.search(r'_policy_violation="true"|_potentially_uws="true"', answer):
+        got.flag = "Google (policy)"
+    page = web.get(got.page + "?hl=en", agent="browser").text or ""
+    title = re.search(r"<title>(.*?) - Chrome Web Store</title>", page)
+    if title:
+        got.name = f"{title[1]} ({name})"
+    for label, shape in (("installs", r">([\d.,]+[KM]?)</span><span[^>]*>users<"), ("updated", r"Updated</div><div[^>]*>([^<]+)<"),
+                         ("publisher", r"Offered by</div><div[^>]*>([^<]+)<")):  # fmt: skip
+        found = re.search(shape, page)
+        if found:
+            setattr(got, label, found[1])
+    package = re.search(r'codebase="([^"]+)"', answer)
+    print_ = re.search(r'hash_sha256="([0-9a-f]{64})"', answer)
+    version = re.search(r'<updatecheck[^>]* version="([^"]+)"', answer)
+    if not package:
+        got.problem = "http_404" if "error-unknownApplication" in answer or not title else "not_served"
+        return got
+    got.version = version[1] if version else ""
+    return _bring(got, package[1].replace("&amp;", "&"), folder, print_[1] if print_ else "")
+
+
+# Files
+
+
+def _bring(got: Got, address: str, folder: Path, sha256: str = "") -> Got:
+    if not address:
+        got.problem = "no file"
+        return got
+    data, got.problem = download(address)
+    if got.problem:
+        return got
+    got.sha256 = hashlib.sha256(data).hexdigest()
+    if sha256 and got.sha256 != sha256:
+        got.problem = "the file is not the one that the catalogue announces"
+        return got
+    folder.mkdir(parents=True, exist_ok=True)
+    got.problem = unpack(data, folder)
+    got.folder = folder
+    return got
+
+
+def download(address: str) -> tuple[bytes, str]:
+    """Whole files from the catalogues, which may be bigger than what the reader of web pages keeps."""
+    if not address.startswith("https://"):
+        return b"", "not https"
+    try:
+        with urllib.request.urlopen(
+            urllib.request.Request(address, headers={"User-Agent": "whatwillrun"}), timeout=60
+        ) as answer:
+            data: bytes = answer.read(MOST + 1)
+    except OSError as error:
+        return b"", str(error)[:160]
+    return (b"", "too big") if len(data) > MOST else (data, "")
+
+
+def unpack(data: bytes, folder: Path) -> str:
+    """Zip (also behind the header of a Chrome extension) and tar. Names that leave the folder are refused."""
+    if data[:4] == b"Cr24":
+        data = data[12 + int.from_bytes(data[8:12], "little") :]
+    try:
+        if data[:2] == b"PK":
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                if sum(one.file_size for one in archive.infolist()) > 3 * MOST:
+                    return "too big"
+                archive.extractall(folder)
+        else:
+            with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                total = 0
+                for one in archive:
+                    total += one.size
+                    if total > 3 * MOST:
+                        return "too big"
+                    if one.isfile():
+                        archive.extract(one, folder, filter="data")
+    except (OSError, ValueError, zipfile.BadZipFile, tarfile.TarError, RuntimeError) as error:
+        return f"{type(error).__name__}: {error}"[:160]
+    return ""
+
+
+def post(address: str, question: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    request = urllib.request.Request(address, data=json.dumps(question).encode(), headers={
+        "User-Agent": "whatwillrun", "Content-Type": "application/json", "Accept": "application/json"})  # fmt: skip
+    try:
+        with urllib.request.urlopen(request, timeout=40) as answer:
+            return json.load(answer), ""
+    except (OSError, ValueError) as error:
+        return {}, str(error)[:120]
+
+
+def _json(web: Fetcher, address: str, accept: str = "application/json") -> tuple[dict[str, Any], str]:
+    page = web.get(address, headers={"Accept": accept})
+    if page.error:
+        return {}, page.error
+    try:
+        told = json.loads(page.data)
+    except ValueError:
+        return {}, "no_answer"
+    return (told, "") if isinstance(told, dict) else ({}, "no_answer")
+
+
+def _github(link: str) -> str:
+    found = re.search(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/#?]|$)", link)
+    return found[1] if found else ""

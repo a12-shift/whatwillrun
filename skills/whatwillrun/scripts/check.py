@@ -1,0 +1,294 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "pefile==2024.8.26",
+#   "yara-x==1.25.0",
+#   "oletools==0.60.2",
+#   "LnkParse3==1.7.0",
+#   "tldextract==5.4.0",
+#   "tree-sitter>=0.25,<0.28",
+#   "tree-sitter-bash>=0.25,<0.26",
+#   "tree-sitter-powershell>=0.26,<0.27",
+# ]
+# ///
+"""Check a file, a link, a command, a project or a package, one step after the other. Nothing of it is ever run.
+
+check.py run [--password X] [--quick] < target     follow the whole route
+check.py ask ID "question"                          add a step that Claude does by hand
+check.py did ID "result" [--weight W --family F]    write what this step found
+check.py explain N "why it is normal here"          after reading the place of the finding number N
+check.py verdict ANSWER "reason" "what to do"       close the check
+check.py show                                       the state of the check, as JSON
+check.py tools [install [NAME ...]]                 the analysis tools and the sources
+check.py connect virustotal                         1000 free questions a day for this person, after a clear yes
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import locale
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parents[2] / "src")]
+
+from route import commands, files, links, projects, rules, sources, tools  # noqa: E402
+from route.case import DONE, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
+from route.keys import key  # noqa: E402
+from route.report import page, summary  # noqa: E402
+
+MARKS = {"plain": " ", "odd": "?", "bad": "!"}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "action", choices=("run", "ask", "did", "explain", "verdict", "show", "tools", "connect")
+    )
+    parser.add_argument("words", nargs="*")
+    parser.add_argument(
+        "--case", type=Path, help="folder of the check (default: the last one of this conversation)"
+    )
+    parser.add_argument("--lang", choices=("en", "fr"))
+    parser.add_argument("--password", default="", help="password of the archive")
+    parser.add_argument(
+        "--visit", action="store_true", help="open a link even when it was made for one person"
+    )
+    parser.add_argument("--quick", action="store_true", help="without the steps that take minutes")
+    parser.add_argument("--weight", choices=("proof", "serious", "note", "gap"))
+    parser.add_argument("--family", default="reading")
+    parser.add_argument("--link", default="")
+    options = parser.parse_args()
+    return globals()[f"_{options.action}"](options)
+
+
+def _run(options: argparse.Namespace) -> int:
+    given = " ".join(options.words) or sys.stdin.read()
+    target = commands.recognise(given)
+    if not target.value:
+        print(
+            "Nothing to check: give a file, an address, a command, owner/repo or a fingerprint.",
+            file=sys.stderr,
+        )
+        return 3
+    _forget_old_copies()
+    case = Case.open(target.value, target.kind, target.name, options.lang or _language())
+    print(f"{case.say('Check of', 'Vérification de')} {target.name}  [{case.folder}]", flush=True)
+    case.listen, case.draw = _line, page
+    case.save()
+    print(f"{case.say('Live report', 'Rapport en direct')}: {case.folder / 'report.html'}", flush=True)
+    try:
+        {"file": _file, "folder": _project, "repository": _project, "package": _project, "url": _link}.get(
+            target.kind, _command)(case, target, options)  # fmt: skip
+    except KeyboardInterrupt:
+        case.save()
+        return 3
+    (case.folder / "report.html").write_text(page(case), "utf-8")
+    case.save()
+    print(summary(case))
+    return {"nothing_found": 0, "check": 1, "stop": 2}[case.verdict.answer if case.verdict else "check"]
+
+
+def _file(case: Case, target: commands.Target, options: argparse.Namespace) -> None:
+    route = files.FileRoute(case, options.password, options.quick)
+    route.follow(Path(target.value))
+    route.close()
+
+
+def _link(case: Case, target: commands.Target, options: argparse.Namespace) -> None:
+    route = links.LinkRoute(case, options.password, options.quick, options.visit)
+    route.follow(target.value)
+    route.close()
+
+
+def _project(case: Case, target: commands.Target, options: argparse.Namespace) -> None:
+    route = projects.ProjectRoute(case, options.quick)
+    route.follow_project(target)
+    route.finish()
+
+
+def _command(case: Case, target: commands.Target, options: argparse.Namespace) -> None:
+    if target.kind == "hash" and len(target.value) == 64:
+        route = files.FileRoute(case)
+        route.follow_fingerprint(target.value.lower())
+        route.close()
+        return
+    commands.follow(case, target)
+
+
+def _line(step: Step) -> None:
+    mark = {"skipped": "-", "failed": "x"}.get(step.state, MARKS[step.tone])
+    print(f" {mark} {step.title} {step.result} ({step.by}, {step.seconds:g} s)", flush=True)
+
+
+def _case(options: argparse.Namespace) -> Case:
+    folder = options.case
+    if not folder:
+        live = home() / "live" / f"{os.environ.get('CLAUDE_CODE_SESSION_ID', '')}.json"
+        if live.is_file():
+            folder = Path(json.loads(live.read_text("utf-8"))["folder"])
+        else:
+            folder = max((home() / "cases").iterdir(), key=lambda place: place.stat().st_mtime)
+    case = Case.load(folder)
+    case.draw = page
+    return case
+
+
+def _ask(options: argparse.Namespace) -> int:
+    case = _case(options)
+    id, question = options.words
+    case.plan(id, "judge", question, "Claude").state = "running"
+    case.save()
+    return 0
+
+
+def _did(options: argparse.Namespace) -> int:
+    case = _case(options)
+    id, result = options.words
+    step = case.step(id)
+    if not step:
+        print(
+            f"No step {id}. Steps to do: {', '.join(s.id for s in case.steps if s.state in (YOURS, 'running'))}",
+            file=sys.stderr,
+        )
+        return 3
+    step.result, step.link = result, options.link
+    if options.weight == "gap":
+        case.gap(result, step)
+    elif options.weight:
+        case.find(options.weight, options.family, result, step)
+    step.state = DONE
+    case.save()
+    return 0
+
+
+def _explain(options: argparse.Namespace) -> int:
+    """A proof or the opinion of the antivirus engines is never explained away. The reason is shown in the report."""
+    case = _case(options)
+    number, why = int(options.words[0]), " ".join(options.words[1:]).strip()
+    rows: list[Finding | Gap] = [*case.findings, *case.gaps]
+    if not 1 <= number <= len(rows) or not why:
+        print(f"Give the number of a finding (1 to {len(rows)}) and a reason.", file=sys.stderr)
+        return 3
+    row = rows[number - 1]
+    if isinstance(row, Finding) and (row.weight == "proof" or row.family in ("reputation", "antivirus")):
+        print("This one stays: it is a proof, or the opinion of an antivirus.", file=sys.stderr)
+        return 3
+    row.explained = why
+    case.save()
+    return 0
+
+
+def _verdict(options: argparse.Namespace) -> int:
+    case = _case(options)
+    answer, reason, *advice = options.words
+    order = ("nothing_found", "check", "stop")
+    left = [step.id for step in case.steps if step.state in (YOURS, "running", "waiting")]
+    if left:
+        print(f"These steps are not finished: {', '.join(left)}", file=sys.stderr)
+        return 3
+    ruled = rules.decide(case, [], [])
+    if order.index(answer) < order.index(ruled.answer):
+        print(
+            f"The findings give {ruled.answer} ({ruled.reason}). The answer can be stricter, never softer.",
+            file=sys.stderr,
+        )
+        return 3
+    case.draw = page
+    case.close(Verdict(answer, reason, "claude", " ".join(advice)))
+    _remove(case.folder / "files")  # the copies that were looked at. The evidence stays
+    print(case.folder / "report.html")
+    return 0
+
+
+def _forget_old_copies() -> None:
+    """Checks that nobody finished leave copies of dangerous files behind."""
+    for place in (home() / "cases").glob("*/files"):
+        if time.time() - place.stat().st_mtime > 2 * 86_400:
+            _remove(place)
+
+
+def _remove(folder: Path) -> None:
+    def again(work: Any, path: str, _: BaseException) -> None:
+        os.chmod(path, 0o700)  # git writes its objects read-only
+        with contextlib.suppress(OSError):
+            work(path)
+
+    if folder.is_dir():
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(folder, onexc=again)
+        else:
+            shutil.rmtree(folder, onerror=lambda work, path, told: again(work, path, told[1]))
+
+
+def _show(options: argparse.Namespace) -> int:
+    print(json.dumps(_case(options).as_dict(), ensure_ascii=False, indent=1))
+    return 0
+
+
+def _tools(options: argparse.Namespace) -> int:
+    known = tools.catalogue()
+    if options.words[:1] == ["install"]:
+        wanted = options.words[1:] or [id for id, tool in known.items() if tool.asset]
+        for id in wanted:
+            tool = known[id]
+            problem = "" if tool.path() else tools.install(tool)
+            print(f"{tool.name} {tool.version}: {problem or tool.path()}", flush=True)
+        return 0
+    language = options.lang or _language()
+    for tool in known.values():
+        size = rules.size(tool.asset.get("size", 0), language)
+        print(
+            f"{'ok     ' if tool.path() else 'missing'} {tool.id} {tool.version} ({size}, {tool.licence}) {tool.does[language]}"
+        )
+    print(
+        "\nSources that need nothing: Team Cymru, Filescan.io, OSV.dev, winget, GitHub, npm, PyPI, the stores, DNS filters, lists of scams."
+    )
+    state = (
+        "connected"
+        if sources.token()
+        else "connected with a key"
+        if key("virustotal")
+        else "not connected (check.py connect virustotal)"
+    )
+    print(f"VirusTotal: {state}")
+    print(
+        f"MalwareBazaar: {'connected' if key('abusech') else 'not connected (free key: https://auth.abuse.ch, variable ABUSECH_AUTH_KEY)'}"
+    )
+    return 0
+
+
+def _connect(options: argparse.Namespace) -> int:
+    """VirusTotal gives each person an identity of their own, without an account. One is enough: it is kept and used again."""
+    if options.words != ["virustotal"]:
+        print("Only VirusTotal can be connected this way.", file=sys.stderr)
+        return 3
+    if sources.token():
+        print(f"Already connected ({sources.place()}).")
+        return 0
+    problem = sources.register()
+    print(
+        problem
+        or f"Connected. The identity is kept in {sources.place()}: 1000 questions a day, for this person only."
+    )
+    return 3 if problem else 0
+
+
+def _language() -> str:
+    told = os.environ.get("LC_ALL") or os.environ.get("LANG") or locale.getlocale()[0] or ""
+    return "fr" if told.lower().startswith("fr") else "en"
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+    sys.exit(main())

@@ -1,0 +1,231 @@
+{
+  "checked": "2026-12-22",
+  "tools": {
+    "diec": {
+      "name": "Detect It Easy",
+      "version": "4.0.0",
+      "licence": "MIT",
+      "home": "https://github.com/horsicq/Detect-It-Easy",
+      "core": true,
+      "does": {
+        "en": "Recognises the real type of a file, its compiler, its installer and what protects its code.",
+        "fr": "Reconnaît le vrai type d'un fichier, son compilateur, son installateur et ce qui protège son code."
+      },
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/horsicq/DIE-engine/releases/download/4.0.0/die_win64_4.0.0.zip",
+          "size": 31415455,
+          "sha256": "522a649e795123ab89bb7963e3b7c0b492af5a1ece8052f1dee04f3d5cd58593",
+          "file": "diec.exe",
+          "file_sha256": "60e2383d89a9880a520c753b027e8178154077af1883384c3a819c0a89ded8eb"
+        },
+        "windows-arm64": {
+          "url": "https://github.com/horsicq/DIE-engine/releases/download/4.0.0/die_winarm64_qt6_4.0.0.zip",
+          "size": 50920498,
+          "sha256": "0ffdcb9592902568b92662c51cded662facc7a78fc5e4265945ea403d2ab3846",
+          "file": "diec.exe"
+        },
+        "macos-arm64": {
+          "url": "https://github.com/horsicq/DIE-engine/releases/download/4.0.0/die_4.0.0_mac_portable_arm64_qt6.zip",
+          "size": 53859285,
+          "sha256": "e0600fd174e9422d4fe05276109a45d61eb602d08907143e6385012db9acd2e4",
+          "file": "die_mac_portable/die.app/Contents/MacOS/diec"
+        },
+        "macos-x64": {
+          "url": "https://github.com/horsicq/DIE-engine/releases/download/4.0.0/die_4.0.0_mac_portable_x86_64_qt5.zip",
+          "size": 37153628,
+          "sha256": "693678b8aa4093d1d517b30e5d95c6fe1676d80f8f8848e3132f6c0093d3bb8c",
+          "file": "die_mac_portable/die.app/Contents/MacOS/diec"
+        }
+      }
+    },
+    "7z": {
+      "name": "7-Zip",
+      "version": "26.06",
+      "licence": "LGPL-2.1, with the unRAR restriction",
+      "home": "https://www.7-zip.org/",
+      "core": true,
+      "does": {
+        "en": "Opens archives, installers and disk images without running them.",
+        "fr": "Ouvre les archives, les installateurs et les images disque sans les lancer."
+      },
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe",
+          "size": 1659704,
+          "sha256": "9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec",
+          "file": "7z.exe",
+          "file_sha256": "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+          "opener": {
+            "url": "https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe",
+            "sha256": "e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc"
+          }
+        },
+        "macos-arm64": {
+          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz",
+          "size": 965712,
+          "sha256": "b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd",
+          "file": "7zz"
+        },
+        "macos-x64": {
+          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac-x64.tar.xz",
+          "size": 1025228,
+          "sha256": "3af68b124052da7fc2a246c96b0bea6a68bfee389baa788f4cead1a133445586",
+          "file": "7zz"
+        },
+        "linux-x64": {
+          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz",
+          "size": 1575552,
+          "sha256": "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e",
+          "file": "7zz"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-arm64.tar.xz",
+          "size": 1326668,
+          "sha256": "edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627",
+          "file": "7zz"
+        }
+      }
+    },
+    "yara-forge": {
+      "name": "YARA Forge",
+      "version": "20261220",
+      "licence": "GPL-3.0 for the collection, each rule keeps its own",
+      "home": "https://yarahq.github.io/",
+      "core": true,
+      "does": {
+        "en": "11,873 public rules that recognise known malware, read on this computer.",
+        "fr": "11 873 règles publiques qui reconnaissent les malwares connus, lues sur cet ordinateur."
+      },
+      "assets": {
+        "any": {
+          "url": "https://github.com/YARAHQ/yara-forge/releases/download/20261220/yara-forge-rules-full.zip",
+          "size": 3937711,
+          "sha256": "38b394398b97bff33c4262386afd2c9149a58ea3b4b74fde76ffcf9e580ef5d8",
+          "file": "packages/full/yara-rules-full.yar"
+        }
+      }
+    },
+    "capa": {
+      "name": "capa",
+      "version": "10.0.0",
+      "licence": "Apache-2.0",
+      "home": "https://github.com/mandiant/capa",
+      "core": false,
+      "does": {
+        "en": "Reads the code of a program and lists what it is able to do, with the rules of Mandiant.",
+        "fr": "Lit le code d'un programme et dresse la liste de ce qu'il sait faire, avec les règles de Mandiant."
+      },
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-windows.zip",
+          "size": 36108928,
+          "sha256": "8712991044321dbb2a5b0d60f7a5327a50c9c30a295e7ddb5c1088cb17fb59df",
+          "file": "capa.exe",
+          "file_sha256": "edda89c65a445ce45b35959459932880d78b9f886065336eb3d1e38152b6c01f"
+        },
+        "macos-arm64": {
+          "url": "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-macos-arm64.zip",
+          "size": 35952584,
+          "sha256": "04a827aef9517da045403da6927721c6489263a4a7e3846cc7da05f745062b73",
+          "file": "capa"
+        },
+        "macos-x64": {
+          "url": "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-macos.zip",
+          "size": 37210818,
+          "sha256": "566617317a46a7c7c215a2004d55cf0175a0a9ec31419dfeb6a0b4c2aff8b5da",
+          "file": "capa"
+        },
+        "linux-x64": {
+          "url": "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-linux.zip",
+          "size": 47594454,
+          "sha256": "96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca",
+          "file": "capa"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-linux-arm64.zip",
+          "size": 45791357,
+          "sha256": "1da5512f75220c79e2f9f59609673af7329828f91b1d020ada60b859221d9793",
+          "file": "capa"
+        }
+      }
+    },
+    "floss": {
+      "name": "FLOSS",
+      "version": "3.2.0",
+      "licence": "Apache-2.0",
+      "home": "https://github.com/mandiant/flare-floss",
+      "core": false,
+      "does": {
+        "en": "Finds the texts that a program builds in memory to hide them. It simulates pieces of code, it does not run them.",
+        "fr": "Retrouve les textes qu'un programme fabrique en mémoire pour les cacher. Il simule des morceaux de code, il ne les lance pas."
+      },
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-windows.zip",
+          "size": 33134130,
+          "sha256": "c0c73bb99d043fedd8e913038b65d1591fd6308cd938d8a91df87b733b369af5",
+          "file": "floss.exe",
+          "file_sha256": "944d876e3ce4b4190a58cce6a0c96a5cdc47db40b75d86d717ffe612bde88ca3"
+        },
+        "macos-arm64": {
+          "url": "https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-macos.zip",
+          "size": 33598560,
+          "sha256": "dda11c1e07694b5eb9a9587f6c32dee01cc032376657e6d597f6f95cc0ed9c61",
+          "file": "floss"
+        },
+        "macos-x64": {
+          "url": "https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-macos.zip",
+          "size": 33598560,
+          "sha256": "dda11c1e07694b5eb9a9587f6c32dee01cc032376657e6d597f6f95cc0ed9c61",
+          "file": "floss"
+        },
+        "linux-x64": {
+          "url": "https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-linux.zip",
+          "size": 44286277,
+          "sha256": "c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c",
+          "file": "floss"
+        }
+      }
+    },
+    "ilspycmd": {
+      "name": "ILSpy",
+      "version": "11.3.0.10298",
+      "licence": "MIT",
+      "home": "https://github.com/icsharpcode/ILSpy",
+      "core": false,
+      "does": {
+        "en": "Turns a .NET program back into code that can be read.",
+        "fr": "Retransforme un programme .NET en code lisible."
+      },
+      "assets": {
+        "windows-x64": {
+          "url": "https://api.nuget.org/v3-flatcontainer/ilspycmd.win-x64/11.3.0.10298/ilspycmd.win-x64.11.3.0.10298.nupkg",
+          "size": 9185987,
+          "sha256": "c4ba6a51bbf3cea9d5411622b845a5506267e91e8da6ec2620ee3f60fbacb8c9",
+          "file": "tools/any/win-x64/ilspycmd.exe",
+          "file_sha256": "7e13304b041ae39b383f23dee5ca600fc56aef2ec48451744ecd1cad5100e446"
+        }
+      }
+    },
+    "guarddog": {
+      "name": "GuardDog rules",
+      "version": "3.2.0",
+      "licence": "Apache-2.0",
+      "home": "https://github.com/DataDog/guarddog",
+      "core": true,
+      "does": {
+        "en": "57 public rules that point at the places of a code that deserve a reading, and the names of famous packages.",
+        "fr": "57 règles publiques qui montrent les passages d'un code à lire, et les noms des paquets connus."
+      },
+      "assets": {
+        "any": {
+          "url": "https://files.pythonhosted.org/packages/52/8c/4fda2108f770d230e1c2702c7c2c2527b3ca668fbed7f1d2e5666e91119a/guarddog-3.2.0-py3-none-any.whl",
+          "size": 350679,
+          "sha256": "e503812dc8cf79b74327b7a85a819d62bfb420e3fa8739a7f2f29a93a372c84d",
+          "file": "guarddog/analyzer/sourcecode/hooks.meta"
+        }
+      }
+    }
+  }
+}

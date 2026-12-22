@@ -6,7 +6,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/whatwillrun)](https://pypi.org/project/whatwillrun/) [![Python](https://img.shields.io/pypi/pyversions/whatwillrun)](https://pypi.org/project/whatwillrun/) [![CI](https://github.com/a12-shift/whatwillrun/actions/workflows/ci.yml/badge.svg)](https://github.com/a12-shift/whatwillrun/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[Install](#install) · [Usage](#usage) · [What it catches](#what-it-catches) · [Accuracy](#accuracy) · [Limits](#limits) · [Privacy](#privacy) · [Français](README.fr.md)
+[Install](#install) · [Usage](#usage) · [With Claude Code](#with-claude-code) · [What it catches](#what-it-catches) · [Accuracy](#accuracy) · [Limits](#limits) · [Privacy](#privacy) · [Français](README.fr.md)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/demo-phone.svg">
@@ -24,6 +24,8 @@
 - Takes a command, an address, a GitHub project, a file or a SHA-256 fingerprint.
 - Lists what it could not check, and never says "safe".
 - Works on Windows, macOS and Linux, in English and French. You need no account and no key.
+
+With [Claude Code](#with-claude-code), it also checks files, links, mails, packages, extensions, skills and MCP servers, and you watch the check move forward step by step.
 
 ## Install
 
@@ -123,6 +125,56 @@ All three are free, and are read from the environment.
 | `ABUSECH_AUTH_KEY` | The malware collection of [MalwareBazaar](https://auth.abuse.ch/), for a non-commercial use only |
 | `GITHUB_TOKEN` | More than 60 questions an hour to GitHub |
 
+## With Claude Code
+
+The repository is also a plugin. Give Claude anything that you do not trust and ask "is this safe?":
+
+```text
+/plugin marketplace add a12-shift/whatwillrun
+/plugin install whatwillrun@whatwillrun
+```
+
+| You give | What is looked at |
+|---|---|
+| A file | Its real type, what is hidden inside, its signature, what its code can do, what it starts when it is opened (macros, shortcuts, PDF actions) |
+| A link | Imitated names, lists of dangerous sites, age and owner of the site, what the page asks for. The page is read, never opened in a browser |
+| A command | The whole chain, as above, then each file that it fetches |
+| A project, a package, an extension, a skill, an MCP server | What runs at installation, hidden orders for an AI, names that copy another one, the rights it asks for, whether the store has removed it |
+
+### You see the route
+
+A panel opens beside the conversation and fills up while the check runs: the step in progress, the tool or the source used, what it answered, what could not be checked. The same thing is kept as a page, with the evidence and the list of what left your computer. `/route` brings the panel back.
+
+1. **Identify**: what it really is, whatever its name says.
+2. **Open**: archives, installers and documents are taken apart. Nothing is run.
+3. **Known**: fingerprints and names are compared with public sources.
+4. **Read**: rules and tools read the content, then Claude reads the places that they point at.
+5. **Origin**: who publishes it, since when, and whether this is the real one.
+6. **Judge**: one proof, or two serious signs of different kinds, give STOP. A missing step forbids NOTHING FOUND.
+
+Claude may make the answer stricter. It cannot make it softer without writing a reason, which you see in the report, and it can never set aside a proof or what antivirus engines say.
+
+### Tools and sources
+
+The tools are existing ones, in a fixed version. Each download is compared with a fingerprint written in [tools.json](skills/whatwillrun/references/tools.json), and Claude asks before the first download.
+
+| Tool | What it does here |
+|---|---|
+| [Detect It Easy](https://github.com/horsicq/Detect-It-Easy) | Recognises the real type of a file and what protects its code (Windows and macOS) |
+| [7-Zip](https://www.7-zip.org/) | Opens archives, installers and disk images |
+| [YARA Forge](https://yarahq.github.io/) with [YARA-X](https://github.com/VirusTotal/yara-x) | 11,873 public rules that recognise known malware |
+| [capa](https://github.com/mandiant/capa) and [FLOSS](https://github.com/mandiant/flare-floss) | List what a program is able to do and the text that it hides |
+| [ILSpy](https://github.com/icsharpcode/ILSpy) | Turns a .NET program back into code that can be read |
+| [GuardDog](https://github.com/DataDog/guarddog) | Its rules for traps in packages |
+| [oletools](https://github.com/decalage2/oletools), [pefile](https://github.com/erocarrera/pefile), [LnkParse3](https://github.com/Matmaus/LnkParse3) | Office documents, Windows programs, shortcuts |
+| Microsoft Defender | Scans the file on Windows, when it is there |
+
+The sources need no account and no key: Team Cymru, Filescan.io, OSV.dev, winget, LOLDrivers, the stores of npm, PyPI, VS Code, Open VSX and Chrome, urlscan.io, the filtering DNS of Cloudflare, Control D and AdGuard, six public lists of dangerous sites, and the registers that tell the age of a site.
+
+VirusTotal is optional. If you say yes, it gives you a free identity made for agents, with 1000 questions a day for you alone. Nobody shares a limit with anybody, and without it the other steps still work.
+
+You need [uv](https://docs.astral.sh/uv/). The panel needs a version of Claude Code that draws panels. Elsewhere, the page of the report shows the same thing.
+
 ## What it catches
 
 | | For example |
@@ -145,7 +197,7 @@ The strongest signals give STOP on their own. The others need two of different k
 4. It compares the fingerprint of each program with VirusTotal, MalwareBazaar or the free register of Team Cymru. If nobody knows the program, it looks in the catalogue of winget for the same file, or for the place where its publisher puts its programs.
 5. It weighs the signals and the missing parts. A step that it could not follow forbids NOTHING FOUND.
 
-The tool has no code that can start a program or write a file, and a test checks it.
+The `whatwillrun` command has no code that can start a program or write a file, and a test checks it. The plugin starts the analysis tools of [the list](#tools-and-sources), and never what it checks.
 
 ## Accuracy
 
@@ -176,16 +228,19 @@ The method, the corrected results and every mistake are in [docs/measures.md](do
 
 ## Limits
 
-- It does not open programs. If the only thing wrong is inside a new `.exe`, you get "unknown to VirusTotal", which is a reason to wait, and no more.
-- It names npm, pip, winget and Docker packages without opening them.
+- Without Claude Code, it does not open programs. If the only thing wrong is inside a new `.exe`, you get "unknown to VirusTotal", which is a reason to wait, and no more.
+- Without Claude Code, it names npm, pip, winget and Docker packages without opening them.
 - In Python, JavaScript and VBScript, it only searches for known signs.
 - It trusts the site of a publisher that winget has known for a year. If that site was hacked this morning, the new file looks normal. The answer says so.
 - It does not recognise every copy of a known project. `--deep` warns you when a project takes the name of a much better known one, but a copy can choose another name.
+- Nothing is run, even in a sandbox. A program that hides its code well enough gets CHECK FIRST, not an explanation.
 - A site can send one page to the tool and another one to you. The tool asks twice, as the command and as a browser, and tells you when the answers differ, but a careful attacker can still choose by country or by hour.
 
 ## Privacy
 
-There are no statistics, and nothing is written on your disk. VirusTotal, MalwareBazaar and Team Cymru receive fingerprints, never files. The sites of the command are really contacted, so the owner of a trap can see that somebody looked at it. `--offline` contacts nobody.
+There are no statistics, and the `whatwillrun` command writes nothing on your disk. VirusTotal, MalwareBazaar and Team Cymru receive fingerprints, never files. The sites of the command are really contacted, so the owner of a trap can see that somebody looked at it. `--offline` contacts nobody.
+
+The plugin keeps its reports and tools in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints and the names of sites, packages and projects, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
 
 <details>
 <summary>Who is contacted, with what, and when</summary>
@@ -200,15 +255,6 @@ There are no statistics, and nothing is written on your disk. VirusTotal, Malwar
 | [winget](https://github.com/microsoft/winget-pkgs), the catalogue of Microsoft | A download of its index (4 MB), then the pages of up to four packages with a similar name. GitHub is asked how old a package is | When no engine reports a program and nobody vouches for it |
 
 </details>
-
-## Claude Code plugin
-
-The repository is also a plugin. It tells Claude to check a command before suggesting that you run it, and when you ask "can I install this?". Claude may make the answer stricter, never softer.
-
-```text
-/plugin marketplace add a12-shift/whatwillrun
-/plugin install whatwillrun@whatwillrun
-```
 
 ## Related projects
 

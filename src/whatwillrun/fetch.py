@@ -151,7 +151,11 @@ class Fetcher:
             raise _Refused("offline")
         host = parts.hostname.encode("idna").decode() if not parts.hostname.isascii() else parts.hostname
         connection = _Connection(host, port, self._address(host, port), self.timeout, parts.scheme == "https")
-        sent = {"User-Agent": AGENTS.get(agent, agent), "Accept": "*/*", "Accept-Encoding": "identity"}
+        # A browser does not write the usual port in Host, and some sites answer with another page when they see it.
+        usual = port == (443 if parts.scheme == "https" else 80)
+        named = f"[{host}]" if ":" in host else host
+        sent = {"Host": named if usual else f"{named}:{port}", "User-Agent": AGENTS.get(agent, agent), "Accept": "*/*",
+                "Accept-Encoding": "identity"}  # fmt: skip
         same_site = parts.netloc == first_host
         sent |= {k: v for k, v in headers.items() if same_site or k.lower() not in _PRIVATE_HEADERS}
         path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")

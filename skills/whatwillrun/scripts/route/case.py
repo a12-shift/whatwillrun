@@ -1,0 +1,278 @@
+"""One check: its route, what each step found, and the small file that the panel reads to show it live."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+# The order of the route. The names shown to people are in words.py.
+STAGES = ("identify", "open", "known", "read", "origin", "judge")
+WAITING, RUNNING, DONE, SKIPPED, FAILED, YOURS = "waiting", "running", "done", "skipped", "failed", "yours"
+PLAIN, ODD, BAD = "plain", "odd", "bad"
+PROOF, SERIOUS, NOTE = "proof", "serious", "note"
+
+
+def home() -> Path:
+    told = os.environ.get("WHATWILLRUN_HOME")
+    return Path(told).expanduser() if told else Path.home() / ".whatwillrun"
+
+
+@dataclass
+class Step:
+    id: str
+    stage: str
+    title: str  # the question this step answers
+    by: str  # the tool or the source that answers it
+    item: str = ""  # the file or the address that is looked at
+    state: str = WAITING
+    result: str = ""
+    tone: str = PLAIN
+    link: str = ""  # where a person can see the same answer
+    seconds: float = 0.0
+    evidence: str = ""  # the raw answer, in the folder of the case
+
+
+@dataclass
+class Finding:
+    weight: str  # proof, serious or note
+    family: str  # two serious findings count together only when their families differ
+    text: str
+    step: str = ""
+    item: str = ""
+    link: str = ""  # who says it: the author of a rule, the page of a register
+    explained: str = ""  # why it is normal here, once Claude has read the place. Never for a proof
+
+
+@dataclass
+class Gap:
+    """What could not be looked at. A gap forbids the answer "nothing found"."""
+
+    text: str
+    step: str = ""
+    item: str = ""
+    explained: str = ""
+
+
+@dataclass
+class Verdict:
+    answer: str  # stop, check or nothing_found
+    reason: str = ""
+    by: str = "rules"  # rules, then claude once the reading is over
+    advice: str = ""  # what to do now
+
+
+@dataclass
+class Case:
+    folder: Path
+    target: str
+    kind: str = ""
+    lang: str = "en"
+    name: str = ""
+    steps: list[Step] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+    gaps: list[Gap] = field(default_factory=list)
+    items: list[dict[str, Any]] = field(
+        default_factory=list
+    )  # the files met on the way, the first is the target
+    verdict: Verdict | None = None
+    started: float = 0.0
+    finished: float = 0.0
+    session: str = ""
+
+    def __post_init__(self) -> None:
+        self._lock = threading.RLock()
+        self._saved = 0.0
+        self.listen: Callable[[Step], None] | None = None
+        self.draw: Callable[[Case], str] | None = None  # writes the page that people keep open
+
+    def say(self, english: str, french: str) -> str:
+        return french if self.lang == "fr" else english
+
+    # The route
+
+    def plan(self, id: str, stage: str, title: str, by: str, item: str = "") -> Step:
+        with self._lock:
+            known = self.step(id)
+            if known:
+                return known
+            step = Step(id, stage, title, by, item)
+            self.steps.append(step)
+            self.steps.sort(key=lambda one: STAGES.index(one.stage))
+            return step
+
+    def step(self, id: str) -> Step | None:
+        return next((step for step in self.steps if step.id == id), None)
+
+    @contextmanager
+    def working(self, step: Step) -> Iterator[Step]:
+        """Run a step. A crash is written on the route: a check that did not happen must not look like a good one."""
+        began = time.monotonic()
+        self._set(step, RUNNING)
+        try:
+            yield step
+        except Exception as error:
+            step.result, step.tone = f"{type(error).__name__}: {error}"[:200], ODD
+            step.seconds = round(time.monotonic() - began, 1)
+            self._set(step, FAILED)
+            self.gap(f"{step.by}: {step.result}", step)
+            return
+        step.seconds = round(time.monotonic() - began, 1)
+        if step.state == RUNNING:
+            self._set(step, DONE)
+
+    def skip(self, step: Step, why: str) -> None:
+        step.result = why
+        self._set(step, SKIPPED)
+
+    def fail(self, step: Step, why: str) -> None:
+        step.result, step.tone = why, ODD
+        self._set(step, FAILED)
+
+    def _set(self, step: Step, state: str) -> None:
+        with self._lock:
+            step.state, step.result = state, tidy(step.result, self.lang)
+        self.save()
+        if self.listen and state not in (WAITING, RUNNING):
+            self.listen(step)
+
+    # What was found
+
+    def find(
+        self, weight: str, family: str, text: str, step: Step | None = None, item: str = "", link: str = ""
+    ) -> None:
+        with self._lock:
+            found = Finding(
+                weight,
+                family,
+                tidy(text, self.lang),
+                step.id if step else "",
+                item or (step.item if step else ""),
+                link,
+            )
+            if found not in self.findings:
+                self.findings.append(found)
+        if step:
+            worst = BAD if weight == PROOF else ODD if weight == SERIOUS else step.tone
+            step.tone = BAD if BAD in (step.tone, worst) else worst
+
+    def gap(self, text: str, step: Step | None = None, item: str = "") -> None:
+        with self._lock:
+            missing = Gap(tidy(text, self.lang), step.id if step else "", item or (step.item if step else ""))
+            if missing not in self.gaps:
+                self.gaps.append(missing)
+
+    def keep(self, name: str, data: str | bytes) -> str:
+        """Write a raw answer in the folder of the case, so that anybody can check what a step said."""
+        place = self.folder / "evidence" / re.sub(r"[^\w.-]+", "_", name)[:120]
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_bytes(data.encode("utf-8", "replace") if isinstance(data, str) else data)
+        return str(place.relative_to(self.folder)).replace("\\", "/")
+
+    def close(self, verdict: Verdict) -> None:
+        self.verdict, self.finished = verdict, time.time()
+        self._saved = 0.0
+        self.save()
+
+    # On the disk
+
+    def as_dict(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "schema": 1, "folder": str(self.folder), "target": self.target, "kind": self.kind, "name": self.name,
+                "lang": self.lang, "session": self.session, "started": self.started, "finished": self.finished,
+                "steps": [asdict(step) for step in self.steps],
+                "findings": [asdict(found) for found in self.findings],
+                "gaps": [asdict(missing) for missing in self.gaps],
+                "items": [dict(item) for item in self.items],
+                "verdict": asdict(self.verdict) if self.verdict else None,
+            }  # fmt: skip
+
+    def short(self) -> dict[str, Any]:
+        """What the panel beside the conversation draws (hooks/register.tsx)."""
+        told = self.as_dict()
+        heavy = [
+            found
+            for found in told["findings"]
+            if found["weight"] in (PROOF, SERIOUS) and not found["explained"]
+        ]
+        heavy.sort(key=lambda found: found["weight"] != PROOF)
+        kept = ("id", "stage", "title", "by", "state", "result", "tone", "seconds")
+        return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict")} | {
+            "steps": [{name: step[name][:300] if isinstance(step[name], str) else step[name] for name in kept} for step in told["steps"]],
+            "found": [{"weight": weight, "text": text} for weight, text in
+                      dict.fromkeys((found["weight"], (f"{Path(found['item']).name} : " if found["item"] and found["item"] not in found["text"] else "")
+                                     + found["text"][:240]) for found in heavy)][:8],
+        }  # fmt: skip
+
+    def save(self) -> None:
+        with self._lock:
+            state = self.as_dict()
+            text = json.dumps(state, ensure_ascii=False, indent=1)
+            write(self.folder / "case.json", text)
+            if self.session:
+                write(home() / "live" / f"{self.session}.json", json.dumps(self.short(), ensure_ascii=False))
+            now = time.monotonic()
+            if self.draw and (now - self._saved > 1 or self.finished):
+                self._saved = now
+                write(self.folder / "report.html", self.draw(self))
+
+    @classmethod
+    def load(cls, folder: Path) -> Case:
+        told = json.loads((folder / "case.json").read_text("utf-8"))
+        case = cls(folder, told["target"], told["kind"], told["lang"], told["name"])
+        case.steps = [Step(**step) for step in told["steps"]]
+        case.findings = [Finding(**found) for found in told["findings"]]
+        case.gaps = [Gap(**missing) for missing in told["gaps"]]
+        case.items = told["items"]
+        case.verdict = Verdict(**told["verdict"]) if told["verdict"] else None
+        case.started, case.finished, case.session = told["started"], told["finished"], told["session"]
+        return case
+
+    @classmethod
+    def open(cls, target: str, kind: str, name: str, lang: str) -> Case:
+        now = datetime.now()
+        slug = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-")[:40].lower() or "check"
+        folder = home() / "cases" / f"{now:%Y-%m-%d-%H%M%S}-{slug}"
+        folder.mkdir(parents=True, exist_ok=True)
+        case = cls(folder, target, kind, lang, name, started=now.timestamp())
+        case.session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+        case.save()
+        return case
+
+
+def tidy(text: str, lang: str) -> str:
+    """ "3 file(s)" -> "3 files", "1 file(s)" -> "1 file". In French, zero is singular."""
+    number = 2
+
+    def one(match: re.Match[str]) -> str:
+        nonlocal number
+        if match[1]:
+            number = int(re.sub(r"\D", "", match[1]) or 0)
+            return match[0]
+        return match[2] if number > 1 or (number == 0 and lang != "fr") else ""
+
+    return re.sub(r"(?<!sur )(?<!of )(?<![\d.,/-])(\d[\d \u202f]*)(?![\d.,/-])|\((s|nt)\)", one, text)
+
+
+def write(place: Path, text: str) -> None:
+    """Replace a file in one go, so that a reader never sees half of it."""
+    place.parent.mkdir(parents=True, exist_ok=True)
+    draft = place.with_name(f"{place.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    draft.write_text(text, "utf-8")
+    for wait in (0, 0.02, 0.05, 0.1, 0.2, 0.4):
+        time.sleep(wait)
+        try:
+            draft.replace(place)
+            return
+        except PermissionError:  # Windows, while the panel reads the file
+            continue
+    draft.unlink(missing_ok=True)

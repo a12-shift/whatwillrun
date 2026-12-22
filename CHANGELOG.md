@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- The Claude Code plugin now checks files, links, mails, packages, extensions, skills and MCP servers, and no longer commands only.
+- The check is visible while it runs: a panel beside the conversation shows each step, the tool or the source used and its answer. `/route` brings it back. A page keeps the whole route, what could not be checked and what left the computer.
+- The plugin uses existing tools in fixed versions, compared with their fingerprints: Detect It Easy, 7-Zip, YARA Forge, capa, FLOSS, ILSpy and the rules of GuardDog.
+- No key and no account are needed. VirusTotal is optional, with an identity of your own.
+- Claude can set aside a sign that is not a proof only by writing the reason, which the report shows.
+- Fixes the requests to sites that check their own name strictly: the usual port was added to it, and some answered with another page.
+
 ## 0.2.0
 
 - A program without any detection no longer counts as recognised when fewer than 10 people have sent it to VirusTotal, unless it comes from an established project. The installer of a real campaign got NOTHING FOUND this way.

@@ -1,0 +1,178 @@
+"""Open archives, installers and packed programs, level after level, without running them."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import struct
+import zlib
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import kinds
+from .run import run
+
+MOST_FILES, MOST_BYTES, DEEPEST = 20_000, 3_000_000_000, 5
+READ = 300_000_000  # a bigger file is only hashed and searched at its start
+
+
+@dataclass
+class Item:
+    """A file met on the way."""
+
+    number: int
+    name: str  # its path, as the archive writes it
+    kind: str
+    size: int
+    sha256: str
+    path: str  # my copy, whose name cannot be started by a double click
+    parent: int = 0
+    depth: int = 0
+    disguises: list[str] = field(default_factory=list)
+    notes: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def data(self) -> bytes:
+        kept = self.__dict__.get(
+            "kept"
+        )  # small files are read once: Windows scans a file each time it is opened
+        if kept is not None:
+            return bytes(kept)
+        with open(self.path, "rb") as stream:
+            return stream.read(READ)
+
+    @property
+    def runs(self) -> bool:
+        return self.kind in ("windows_program", "linux_program", "mac_program", "msi", "script", "shortcut", "jar",
+                             "apk", "web_shortcut", "help", "wasm")  # fmt: skip
+
+
+def fingerprint(path: Path) -> tuple[str, bytes]:
+    """The SHA-256 of a file, and its start. In one reading: Windows scans a file each time that it is opened."""
+    digest, start = hashlib.sha256(), b""
+    with open(path, "rb") as stream:
+        while chunk := stream.read(50_000_000):
+            digest.update(chunk)
+            start = start or chunk
+    return digest.hexdigest(), start
+
+
+@dataclass
+class Listed:
+    name: str
+    size: int
+    locked: bool
+
+
+def contents(seven: str, path: str, password: str = "") -> tuple[str, list[Listed]]:
+    """What 7-Zip sees inside: the format, and each file."""
+    asked = run([seven, "l", "-slt", "-sccUTF-8", f"-p{password or 'x'}", "--", path], 60)
+    top, _, rows = asked.text.partition("\n----------")
+    form = re.search(r"(?m)^Type = (.+)$", top)
+    found = []
+    for block in rows.split("\n\n"):
+        told = dict(re.findall(r"(?m)^(\w[\w ]*) = (.*?)\r?$", block))
+        if told.get("Path") and told.get("Folder") != "+" and "D" not in told.get("Attributes", "")[:1]:
+            size = told.get("Size", "")
+            found.append(
+                Listed(told["Path"], int(size) if size.isdigit() else 0, told.get("Encrypted") == "+")
+            )
+    locked = "Cannot open encrypted archive" in asked.text or b"encrypted" in asked.err
+    return ("locked" if locked and not found else form[1].strip() if form else ""), found
+
+
+def extract(seven: str, path: str, folder: Path, password: str = "", only: list[str] | None = None) -> bool:
+    folder.mkdir(parents=True, exist_ok=True)
+    command = [
+        seven,
+        "x",
+        "-y",
+        "-aou",
+        "-bd",
+        "-sccUTF-8",
+        f"-p{password or 'x'}",
+        f"-o{folder}",
+        "--",
+        path,
+    ]
+    if only:
+        names = folder.with_suffix(".txt")
+        names.write_text("\n".join(only), "utf-8")
+        command.append(f"@{names}")
+    done = run(command, 180)
+    return done.code in (0, 1, 2) and any(folder.rglob("*"))
+
+
+def asar(data: bytes) -> Iterator[tuple[str, bytes]]:
+    """The code of an Electron application. Its format: a JSON table, then the files one after the other."""
+    size = struct.unpack_from("<I", data, 12)[0]
+    table = json.loads(data[16 : 16 + size])
+    start = 8 + struct.unpack_from("<I", data, 4)[0]
+
+    def walk(node: dict[str, object], path: str) -> Iterator[tuple[str, bytes]]:
+        for name, entry in node.items():
+            if "files" in entry:
+                yield from walk(entry["files"], f"{path}{name}/")
+            elif "offset" in entry:
+                here = start + int(entry["offset"])
+                yield f"{path}{name}", data[here : here + int(entry["size"])]
+
+    yield from walk(table["files"], "")
+
+
+def is_asar(name: str, data: bytes) -> bool:
+    return name.lower().endswith(".asar") and data[:4] == b"\x04\0\0\0" and data[16:17] == b"{"
+
+
+_COOKIE = b"MEI\014\013\012\013\016"
+
+
+def pyinstaller(data: bytes) -> Iterator[tuple[str, bytes]]:
+    """The Python code of a program made with PyInstaller: a table at the end of the file, then a zip of modules."""
+    at = data.rfind(_COOKIE)
+    if at < 0:
+        return
+    length, table, table_size, _ = struct.unpack_from(">IIII", data, at + 8)
+    tail = 88 if data[at + 24 : at + 88].lower().find(b"python") >= 0 else 24
+    start = at + tail - length
+    here, end = start + table, start + table + table_size
+    while start >= 0 and here + 18 <= end:
+        size, offset, packed, _, squeezed, code = struct.unpack_from(">IIIIBc", data, here)
+        if size < 18:
+            return
+        name = data[here + 18 : here + size].rstrip(b"\0").decode("utf-8", "replace")
+        body = data[start + offset : start + offset + packed]
+        if squeezed:
+            try:
+                body = zlib.decompress(body)
+            except zlib.error:
+                body = b""
+        label = {b"s": "start/", b"z": "modules/", b"Z": "modules/", b"m": "modules/", b"M": "modules/"}.get(
+            code, ""
+        )
+        yield f"{label}{name}{'.pyc' if code == b's' else ''}", body
+        here += size
+
+
+def pyz(data: bytes) -> list[str]:
+    """The names of the modules that a PyInstaller program carries, enough to know what it is able to do.
+
+    The table is in the marshal format of Python, which must never be loaded from a stranger: I only read its words.
+    """
+    if data[:4] != b"PYZ\0":
+        return []
+    table = data[struct.unpack_from(">I", data, 8)[0] :]
+    words = re.findall(rb"[zZaAu](?:[\x01-\xff]|[\x01-\xff]\0\0\0)([A-Za-z_][\w.]{1,80})", table)
+    return sorted({word.decode() for word in words})
+
+
+def describe(number: int, path: Path, name: str, parent: int = 0, depth: int = 0) -> Item:
+    sha256, start = fingerprint(path)
+    real = kinds.kind(start, name)
+    item = Item(number, name, real, path.stat().st_size, sha256, str(path), parent, depth,
+                kinds.disguises(Path(name.replace("\\", "/")).name, real))  # fmt: skip
+    if item.size == len(start) < 500_000:
+        item.__dict__["kept"] = start
+    return item

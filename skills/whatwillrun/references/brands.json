@@ -1,0 +1,648 @@
+{
+ "about": "Names that phishing copies the most, and their official sites. common: also an ordinary word, so its presence alone says nothing.",
+ "brands": {
+  "microsoft": {
+   "sites": [
+    "microsoft.com",
+    "microsoftonline.com",
+    "live.com",
+    "office.com",
+    "office365.com",
+    "outlook.com",
+    "windows.com",
+    "sharepoint.com",
+    "azure.com",
+    "msn.com",
+    "xbox.com",
+    "bing.com",
+    "microsoft365.com",
+    "cloud.microsoft"
+   ],
+   "common": false
+  },
+  "outlook": {
+   "sites": [
+    "outlook.com",
+    "microsoft.com",
+    "live.com",
+    "office.com"
+   ],
+   "common": false
+  },
+  "office365": {
+   "sites": [
+    "office.com",
+    "office365.com",
+    "microsoft.com"
+   ],
+   "common": false
+  },
+  "onedrive": {
+   "sites": [
+    "onedrive.com",
+    "live.com",
+    "microsoft.com"
+   ],
+   "common": false
+  },
+  "google": {
+   "sites": [
+    "google.com",
+    "google.fr",
+    "goo.gl",
+    "youtube.com",
+    "gmail.com",
+    "withgoogle.com",
+    "googleapis.com",
+    "google.dev",
+    "blog.google",
+    "googleblog.com"
+   ],
+   "common": false
+  },
+  "gmail": {
+   "sites": [
+    "gmail.com",
+    "google.com"
+   ],
+   "common": false
+  },
+  "icloud": {
+   "sites": [
+    "icloud.com",
+    "apple.com"
+   ],
+   "common": false
+  },
+  "apple": {
+   "sites": [
+    "apple.com",
+    "icloud.com"
+   ],
+   "common": true
+  },
+  "paypal": {
+   "sites": [
+    "paypal.com",
+    "paypal.me",
+    "paypalobjects.com",
+    "paypal-community.com"
+   ],
+   "common": false
+  },
+  "amazon": {
+   "sites": [
+    "amazon.com",
+    "amazon.fr",
+    "amazon.de",
+    "amazon.co.uk",
+    "amazon.es",
+    "amazon.it",
+    "amazon.ca",
+    "amazon.co.jp",
+    "amazonaws.com",
+    "aws.amazon.com",
+    "primevideo.com",
+    "aboutamazon.com",
+    "aboutamazon.fr"
+   ],
+   "common": false
+  },
+  "netflix": {
+   "sites": [
+    "netflix.com"
+   ],
+   "common": false
+  },
+  "spotify": {
+   "sites": [
+    "spotify.com",
+    "spotify.design",
+    "spotify.link"
+   ],
+   "common": false
+  },
+  "disneyplus": {
+   "sites": [
+    "disneyplus.com",
+    "disney.com"
+   ],
+   "common": false
+  },
+  "steamcommunity": {
+   "sites": [
+    "steamcommunity.com",
+    "steampowered.com"
+   ],
+   "common": false
+  },
+  "steampowered": {
+   "sites": [
+    "steampowered.com"
+   ],
+   "common": false
+  },
+  "steam": {
+   "sites": [
+    "steampowered.com",
+    "steamcommunity.com",
+    "steamstatic.com",
+    "steamgames.com"
+   ],
+   "common": true
+  },
+  "discord": {
+   "sites": [
+    "discord.com",
+    "discord.gg",
+    "discordapp.com",
+    "discord.dev",
+    "discord.media",
+    "discordapp.net",
+    "discordstatus.com"
+   ],
+   "common": false
+  },
+  "roblox": {
+   "sites": [
+    "roblox.com",
+    "rbxcdn.com"
+   ],
+   "common": false
+  },
+  "epicgames": {
+   "sites": [
+    "epicgames.com",
+    "epicgames.dev",
+    "fortnite.com"
+   ],
+   "common": false
+  },
+  "fortnite": {
+   "sites": [
+    "fortnite.com",
+    "epicgames.com"
+   ],
+   "common": false
+  },
+  "minecraft": {
+   "sites": [
+    "minecraft.net",
+    "mojang.com",
+    "microsoft.com"
+   ],
+   "common": false
+  },
+  "riotgames": {
+   "sites": [
+    "riotgames.com",
+    "leagueoflegends.com",
+    "playvalorant.com"
+   ],
+   "common": false
+  },
+  "facebook": {
+   "sites": [
+    "facebook.com",
+    "fb.com",
+    "meta.com",
+    "fb.me",
+    "messenger.com"
+   ],
+   "common": false
+  },
+  "instagram": {
+   "sites": [
+    "instagram.com"
+   ],
+   "common": false
+  },
+  "whatsapp": {
+   "sites": [
+    "whatsapp.com",
+    "wa.me",
+    "whatsapp.net"
+   ],
+   "common": false
+  },
+  "telegram": {
+   "sites": [
+    "telegram.org",
+    "t.me",
+    "telegram.me"
+   ],
+   "common": false
+  },
+  "tiktok": {
+   "sites": [
+    "tiktok.com",
+    "tiktokcdn.com"
+   ],
+   "common": false
+  },
+  "snapchat": {
+   "sites": [
+    "snapchat.com",
+    "snap.com"
+   ],
+   "common": false
+  },
+  "linkedin": {
+   "sites": [
+    "linkedin.com",
+    "lnkd.in"
+   ],
+   "common": false
+  },
+  "github": {
+   "sites": [
+    "github.com",
+    "github.io",
+    "githubusercontent.com",
+    "github.dev",
+    "github.blog",
+    "githubassets.com"
+   ],
+   "common": false
+  },
+  "dropbox": {
+   "sites": [
+    "dropbox.com",
+    "dropboxusercontent.com",
+    "db.tt"
+   ],
+   "common": false
+  },
+  "docusign": {
+   "sites": [
+    "docusign.com",
+    "docusign.net",
+    "docusign.fr"
+   ],
+   "common": false
+  },
+  "adobe": {
+   "sites": [
+    "adobe.com",
+    "adobelogin.com",
+    "acrobat.com"
+   ],
+   "common": false
+  },
+  "wetransfer": {
+   "sites": [
+    "wetransfer.com",
+    "we.tl"
+   ],
+   "common": false
+  },
+  "twitter": {
+   "sites": [
+    "twitter.com",
+    "x.com",
+    "t.co"
+   ],
+   "common": false
+  },
+  "chatgpt": {
+   "sites": [
+    "chatgpt.com",
+    "openai.com"
+   ],
+   "common": false
+  },
+  "openai": {
+   "sites": [
+    "openai.com",
+    "chatgpt.com"
+   ],
+   "common": false
+  },
+  "anthropic": {
+   "sites": [
+    "anthropic.com",
+    "claude.ai",
+    "claude.com"
+   ],
+   "common": false
+  },
+  "cloudflare": {
+   "sites": [
+    "cloudflare.com",
+    "cloudflare.net",
+    "workers.dev",
+    "pages.dev",
+    "trycloudflare.com"
+   ],
+   "common": false
+  },
+  "bitwarden": {
+   "sites": [
+    "bitwarden.com",
+    "bitwarden.eu",
+    "bitwarden.net"
+   ],
+   "common": false
+  },
+  "lastpass": {
+   "sites": [
+    "lastpass.com"
+   ],
+   "common": false
+  },
+  "1password": {
+   "sites": [
+    "1password.com",
+    "1password.eu",
+    "1password.ca"
+   ],
+   "common": false
+  },
+  "dhl": {
+   "sites": [
+    "dhl.com",
+    "dhl.fr",
+    "dhl.de"
+   ],
+   "common": true
+  },
+  "fedex": {
+   "sites": [
+    "fedex.com"
+   ],
+   "common": false
+  },
+  "chronopost": {
+   "sites": [
+    "chronopost.fr"
+   ],
+   "common": false
+  },
+  "colissimo": {
+   "sites": [
+    "laposte.fr",
+    "colissimo.fr"
+   ],
+   "common": false
+  },
+  "laposte": {
+   "sites": [
+    "laposte.fr",
+    "laposte.net",
+    "lapostegroupe.com"
+   ],
+   "common": false
+  },
+  "mondialrelay": {
+   "sites": [
+    "mondialrelay.fr",
+    "mondialrelay.com",
+    "mondialrelay.be",
+    "mondialrelay.es"
+   ],
+   "common": false
+  },
+  "vinted": {
+   "sites": [
+    "vinted.fr",
+    "vinted.com",
+    "vinted.be",
+    "vinted.es",
+    "vinted.de",
+    "vinted.it",
+    "vinted.pl",
+    "vinted.co.uk",
+    "vinted.nl",
+    "vinted.lt"
+   ],
+   "common": false
+  },
+  "leboncoin": {
+   "sites": [
+    "leboncoin.fr",
+    "leboncoin.info"
+   ],
+   "common": false
+  },
+  "ameli": {
+   "sites": [
+    "ameli.fr"
+   ],
+   "common": false
+  },
+  "assurancemaladie": {
+   "sites": [
+    "ameli.fr"
+   ],
+   "common": false
+  },
+  "impots": {
+   "sites": [
+    "impots.gouv.fr",
+    "gouv.fr"
+   ],
+   "common": true
+  },
+  "antai": {
+   "sites": [
+    "antai.gouv.fr",
+    "gouv.fr"
+   ],
+   "common": false
+  },
+  "franceconnect": {
+   "sites": [
+    "franceconnect.gouv.fr",
+    "gouv.fr"
+   ],
+   "common": false
+  },
+  "moncompteformation": {
+   "sites": [
+    "moncompteformation.gouv.fr",
+    "gouv.fr"
+   ],
+   "common": false
+  },
+  "doctolib": {
+   "sites": [
+    "doctolib.fr",
+    "doctolib.de",
+    "doctolib.it",
+    "doctolib.com"
+   ],
+   "common": false
+  },
+  "creditagricole": {
+   "sites": [
+    "credit-agricole.fr",
+    "credit-agricole.com",
+    "ca-paris.com"
+   ],
+   "common": false
+  },
+  "bnpparibas": {
+   "sites": [
+    "bnpparibas",
+    "bnpparibas.com",
+    "bnpparibas.net",
+    "bnpparibas.fr"
+   ],
+   "common": false
+  },
+  "societegenerale": {
+   "sites": [
+    "societegenerale.com",
+    "societegenerale.fr",
+    "sg.fr"
+   ],
+   "common": false
+  },
+  "creditmutuel": {
+   "sites": [
+    "creditmutuel.fr",
+    "creditmutuel.com"
+   ],
+   "common": false
+  },
+  "banquepostale": {
+   "sites": [
+    "labanquepostale.fr",
+    "labanquepostale.com"
+   ],
+   "common": false
+  },
+  "caisseepargne": {
+   "sites": [
+    "caisse-epargne.fr"
+   ],
+   "common": false
+  },
+  "boursorama": {
+   "sites": [
+    "boursorama.com",
+    "boursobank.com"
+   ],
+   "common": false
+  },
+  "boursobank": {
+   "sites": [
+    "boursobank.com",
+    "boursorama.com"
+   ],
+   "common": false
+  },
+  "revolut": {
+   "sites": [
+    "revolut.com",
+    "revolut.me"
+   ],
+   "common": false
+  },
+  "binance": {
+   "sites": [
+    "binance.com",
+    "binance.us",
+    "binance.org",
+    "bnbchain.org"
+   ],
+   "common": false
+  },
+  "coinbase": {
+   "sites": [
+    "coinbase.com"
+   ],
+   "common": false
+  },
+  "kraken": {
+   "sites": [
+    "kraken.com"
+   ],
+   "common": true
+  },
+  "metamask": {
+   "sites": [
+    "metamask.io",
+    "metamask.app.link"
+   ],
+   "common": false
+  },
+  "ledger": {
+   "sites": [
+    "ledger.com",
+    "ledgerwallet.com"
+   ],
+   "common": true
+  },
+  "trezor": {
+   "sites": [
+    "trezor.io"
+   ],
+   "common": false
+  },
+  "trustwallet": {
+   "sites": [
+    "trustwallet.com"
+   ],
+   "common": false
+  },
+  "opensea": {
+   "sites": [
+    "opensea.io"
+   ],
+   "common": false
+  },
+  "uniswap": {
+   "sites": [
+    "uniswap.org"
+   ],
+   "common": false
+  },
+  "sncf": {
+   "sites": [
+    "sncf.com",
+    "sncf-connect.com",
+    "sncf-voyageurs.com",
+    "sncf-reseau.com"
+   ],
+   "common": false
+  },
+  "bouyguestelecom": {
+   "sites": [
+    "bouyguestelecom.fr",
+    "bouygues-telecom.com"
+   ],
+   "common": false
+  },
+  "ebay": {
+   "sites": [
+    "ebay.com",
+    "ebay.fr",
+    "ebay.de",
+    "ebay.co.uk"
+   ],
+   "common": false
+  },
+  "aliexpress": {
+   "sites": [
+    "aliexpress.com",
+    "aliexpress.us"
+   ],
+   "common": false
+  },
+  "booking": {
+   "sites": [
+    "booking.com"
+   ],
+   "common": true
+  },
+  "airbnb": {
+   "sites": [
+    "airbnb.com",
+    "airbnb.fr",
+    "airbnb.co.uk"
+   ],
+   "common": false
+  }
+ }
+}

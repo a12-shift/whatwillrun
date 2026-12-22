@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "whatwillrun"
-version = "0.2.0"
+version = "0.3.0"
 description = "See what will really run before you paste a command or install something."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -39,20 +39,29 @@ Issues = "https://github.com/a12-shift/whatwillrun/issues"
 whatwillrun = "whatwillrun.cli:entry"
 
 [dependency-groups]
-dev = ["pytest>=9", "ruff>=0.17"]
+dev = [
+  "pytest>=9",
+  "ruff>=0.17",
+  # What skills/whatwillrun/scripts/check.py asks uv for
+  "pefile==2024.8.26",
+  "yara-x==1.25.0",
+  "oletools==0.60.2",
+  "LnkParse3==1.7.0",
+  "tldextract==5.4.0",
+]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "bench", "docs", "README.md", "README.fr.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tests", "bench"]
+pythonpath = ["src", "tests", "bench", "skills/whatwillrun/scripts"]
 addopts = "-q"
 
 [tool.ruff]
 line-length = 110
 target-version = "py311"
-src = ["src", "tests", "docs"]
+src = ["src", "tests", "docs", "skills/whatwillrun/scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
@@ -63,4 +72,5 @@ max-line-length = 125
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E501"]
+"skills/whatwillrun/scripts/*" = ["E501"] # the sentences in two languages
 "bench/attacks.py" = ["E501"]

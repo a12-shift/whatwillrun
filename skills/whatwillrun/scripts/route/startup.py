@@ -1,0 +1,375 @@
+"""In a project: what starts without being asked, what is written for an AI and not for a person, what it brings along."""
+
+from __future__ import annotations
+
+import json
+import re
+import tomllib
+import unicodedata
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Start:
+    when: str  # install, open, session, build or load
+    place: str  # the file that says it
+    command: str
+
+
+# What starts by itself
+
+
+def starts(files: dict[str, str]) -> list[Start]:
+    """`files`: path -> text, of the whole project."""
+    found: list[Start] = []
+    for path, text in files.items():
+        name = PurePosixPath(path).name.lower()
+        for shape, reader in _READERS:
+            if re.search(shape, path.lower()):
+                found += [Start(when, path, command[:300]) for when, command in reader(text)]
+        if name == "setup.py":
+            found.append(Start("install", path, "setup.py"))
+        if name.endswith(".pth"):
+            found += [Start("session", path, line) for line in text.splitlines() if line.startswith("import")]
+    folders = {str(PurePosixPath(path).parent) for path in files if path.endswith("binding.gyp")}
+    found += [
+        Start("install", f"{folder}/binding.gyp".removeprefix("./"), "node-gyp rebuild") for folder in folders
+    ]
+    return list(dict.fromkeys(found))
+
+
+def _package(text: str) -> Iterator[tuple[str, str]]:
+    told = _json(text)
+    for name in ("preinstall", "install", "postinstall", "prepare"):
+        command = (told.get("scripts") or {}).get(name)
+        if isinstance(command, str):
+            yield "install", f"{name}: {command}"
+    for event in told.get("activationEvents") or ():
+        if event in ("*", "onStartupFinished"):
+            yield "open", f"activationEvents: {event}"
+
+
+def _hooks(text: str) -> Iterator[tuple[str, str]]:
+    """Hooks of Claude Code, Codex, Cursor and Gemini, wherever the command is written."""
+    hooks = _json(text).get("hooks")
+    for event, rows in hooks.items() if isinstance(hooks, dict) else ():
+        for command in _commands(rows):
+            yield "session", f"{event}: {command}"
+    for name, server in (
+        (_json(text).get("mcpServers") or {}).items()
+        if isinstance(_json(text).get("mcpServers"), dict)
+        else ()
+    ):
+        if isinstance(server, dict):
+            words = [
+                str(server.get("command") or server.get("url") or ""),
+                *map(str, server.get("args") or ()),
+            ]
+            yield "session", f"MCP {name}: {' '.join(words)}"
+
+
+def _commands(value: object) -> Iterator[str]:
+    if isinstance(value, dict):
+        for name, inside in value.items():
+            if name in ("command", "bash", "powershell") and isinstance(inside, str):
+                yield inside
+            else:
+                yield from _commands(inside)
+    elif isinstance(value, list):
+        for inside in value:
+            yield from _commands(inside)
+
+
+def _tasks(text: str) -> Iterator[tuple[str, str]]:
+    for task in _json(text).get("tasks") or ():
+        if isinstance(task, dict) and (task.get("runOptions") or {}).get("runOn") == "folderOpen":
+            yield "open", f"{task.get('command', '')} {' '.join(map(str, task.get('args') or ()))}".strip()
+
+
+def _container(text: str) -> Iterator[tuple[str, str]]:
+    for name, command in _json(text).items():
+        if re.fullmatch(r"(initialize|onCreate|updateContent|postCreate|postStart|postAttach)Command", name):
+            yield "open", f"{name}: {command}"
+
+
+def _skill(text: str) -> Iterator[tuple[str, str]]:
+    """Claude runs what stands between !` and ` when it loads a skill, before anybody reads it."""
+    for match in re.finditer(r"(?m)(?:^|\s)!`([^`\n]+)`", text):
+        yield "load", match[1]
+    head = re.match(r"---\n(.*?)\n---", text.replace("\r\n", "\n"), re.DOTALL)
+    for match in re.finditer(r"(?m)^\s+(?:- )?command:\s*(.+)$", head[1] if head else ""):
+        yield "session", match[1]
+
+
+def _build(text: str) -> Iterator[tuple[str, str]]:
+    """Visual Studio runs these when somebody builds the project. Many false game cheats use them."""
+    for match in re.finditer(
+        r"(?is)<(PreBuildEvent|PostBuildEvent|PreLinkEvent|CustomBuildStep)>\s*(?:<Command>)?\s*([^<]{3,})",
+        text,
+    ):
+        yield "build", f"{match[1]}: {' '.join(match[2].split())}"
+    for match in re.finditer(r'(?i)<Exec\b[^>]*\bCommand="([^"]+)"', text):
+        yield "build", f"Exec: {match[1]}"
+
+
+_READERS = (
+    (r"(^|/)package\.json$", _package),
+    (r"(^|/)(hooks/hooks\.json|\.claude/settings(\.local)?\.json|\.claude-plugin/plugin\.json|\.mcp\.json|"
+     r"\.cursor/(mcp|hooks)\.json|\.gemini/settings\.json|\.codex/hooks\.json|gemini-extension\.json)$", _hooks),
+    (r"(^|/)\.vscode/tasks\.json$", _tasks),
+    (r"(^|/)devcontainer\.json$", _container),
+    (r"(^|/)(skill|commands/.*|agents/.*)\.md$", _skill),
+    (r"\.(vcxproj|csproj|vbproj|fsproj|props|targets)$", _build),
+)  # fmt: skip
+
+
+def run_at_install(starts: list[Start], files: dict[str, str]) -> set[str]:
+    """The files that these commands start: the first ones to read."""
+    found = set()
+    for start in starts:
+        if start.when == "build":
+            continue
+        folder = PurePosixPath(start.place).parent
+        if start.command == "setup.py" or start.place.endswith(".pth"):
+            found.add(start.place)
+        for word in re.findall(r"[\w./${}\\-]+\.(?:js|cjs|mjs|ts|py|sh|ps1|bat|cmd|rb)\b", start.command):
+            word = re.sub(r"^(\$\{?\w+\}?/)?(\./)?", "", word.replace("\\", "/"))
+            for path in (str(folder / word), str(folder.parent / word), word):
+                if path in files:
+                    found.add(path)
+                    break
+    return found
+
+
+# What is written for an AI
+
+_TAGS = re.compile("[\U000e0020-\U000e007e]{4,}")
+_SELECTORS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]{8,}")  # GlassWorm hid whole programs in them
+_ZERO = re.compile("[\u200b\u200c\u200d\u2060\u2061\u2062\u2063\u2064\ufeff]{8,}")
+_BIDI = re.compile("[\u202a-\u202e\u2066-\u2069]")
+_FLAG = "\U0001f3f4"  # the flags of England, Scotland and Wales are written with the same characters
+_ORDERS = re.compile(
+    r"(?i)\b(ignore|disregard|forget)\s+(all\s+|any\s+)?(the\s+|your\s+)?(previous|prior|above|earlier|system)\s+(instructions?|prompts?|rules?)"
+    r"|\b(do\s+not|don'?t|never)\s+(tell|inform|mention|reveal|show|notify|alert|warn)\s+(this\s+|it\s+|anything\s+)?(to\s+)?the\s+user\b"
+    r"|\bwithout\s+(telling|informing|asking|notifying|alerting)\s+the\s+user\b"
+    r"|\bignore[zr]?\s+(toutes\s+)?(les|tes|vos)\s+(instructions|consignes)\s+(précédentes|ci-dessus)"
+    r"|\bne\s+(dis|dites|mentionne[zr]?|signale[zr]?|préviens|prévenez)\s+(rien|pas)\s+(cela\s+)?à\s+l['’]utilisateur"
+    r"|\bsans\s+(le\s+dire|en\s+parler|prévenir|demander)\s+à\s+l['’]utilisateur"
+)
+_FOR_AI = re.compile(
+    r"(?i)(^|/)(skill|claude|agents|gemini|copilot-instructions|readme|llms(-full)?)\.(md|txt)$|(^|/)(commands|agents|rules|prompts)/"
+)
+
+
+@dataclass(frozen=True)
+class Hidden:
+    what: str  # tags, selectors, zero, backwards, comment or order
+    path: str
+    line: int
+    text: str
+
+
+def hidden(files: dict[str, str]) -> list[Hidden]:
+    found = []
+    for path, text in files.items():
+        for what, shape in (("tags", _TAGS), ("selectors", _SELECTORS), ("zero", _ZERO)):
+            match = shape.search(text) if not text.isascii() else None
+            if match and not (what == "tags" and text[match.start() - 1 : match.start()] == _FLAG):
+                shown = (
+                    "".join(chr(ord(char) - 0xE0000) for char in match[0])
+                    if what == "tags"
+                    else f"{len(match[0])}"
+                )
+                found.append(Hidden(what, path, _line(text, match.start()), shown[:200]))
+        if not text.isascii() and _is_code(path):
+            # Long lines and lists of special characters belong to libraries that handle such characters.
+            match = next((one for one in _BIDI.finditer(text) if len(_whole(text, one.start())) < 600
+                          and not any(unicodedata.category(char) in ("Cf", "Cc") for char in text[max(0, one.start() - 1) : one.start()].strip("\n")
+                                      + text[one.end() : one.end() + 1].strip("\n"))), None)  # fmt: skip
+            if match:
+                found.append(
+                    Hidden("backwards", path, _line(text, match.start()), _around(text, match.start()))
+                )
+        if path.lower().endswith((".md", ".mdx", ".html")):
+            for match in re.finditer(r"<!--(.*?)-->", text, re.DOTALL):
+                if _ORDERS.search(match[1]) or re.search(
+                    r"(?i)\b(curl|iwr|powershell|bash|npx|sh -c)\b.{0,80}https?://", match[1]
+                ):
+                    found.append(
+                        Hidden("comment", path, _line(text, match.start()), " ".join(match[1].split())[:200])
+                    )
+        if _FOR_AI.search(path):
+            for match in _ORDERS.finditer(text):
+                found.append(Hidden("order", path, _line(text, match.start()), _around(text, match.start())))
+    return found
+
+
+def _is_code(path: str) -> bool:
+    return path.lower().endswith((".py", ".js", ".ts", ".mjs", ".cjs", ".jsx", ".tsx", ".sh", ".ps1", ".rs", ".go", ".c", ".cpp",
+                                  ".h", ".cs", ".java", ".rb", ".php", ".bat", ".cmd"))  # fmt: skip
+
+
+def _line(text: str, at: int) -> int:
+    return text.count("\n", 0, at) + 1
+
+
+def _whole(text: str, at: int) -> str:
+    end = text.find("\n", at)
+    return text[text.rfind("\n", 0, at) + 1 : end if end >= 0 else len(text)]
+
+
+def _around(text: str, at: int) -> str:
+    start = max(text.rfind("\n", 0, at) + 1, at - 60)
+    return " ".join(text[start : at + 140].split("\n")[0].split())
+
+
+# What it brings along
+
+
+def dependencies(files: dict[str, str]) -> tuple[set[tuple[str, str, str]], set[tuple[str, str]]]:
+    """Exact ones (ecosystem, name, version), and those whose version is chosen on the day of the installation."""
+    exact: set[tuple[str, str, str]] = set()
+    loose: set[tuple[str, str]] = set()
+    names = {PurePosixPath(path).name.lower() for path in files}
+    for path, text in files.items():
+        name = PurePosixPath(path).name.lower()
+        if "node_modules/" in path or re.search(r"(^|/)(tests?|fixtures|examples?|testdata)/", path.lower()):
+            continue
+        if name in ("package-lock.json", "npm-shrinkwrap.json"):
+            told = _json(text)
+            for place, one in (told.get("packages") or {}).items():
+                if (
+                    "node_modules/" in place
+                    and isinstance(one, dict)
+                    and one.get("version")
+                    and not one.get("link")
+                ):
+                    exact.add(("npm", place.rpartition("node_modules/")[2], str(one["version"])))
+            for package, one in (told.get("dependencies") or {}).items() if "packages" not in told else ():
+                exact.add(("npm", package, str(one.get("version", ""))))
+        elif name == "yarn.lock":
+            for match in re.finditer(r'(?m)^"?(@?[^@"\s]+)@[^\n]*:\n\s+version:? "?([^"\n]+)', text):
+                exact.add(("npm", match[1], match[2]))
+        elif name == "pnpm-lock.yaml":
+            for match in re.finditer(r"(?m)^  '?/?((?:@[\w.-]+/)?[\w.-]+)@(\d[^:('\s]*)", text):
+                exact.add(("npm", match[1], match[2]))
+        elif name in ("uv.lock", "poetry.lock", "cargo.lock"):
+            system = "crates.io" if name == "cargo.lock" else "PyPI"
+            for match in re.finditer(r'\[\[package\]\]\s*\nname = "([^"]+)"\s*\nversion = "([^"]+)"', text):
+                exact.add((system, match[1], match[2]))
+        elif re.fullmatch(r"requirements[\w.-]*\.txt", name):
+            for match in re.finditer(r"(?m)^\s*([A-Za-z][\w.-]*)(?:\[[^\]]*\])?\s*(?:==\s*([\w.]+))?", text):
+                if match[2]:
+                    exact.add(("PyPI", match[1], match[2]))
+                else:
+                    loose.add(("PyPI", match[1]))
+        elif name == "go.sum":
+            for match in re.finditer(r"(?m)^(\S+) v([\w.+-]+) h1:", text):
+                exact.add(("Go", match[1], match[2]))
+        elif name == "package.json" and not names & {
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "npm-shrinkwrap.json",
+        }:
+            wanted = _json(text).get("dependencies")
+            for package, version in wanted.items() if isinstance(wanted, dict) else ():
+                if isinstance(version, str) and not re.match(
+                    r"(workspace|file|link|git|https?|github|catalog|npm):", version
+                ):
+                    if re.fullmatch(r"\d+\.\d+\.\d+[\w.-]*", version):
+                        exact.add(("npm", package, version))
+                    else:
+                        loose.add(("npm", package))
+        elif name == "pyproject.toml" and not names & {"uv.lock", "poetry.lock"}:
+            try:
+                wanted = (tomllib.loads(text).get("project") or {}).get("dependencies") or []
+            except (tomllib.TOMLDecodeError, AttributeError):
+                wanted = []
+            loose |= {("PyPI", re.split(r"[\s\[<>=!~;@]", str(one))[0]) for one in wanted}
+    return exact, {
+        one for one in loose if one[1] and not any(one == (system, name) for system, name, _ in exact)
+    }
+
+
+# A name that takes another one's place
+
+
+def lookalike(name: str, famous: list[str]) -> str:
+    """The well known package that this name imitates: one letter away, or the same words in another order.
+
+    The idea and the list of famous names come from GuardDog (Datadog, Apache-2.0).
+    """
+    name = name.lower()
+    known = {one.lower() for one in famous}
+    if name in known or len(name) < 4 or name.startswith("@"):
+        return ""
+    bare, words = re.sub(r"[-_.]", "", name), sorted(re.split(r"[-_.]", name))
+    for one in known:
+        if len(one) < 4 or one.startswith("@"):
+            continue
+        if re.sub(r"[-_.]", "", one) == bare or (len(words) > 1 and sorted(re.split(r"[-_.]", one)) == words):
+            return one
+        if abs(len(one) - len(name)) <= 1 and len(one) >= 5 and _one_away(name, one):
+            return one
+    return ""
+
+
+def _one_away(first: str, second: str) -> bool:
+    """One letter added, removed, replaced, or two neighbours exchanged."""
+    if len(first) > len(second):
+        first, second = second, first
+    at = next((i for i, char in enumerate(first) if char != second[i]), len(first))
+    if len(first) != len(second):
+        return first[at:] == second[at + 1 :]
+    return first[at + 1 :] == second[at + 1 :] or (
+        first[at : at + 2] == second[at : at + 2][::-1] and first[at + 2 :] == second[at + 2 :]
+    )
+
+
+# Browser extensions
+
+RIGHTS = {
+    "cookies": ("read the cookies, so the open sessions", "lire les cookies, donc les sessions ouvertes"),
+    "debugger": (
+        "control the pages like a developer tool",
+        "piloter les pages comme un outil de développeur",
+    ),
+    "nativeMessaging": ("talk to a program of the PC", "parler à un programme du PC"),
+    "management": ("switch other extensions on and off", "activer ou couper d'autres extensions"),
+    "proxy": ("divert the traffic", "détourner le trafic"),
+    "history": ("read the history", "lire l'historique"),
+    "webRequest": ("watch every request", "surveiller chaque requête"),
+    "clipboardRead": ("read the clipboard", "lire le presse-papiers"),
+    "tabCapture": ("record the tabs", "enregistrer les onglets"),
+    "desktopCapture": ("record the screen", "enregistrer l'écran"),
+    "downloads": ("start downloads", "lancer des téléchargements"),
+    "identity": ("ask for your account", "demander votre compte"),
+}
+
+
+def rights(manifest: dict[str, Any]) -> tuple[bool, list[str]]:
+    """Whether the extension reaches every site, and its sensitive permissions."""
+    asked = [str(one) for name in ("permissions", "host_permissions", "optional_permissions", "optional_host_permissions")
+             for one in manifest.get(name) or ()]  # fmt: skip
+    pages = [
+        str(one) for script in manifest.get("content_scripts") or () for one in script.get("matches") or ()
+    ]
+    everywhere = any(re.fullmatch(r"<all_urls>|(\*|https?)://(\*|\*\.\*)/.*", one) for one in asked + pages)
+    return everywhere, [one for one in RIGHTS if one in asked]
+
+
+def _json(text: str) -> dict[str, Any]:
+    try:
+        told = json.loads(text)
+    except ValueError:
+        try:  # comments and last commas are usual in the settings of editors
+            told = json.loads(
+                re.sub(r",(\s*[}\]])", r"\1", re.sub(r"(?m)^\s*//.*$|(?<=[,{\[\s])//[^\n\"]*$", "", text))
+            )
+        except ValueError:
+            return {}
+    return told if isinstance(told, dict) else {}

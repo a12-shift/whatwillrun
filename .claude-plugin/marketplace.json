@@ -6,7 +6,7 @@
     {
       "name": "whatwillrun",
       "source": "./",
-      "description": "Checks an install command, script, GitHub project or file step by step, without running it."
+      "description": "Checks a file, a link, a command, a project, a package or an extension without running it, and shows each step while it works."
     }
   ]
 }

@@ -1,0 +1,1003 @@
+"""The route of a file: what it is, what it contains, who knows it, what it is able to do, where it comes from."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
+from pathlib import Path
+
+from whatwillrun.catalog import Listing, Winget
+from whatwillrun.fetch import Fetcher
+from whatwillrun.languages import READERS
+from whatwillrun.reputation import MalwareBazaar, registry_share
+from whatwillrun.sniff import script_language
+
+from . import kinds, program, rules, system, traces, unpack
+from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
+from .commands import read_script
+from .documents import attachments, look_document
+from .keys import key
+from .run import run
+from .sources import engines, github_of, known_drivers, second_opinion
+from .tools import Tool, catalogue
+from .unpack import Item
+
+ASKED = 4  # files asked to VirusTotal: a free key allows four questions a minute
+SHOWN = 3
+READABLE = ("script", "web_page", "svg", "text", "web_shortcut")
+DOCUMENTS = ("ole", "ooxml", "rtf", "pdf", "onenote", "shortcut", "web_shortcut", "svg", "web_page", "mail")
+
+
+class FileRoute:
+    def __init__(self, case: Case, password: str = "", quick: bool = False, web: Fetcher | None = None):
+        self.case, self.password, self.quick = case, password, quick
+        self.web = web or Fetcher()
+        self.tools: dict[str, Tool] = catalogue()
+        self.items: list[Item] = []
+        self.programs: dict[int, program.Program] = {}
+        self.vouched: dict[int, str] = {}  # files that somebody I can name guarantees
+        self.unread: set[int] = set()  # programs whose real code could not be read
+        self.links: list[str] = []  # web addresses found on the way
+        self.to_read: dict[str, list[str]] = {}  # what Claude has to read, and why
+
+    # The route itself
+
+    def follow(self, path: Path, name: str = "") -> None:
+        say, plan = self.case.say, self.case.plan
+        first = plan(
+            "type",
+            "identify",
+            say("What is this file really?", "Quel fichier est-ce vraiment ?"),
+            "Detect It Easy",
+        )
+        came = plan("came", "identify", say("Where did it come from?", "D'où est-il arrivé ?"), self._place())
+        signed = plan("signed", "identify", say("Who signed it?", "Qui l'a signé ?"), "Authenticode")
+        opened = plan("open", "open", say("What does it contain?", "Que contient-il ?"), "7-Zip")
+        local = plan("antivirus", "known", say("What does the antivirus of this PC say?", "Que dit l'antivirus de ce PC ?"),
+                     "Microsoft Defender" if system.defender() else "ClamAV")  # fmt: skip
+        yara = plan("yara", "known", say("Does it look like a known malware?", "Ressemble-t-il à un malware connu ?"),
+                    "YARA Forge")  # fmt: skip
+        cymru = plan(
+            "cymru",
+            "known",
+            say("Is it in the register of malware?", "Est-il au registre des malwares ?"),
+            "Team Cymru",
+        )
+        second = plan(
+            "filescan",
+            "known",
+            say("What do 16 other engines say?", "Que disent 16 autres antivirus ?"),
+            "Filescan.io (OPSWAT)",
+        )
+        many = plan(
+            "virustotal",
+            "known",
+            say("What do 70 antivirus engines say?", "Que disent 70 antivirus ?"),
+            "VirusTotal",
+        )
+        bazaar = plan(
+            "bazaar",
+            "known",
+            say("Has it been collected as malware?", "A-t-il été collecté comme malware ?"),
+            "MalwareBazaar",
+        )
+        catalog = plan(
+            "winget", "known", say("Is it the official file?", "Est-ce le fichier officiel ?"), "winget"
+        )
+
+        self.items = [unpack.describe(1, path, name or path.name)]
+        main = self.items[0]
+        self.case.kind = main.kind
+        self._show_items()
+        with ThreadPoolExecutor(8) as pool:
+            jobs = [
+                pool.submit(self._do, first, self._type),
+                pool.submit(self._do, came, self._came),
+                pool.submit(self._do, local, self._antivirus),
+            ]
+            pool.submit(self._do, opened, self._open).result()
+            self._plan_reading()
+            jobs += [
+                pool.submit(self._do, signed, self._signed),
+                pool.submit(self._do, yara, self._yara),
+                pool.submit(self._do, cymru, self._cymru),
+                pool.submit(self._do, second, self._filescan),
+                pool.submit(self._do, many, self._virustotal),
+                pool.submit(self._do, bazaar, self._bazaar),
+                pool.submit(self._do, catalog, self._winget),
+            ]
+            for id, work in (("abilities", self._abilities), ("traces", self._traces), ("document", self._documents),
+                             ("script", self._scripts), ("dotnet", self._dotnet), ("capa", self._capa), ("floss", self._floss)):  # fmt: skip
+                step = self.case.step(id)
+                if step:
+                    jobs.append(pool.submit(self._do, step, work))
+            for job in jobs:
+                job.result()
+        self._show_items()
+
+    def follow_fingerprint(self, sha256: str) -> None:
+        """Without the file, only the registers can answer."""
+        say, plan = self.case.say, self.case.plan
+        self.items = [Item(1, sha256, "unknown", 1, sha256, "")]
+        self.case.gap(
+            say(
+                "Only its fingerprint was given: the file itself was not looked at",
+                "Je n'ai que son empreinte : le fichier lui-même n'a pas été regardé",
+            )
+        )
+        steps = (
+            (
+                plan(
+                    "cymru",
+                    "known",
+                    say("Is it in the register of malware?", "Est-il au registre des malwares ?"),
+                    "Team Cymru",
+                ),
+                self._cymru,
+            ),
+            (
+                plan(
+                    "filescan",
+                    "known",
+                    say("What do 16 other engines say?", "Que disent 16 autres antivirus ?"),
+                    "Filescan.io (OPSWAT)",
+                ),
+                self._filescan,
+            ),
+            (
+                plan(
+                    "virustotal",
+                    "known",
+                    say("What do 70 antivirus engines say?", "Que disent 70 antivirus ?"),
+                    "VirusTotal",
+                ),
+                self._virustotal,
+            ),
+            (
+                plan(
+                    "bazaar",
+                    "known",
+                    say("Has it been collected as malware?", "A-t-il été collecté comme malware ?"),
+                    "MalwareBazaar",
+                ),
+                self._bazaar,
+            ),
+        )
+        with ThreadPoolExecutor(4) as pool:
+            for job in [pool.submit(self._do, step, work) for step, work in steps]:
+                job.result()
+
+    def close(self) -> None:
+        """Leave to Claude what a program cannot do, then give the answer of the rules."""
+        say, plan = self.case.say, self.case.plan
+        plan(
+            "project",
+            "origin",
+            say("Who publishes it, and is this the real one?", "Qui le publie, et est-ce le vrai ?"),
+            "Claude",
+        ).state = YOURS
+        plan(
+            "claims",
+            "judge",
+            say(
+                "Does what it does fit what it says it is?",
+                "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
+            ),
+            "Claude",
+        ).state = YOURS
+        covered = {item.number for item in self.items if item.number in self.vouched}
+        for item in self.items:
+            if item.parent in covered:
+                covered.add(item.number)  # a file that comes from a guaranteed one
+        own = [
+            item
+            for item in self.runnable
+            if item.runs and item.number not in covered and (not item.notes.get("signed") or item.number == 1)
+        ]
+        if self.items[0].runs:
+            own = [item for item in own if item.number == 1]  # the rest comes with it
+        unread = [item for item in own if item.number in self.unread]
+        self.case.keep("links.txt", "\n".join(dict.fromkeys(self.links)))
+        if self.to_read:
+            plan(
+                "reading",
+                "judge",
+                say("Read the places that the route points at", "Lire les passages que la route désigne"),
+                "Claude",
+            ).state = YOURS
+        self._keep_reading()
+        self.case.verdict = rules.decide(
+            self.case, [item.name for item in own], [item.name for item in unread][:5]
+        )
+        self.case.save()
+
+    def _read_later(self, path: str, why: str) -> None:
+        with self.case._lock:
+            told = self.to_read.setdefault(path, [])
+            if why not in told:
+                told.append(why)
+
+    def _keep_reading(self) -> None:
+        self.case.keep(
+            "to-read.txt", "\n".join(f"{path}\n  " + "\n  ".join(why) for path, why in self.to_read.items())
+        )
+
+    def _do(self, step: Step, work: Callable[[Step], None]) -> None:
+        with self.case.working(step):
+            work(step)
+
+    def _plan_reading(self) -> None:
+        """What is worth reading depends on what was found inside."""
+        say, plan = self.case.say, self.case.plan
+        found = {item.kind for item in self.items}
+        if "windows_program" in found:
+            plan(
+                "abilities",
+                "read",
+                say("What does it ask Windows for?", "Que demande-t-il à Windows ?"),
+                "pefile",
+            )
+        if found & {
+            "windows_program",
+            "linux_program",
+            "mac_program",
+            "script",
+            "text",
+            "web_page",
+            "unknown",
+            "jar",
+        }:
+            plan("traces", "read", say("Does it look for passwords or accounts?", "Cherche-t-il des mots de passe ou des comptes ?"),
+                 say("My list of traces", "Ma liste de traces"))  # fmt: skip
+        if "script" in found:
+            plan(
+                "script",
+                "read",
+                say("What does this script do?", "Que fait ce script ?"),
+                "whatwillrun, GuardDog",
+            )
+        if any(
+            item.kind == "windows_program" and item.size < unpack.READ and b"BSJB" in item.data
+            for item in self.items[:200]
+        ):
+            plan("dotnet", "read", say("Can its code be read again?", "Peut-on relire son code ?"), "ILSpy")
+        if found & set(DOCUMENTS):
+            plan(
+                "document",
+                "read",
+                say("Does this document start something?", "Ce document lance-t-il quelque chose ?"),
+                "oletools",
+            )
+        if found & {"windows_program", "linux_program"} and not self.quick:
+            plan(
+                "capa",
+                "read",
+                say("What is its code able to do?", "De quoi son code est-il capable ?"),
+                "capa",
+            )
+            plan(
+                "floss",
+                "read",
+                say("What does it hide in its code?", "Que cache-t-il dans son code ?"),
+                "FLOSS",
+            )
+
+    def _place(self) -> str:
+        return "Windows" if system.defender() else self.case.say("The system", "Le système")
+
+    @property
+    def runnable(self) -> list[Item]:
+        """The files that would run, the biggest programs first. Libraries come last."""
+        order = {"windows_program": 0, "msi": 0, "script": 1, "shortcut": 1}
+        library = (".dll", ".sys", ".node", ".pyd")
+        found = [item for item in self.items if item.runs or item.kind in ("ole", "ooxml", "pdf")]
+        return sorted(
+            found,
+            key=lambda one: (
+                one.name.lower().endswith(library),
+                order.get(one.kind, 2),
+                one.depth,
+                -one.size,
+            ),
+        )
+
+    def _show_items(self) -> None:
+        rows = []
+        for item in self.items:
+            row = asdict(item)
+            row.pop("path")
+            row["vouched"] = self.vouched.get(item.number, "")
+            rows.append(row)
+        self.case.items = rows
+        self.case.save()
+
+    # Identify
+
+    def _type(self, step: Step) -> None:
+        main, say = self.items[0], self.case.say
+        words = [rules.kind_name(main.kind, self.case.lang)]
+        told = self._detect(main)
+        words += told[:3]
+        step.result = ", ".join(words) + f", {rules.size(main.size, self.case.lang)}"
+        for trick in main.disguises:
+            weight = SERIOUS if trick in ("spaces", "not_what_it_says") else PROOF
+            self.case.find(weight, "disguise", rules.trick(trick, self.case.lang), step, main.name)
+        locked = main.notes.get("protector")
+        if locked:
+            self.unread.add(main.number)
+            self.case.find(NOTE, "hidden", say(f"Its code is locked by a protector ({locked})",
+                                               f"Son code est verrouillé par un protecteur ({locked})"), step)  # fmt: skip
+
+    def _detect(self, item: Item) -> list[str]:
+        """The compiler, the installer or the protector, according to Detect It Easy."""
+        path = self.tools["diec"].path()
+        if not path or item.size > unpack.READ:
+            return []
+        asked = run([str(path), "-j", "-d", "-u", item.path], 60)
+        try:
+            detects = json.loads(asked.text).get("detects") or []
+        except ValueError:
+            return []
+        self.case.keep(f"diec-{item.number}.json", asked.out)
+        order = ("protector", "packer", "cryptor", "installer", "sfx", "compiler", "language", "linker")
+        values = [value for found in detects for value in found.get("values") or ()]
+        values = [v for v in values if str(v.get("type", "")).lower().strip("~() ") in order]
+        values = [v for v in values if str(v.get("name", "")).lower() not in ("generic", "unknown", "")]
+        values.sort(key=lambda v: order.index(str(v["type"]).lower().strip("~() ")))
+        locks = [
+            str(v["name"]) for v in values if str(v["type"]).lower().strip("~() ") in ("protector", "cryptor")
+        ]
+        if locks:
+            item.notes["protector"] = locks[0]
+        return list(dict.fromkeys(f"{v['name']} {v.get('version') or ''}".strip() for v in values))
+
+    def _came(self, step: Step) -> None:
+        say = self.case.say
+        told = system.came_from(Path(self.items[0].path))
+        address = told.get("HostUrl") or told.get("ReferrerUrl") or ""
+        if address.startswith("http"):
+            step.result = say(f"downloaded from {_site(address)}", f"téléchargé depuis {_site(address)}")
+            self.links += [value for value in told.values() if value.startswith("http")]
+        elif told.get("ZoneId") == "3":
+            step.result = say("from the internet, address not kept", "d'internet, sans l'adresse")
+        else:
+            step.result = say("no trace of its origin", "aucune trace de son origine")
+
+    def _signed(self, step: Step) -> None:
+        say, main = self.case.say, self.items[0]
+        targets = [item for item in self.runnable if item.kind in ("windows_program", "msi")][:40]
+        if main.kind not in ("windows_program", "msi") and not targets:
+            self.case.skip(
+                step, say("this kind of file is not signed", "ce genre de fichier ne se signe pas")
+            )
+            return
+        if not system.defender():
+            self.case.skip(step, say("only Windows can check it", "seul Windows sait la vérifier"))
+            return
+        answers = system.signatures([Path(item.path) for item in targets], self.case.folder)
+        if not answers:
+            self.case.fail(step, say("Windows did not answer", "Windows n'a pas répondu"))
+            return
+        lines = []
+        for item in targets:
+            told = answers.get(str(Path(item.path)), {})
+            state = told.get("status", "")
+            who = re.search(r"(?:^|, )(?:O|CN)=\"?([^,\"]+)", told.get("subject", ""))
+            name = who[1] if who else "?"
+            item.notes["signed"] = name if state == "Valid" else ""
+            if state == "Valid":
+                lines.append(name)
+            elif state in ("HashMismatch", "NotTrusted", "UnknownError") and told.get("subject"):
+                self.case.find(SERIOUS, "signature", say(
+                    f"The signature of {name} is not valid: the file was changed or the certificate is not recognised",
+                    f"La signature de {name} n'est pas valable : fichier modifié ou certificat non reconnu"), step, item.name)  # fmt: skip
+                lines.append(say(f"broken signature ({name})", f"signature cassée ({name})"))
+        unsigned = sum(not item.notes.get("signed") for item in targets)
+        if not lines:
+            step.result = say("nobody", "personne")
+        else:
+            step.result = ", ".join(dict.fromkeys(lines)) + (
+                say(f", {unsigned} file(s) not signed", f", {unsigned} fichier(s) sans signature")
+                if unsigned
+                else ""
+            )
+
+    # Open
+
+    def _open(self, step: Step) -> None:
+        say, main = self.case.say, self.items[0]
+        seven = self._seven()
+        waiting, told = [main], []
+        while waiting:
+            item = waiting.pop(0)
+            if item.depth >= unpack.DEEPEST or len(self.items) > unpack.MOST_FILES:
+                self.case.gap(
+                    say(
+                        f"{item.name}: too many levels, not opened",
+                        f"{item.name} : trop de niveaux, pas ouvert",
+                    ),
+                    step,
+                )
+                continue
+            before = len(self.items)
+            form = self._open_one(item, seven, step)
+            new = self.items[before:]
+            if form and new:
+                told.append(f"{form} ({len(new)})")
+            waiting += [one for one in new if self._worth_opening(one)]
+            self._show_items()
+        inside = self.items[1:]
+        if not inside:
+            step.result = say("nothing to open", "rien à ouvrir")
+            return
+        running = sum(item.runs for item in inside)
+        step.result = say(
+            f"{len(inside)} file(s), {running} that can run",
+            f"{len(inside)} fichier(s), dont {running} qui peuvent se lancer",
+        )
+        step.result += f" · {' > '.join(dict.fromkeys(told))}"
+        for item in inside:
+            for trick in item.disguises:
+                if trick != "not_what_it_says":
+                    self.case.find(
+                        PROOF if trick != "spaces" else SERIOUS,
+                        "disguise",
+                        rules.trick(trick, self.case.lang),
+                        step,
+                        item.name,
+                    )
+
+    def _worth_opening(self, item: Item) -> bool:
+        name = item.name.lower()
+        return (
+            item.kind in kinds.OPENS
+            or item.kind in ("ooxml", "mail")
+            or name.endswith(".asar")
+            or (
+                item.kind == "windows_program"
+                and item.size > 200_000
+                and not name.endswith((".dll", ".sys", ".node", ".pyd"))
+            )
+        )
+
+    def _seven(self) -> str:
+        path = self.tools["7z"].path()
+        usual = Path("C:/Program Files/7-Zip/7z.exe")
+        return str(
+            path or (usual if usual.is_file() else "") or shutil.which("7zz") or shutil.which("7z") or ""
+        )
+
+    def _open_one(self, item: Item, seven: str, step: Step) -> str:
+        say = self.case.say
+        folder = self.case.folder / "files" / str(item.number)
+        if item.name.lower().endswith(".asar") and item.size < unpack.READ:
+            data = item.data
+            if unpack.is_asar(item.name, data):
+                self._keep_all(item, folder, unpack.asar(data))
+                return "Electron"
+        if item.kind == "windows_program" and item.size < unpack.READ:
+            data = item.data
+            parts = list(unpack.pyinstaller(data))
+            if parts:
+                self._keep_all(item, folder, iter(parts))
+                item.notes["made_with"] = "PyInstaller"
+                modules = next(
+                    (unpack.pyz(body) for name, body in parts if name.lower().endswith(".pyz")), []
+                )
+                if modules:
+                    item.notes["modules"] = " ".join(modules)[:200_000]
+                return "PyInstaller"
+            for name, body in program.read(data).inside:
+                self._keep(item, folder, name, body)
+        if item.kind == "mail":
+            self._keep_all(item, folder, attachments(item.data))
+            return "mail"
+        if not seven:
+            if item.kind in kinds.OPENS:
+                self.case.gap(
+                    say(
+                        f"{item.name} was not opened: 7-Zip is missing",
+                        f"{item.name} n'a pas été ouvert : il manque 7-Zip",
+                    ),
+                    step,
+                )
+            return ""
+        form, listed = unpack.contents(seven, item.path, self.password)
+        if form in ("PE", "ELF", "COFF", "MachO", "Mach-O", "Ihex", "") and form != "locked":
+            return ""  # the sections of a program are not files
+        if (form == "locked" or any(one.locked for one in listed)) and not self.password:
+            self.case.gap(say(f"{item.name} is closed by a password: give it to me with --password",
+                              f"{item.name} est fermé par un mot de passe : donnez-le-moi avec --password"), step, item.name)  # fmt: skip
+            self.case.find(NOTE, "hidden", say(
+                "An archive with a password hides its content from antivirus engines",
+                "Une archive à mot de passe cache son contenu aux antivirus"), step, item.name)  # fmt: skip
+            return say("locked", "verrouillé")
+        total = sum(one.size for one in listed)
+        only = None
+        if total > unpack.MOST_BYTES or len(listed) > unpack.MOST_FILES:
+            only = [one.name for one in listed if kinds.extension(one.name) in kinds.RUNS][:2_000]
+            self.case.gap(say(f"{item.name} is too big ({len(listed)} files): only what can run was taken out",
+                              f"{item.name} est trop gros ({len(listed)} fichiers) : je n'en ai sorti que ce qui peut se lancer"), step)  # fmt: skip
+        draft = folder / "out"
+        if unpack.extract(seven, item.path, draft, self.password, only):
+            for path in sorted(draft.rglob("*")):
+                if path.is_file() and not path.is_symlink():
+                    self._adopt(item, path, str(path.relative_to(draft)).replace("\\", "/"))
+        elif item.kind in kinds.OPENS:
+            self.case.gap(
+                say(f"{item.name} could not be opened", f"{item.name} n'a pas pu être ouvert"), step
+            )
+        return form
+
+    def _keep_all(self, parent: Item, folder: Path, parts: Iterable[tuple[str, bytes]]) -> None:
+        for name, body in parts:
+            if len(self.items) > unpack.MOST_FILES:
+                return
+            self._keep(parent, folder, name, body)
+
+    def _keep(self, parent: Item, folder: Path, name: str, body: bytes) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{len(self.items) + 1}.part"
+        path.write_bytes(body)
+        self._adopt(parent, path, name)
+
+    def _adopt(self, parent: Item, path: Path, name: str) -> None:
+        """Take a file in, under a name that a double click cannot start."""
+        safe = path if path.suffix == ".part" else path.with_name(path.name + ".part")
+        try:
+            if safe != path:
+                path.rename(safe)
+            self.items.append(
+                unpack.describe(len(self.items) + 1, safe, name, parent.number, parent.depth + 1)
+            )
+        except OSError as error:
+            if getattr(error, "winerror", 0) in (
+                225,
+                226,
+            ):  # Windows refuses to open a file that holds a virus
+                self.case.find(PROOF, "antivirus", self.case.say(
+                    "The antivirus of this PC removed this file when it was taken out",
+                    "L'antivirus de ce PC a retiré ce fichier dès sa sortie"), None, name)  # fmt: skip
+            else:
+                self.case.gap(self.case.say(f"{name} could not be read", f"{name} n'a pas pu être lu"))
+
+    # Known
+
+    def _antivirus(self, step: Step) -> None:
+        say, main = self.case.say, self.items[0]
+        state, names, ran = system.scan(Path(main.path))
+        if ran.out:
+            self.case.keep("antivirus.txt", ran.out)
+        if state == "found":
+            sure = [name for name in names if not rules.vague_threat(name)]
+            step.result = ", ".join(names[:SHOWN]) or say("a threat", "une menace")
+            self.case.find(PROOF if sure else SERIOUS, "antivirus", say(f"{step.by} reports it: {step.result}",
+                           f"{step.by} le signale : {step.result}"), step)  # fmt: skip
+        elif state == "clean":
+            step.result = say("no threat", "aucune menace")
+        elif state == "none":
+            self.case.skip(step, say("no antivirus to ask", "pas d'antivirus à interroger"))
+        else:
+            self.case.fail(step, say("it did not answer", "il n'a pas répondu"))
+
+    def _yara(self, step: Step) -> None:
+        say = self.case.say
+        found = rules.yara(self.tools["yara-forge"], self.items)
+        if found is None:
+            self.case.skip(step, say("rules not installed", "règles non installées"))
+            self.case.gap(say("The YARA rules are missing", "Il manque les règles YARA"), step)
+            return
+        count, hits, late = found
+        step.by = f"YARA Forge ({count:,} {say('rules', 'règles')})".replace(",", " ")
+        for item, name, score, what, link in hits:
+            weight = self._yara_weight(item, score)
+            self.case.find(
+                weight,
+                "yara",
+                f"{name} : {what}" if self.case.lang == "fr" else f"{name}: {what}",
+                step,
+                item.name,
+                link,
+            )
+        step.result = ", ".join(dict.fromkeys(name for _, name, *_ in hits[:SHOWN])) or say(
+            f"no known family in {len(self.items)} file(s)",
+            f"aucune famille connue dans {len(self.items)} fichier(s)",
+        )
+        for item in late:
+            self.case.gap(
+                say(f"{item.name}: too slow to compare", f"{item.name} : comparaison trop lente"), step
+            )
+
+    def _yara_weight(self, item: Item, score: int) -> str:
+        return PROOF if score >= 85 else SERIOUS if score >= 70 else NOTE
+
+    def _cymru(self, step: Step) -> None:
+        say = self.case.say
+        asked = self.runnable[:60] or self.items[:1]
+        with ThreadPoolExecutor(8) as pool:
+            shares = list(pool.map(lambda item: registry_share(self.web, item.sha256), asked))
+        known = [(item, share) for item, share in zip(asked, shares, strict=True) if share]
+        for item, share in known:
+            weight = PROOF if share >= 40 else SERIOUS if share >= 20 else NOTE
+            self.case.find(weight, "reputation", say(f"Reported by {share} % of the engines of Team Cymru",
+                           f"Signalé par {share} % des antivirus de Team Cymru"), step, item.name)  # fmt: skip
+        step.result = ", ".join(
+            f"{Path(item.name).name} : {share} %" for item, share in known[:SHOWN]
+        ) or say(f"{len(asked)} fingerprint(s), none is there", f"{len(asked)} empreinte(s), aucune n'y est")
+
+    def _filescan(self, step: Step) -> None:
+        say = self.case.say
+        asked = self.runnable[:12] or self.items[:1]
+        with ThreadPoolExecutor(3) as pool:
+            answers = list(
+                pool.map(lambda item: second_opinion(self.web, item.sha256) if item.size else None, asked)
+            )
+        if not any(answers):
+            self.case.fail(step, say("no answer", "pas de réponse"))
+            return
+        lines, unknown = [], 0
+        for item, told in zip(asked, answers, strict=True):
+            if not told or not told[1]:
+                unknown += 1
+                continue
+            bad, count, when = told
+            lines.append(f"{Path(item.name).name} : {bad}/{count} ({when})")
+            if bad:
+                weight = (
+                    PROOF if bad >= 8 else SERIOUS if bad >= 3 else NOTE
+                )  # one engine alone is only a hint
+                self.case.find(weight, "reputation", say(f"{bad} of {count} engines: reported",
+                               f"{bad} antivirus sur {count} le signale(nt)"), step, item.name)  # fmt: skip
+        if unknown:
+            lines.append(say(f"{unknown} never seen", f"{unknown} jamais vu(s)"))
+        step.result = " · ".join(lines)
+
+    def _virustotal(self, step: Step) -> None:
+        say, main = self.case.say, self.items[0]
+        step.link = f"https://www.virustotal.com/gui/file/{main.sha256}"
+        engine = engines(self.web)
+        if not engine.ready:
+            self.case.skip(step, say("not connected (free, optional)", "pas connecté (gratuit, facultatif)"))
+            return
+        asked = list({item.number: item for item in [main, *self.runnable]}.values())[
+            : ASKED if not engine.token else 40
+        ]
+        lines, silent = [], 0
+        for item in asked:
+            told = engine.look_up(item.sha256)
+            name = Path(item.name).name
+            if told.state in ("limited", "bad_key", "no_answer", "offline"):
+                reason = {"limited": say("today's questions are used up: the other steps do the work",
+                                         "questions du jour épuisées : les autres étapes font le travail"),
+                          "bad_key": say("the key is refused", "la clé est refusée")}.get(
+                              told.state, say("no answer", "pas de réponse"))  # fmt: skip
+                if not lines:
+                    self.case.skip(step, reason)
+                    return
+                break
+            if told.state == "unknown":
+                silent += 1
+                item.notes["virustotal"] = "unknown"
+                continue
+            item.notes["virustotal"] = f"{told.malicious}/{told.engines}"
+            lines.append(f"{name} : {told.malicious}/{told.engines}")
+            if told.state in ("malware", "detected"):
+                family = f" ({told.family})" if told.family else ""
+                self.case.find(PROOF if told.state == "malware" else SERIOUS, "reputation", say(
+                    f"{told.malicious} of {told.engines} engines report it{family}",
+                    f"{told.malicious} antivirus sur {told.engines} le signalent{family}"), step, item.name)  # fmt: skip
+            elif told.state == "clean" and told.sources >= 10 and not told.closed:
+                self.vouched[item.number] = "VirusTotal"
+            if told.revoked:
+                self.case.find(
+                    SERIOUS,
+                    "signature",
+                    say("Its certificate was withdrawn", "Son certificat a été retiré"),
+                    step,
+                    item.name,
+                )
+        if silent:
+            lines.append(say(f"{silent} never seen", f"{silent} jamais vu(s)"))
+        if len(self.runnable) > len(asked):
+            lines.append(
+                say(
+                    f"{len(self.runnable) - len(asked)} not asked",
+                    f"{len(self.runnable) - len(asked)} non demandé(s)",
+                )
+            )
+        step.result = " · ".join(lines)
+
+    def _bazaar(self, step: Step) -> None:
+        say = self.case.say
+        if not key("abusech"):
+            self.case.skip(step, say("no key (free, optional)", "pas de clé (gratuite, facultative)"))
+            return
+        source = MalwareBazaar(self.web, key("abusech"))
+        asked = self.runnable[:20] or self.items[:1]
+        with ThreadPoolExecutor(4) as pool:
+            answers = list(pool.map(lambda item: source.look_up(item.sha256), asked))
+        known = [(item, told) for item, told in zip(asked, answers, strict=True) if told.state == "malware"]
+        for item, told in known:
+            self.case.find(PROOF, "reputation", say(f"Collected as malware ({told.family or '?'})",
+                           f"Collecté comme malware ({told.family or '?'})"), step, item.name)  # fmt: skip
+        if all(told.state in ("bad_key", "no_answer", "offline") for told in answers):
+            self.case.fail(step, say("no answer", "pas de réponse"))
+        else:
+            step.result = ", ".join(told.family or item.name for item, told in known) or say(
+                f"{len(asked)} fingerprint(s), none is there", f"{len(asked)} empreinte(s), aucune n'y est"
+            )
+
+    def _winget(self, step: Step) -> None:
+        say, main = self.case.say, self.items[0]
+        if main.kind not in ("windows_program", "msi", "zip", "installer"):
+            self.case.skip(step, say("only for Windows programs", "seulement pour les programmes Windows"))
+            return
+        address = next((link for link in self.links if link.startswith("https://")), "")
+        github = github_of(self.web)
+        names: tuple[str, ...] = ()
+        if main.kind == "windows_program" and main.size < unpack.READ:
+            own = program.read(main.data).told
+            names = tuple(
+                own[label]
+                for label in ("ProductName", "CompanyName", "FileDescription", "ProductVersion")
+                if own.get(label)
+            )
+        told: Listing = Winget(self.web, github).look_up(address, main.name, main.sha256, names)
+        if told.state == "file":
+            self.vouched[main.number] = "winget"
+            step.result = say(f"yes, the one of {told.package}", f"oui, celui de {told.package}")
+        elif told.state == "site":
+            self.vouched[main.number] = "winget"
+            step.result = say(
+                f"same site as {told.package}, another version",
+                f"même site que {told.package}, autre version",
+            )
+        elif told.state == "changed":
+            step.result = say(
+                f"same address as {told.package}, another file",
+                f"même adresse que {told.package}, autre fichier",
+            )
+            self.case.find(
+                SERIOUS,
+                "origin",
+                say("The official file has another fingerprint", "Le fichier officiel a une autre empreinte"),
+                step,
+            )
+        else:
+            step.result = say("not in the catalogue", "pas dans le catalogue")
+
+    # Read
+
+    def _abilities(self, step: Step) -> None:
+        say = self.case.say
+        lines: list[str] = []
+        programs = [one for one in self.items if one.kind == "windows_program"]
+        drivers = (
+            known_drivers(self.web) if any(one.name.lower().endswith(".sys") for one in programs) else {}
+        )
+        for item in programs[:80]:
+            if item.sha256 in drivers:
+                self.case.find(PROOF if drivers[item.sha256] == "malicious" else SERIOUS, "kernel", say(
+                    f"Known {drivers[item.sha256]} driver (LOLDrivers)", "Pilote connu pour sa faille ou malveillant (LOLDrivers)"), step, item.name)  # fmt: skip
+            if item.size > unpack.READ:
+                self.unread.add(item.number)
+                continue
+            told = program.read(item.data)
+            self.programs[item.number] = told
+            rules.judge_program(self.case, step, item, told, item.notes.get("signed", ""))
+            if (
+                told.packed
+                and set(told.packed) & {"few_imports", "random_code", "empty_code"}
+                and not item.notes.get("made_with")
+            ):
+                self.unread.add(item.number)
+            if len(lines) < SHOWN:
+                words = rules.abilities(told, self.case.lang)
+                name = f"{Path(item.name).name} : " if len(self.items) > 1 else ""
+                lines.append(name + (", ".join(words) or say("nothing remarkable", "rien de notable")))
+        step.result = " · ".join(lines)
+        self.case.keep("programs.json", json.dumps(
+            {self.items[n - 1].name: {k: v for k, v in asdict(p).items() if k != "inside"} for n, p in self.programs.items()},
+            ensure_ascii=False, indent=1))  # fmt: skip
+
+    def _traces(self, step: Step) -> None:
+        say = self.case.say
+        everything: dict[str, list[dict[str, str]]] = {}
+        found_links: set[str] = set()
+        for item in self.items:
+            if item.kind in ("image", "sound", "video", "font", "empty") or item.name.startswith("modules/"):
+                continue
+            text = (
+                traces.strings(item.data)
+                if item.kind not in READABLE
+                else rules.decode(item.data).splitlines()
+            )
+            seen = traces.look([*text, item.notes.get("modules", "")])
+            found_links.update(traces.addresses(text)[:200])
+            if seen:
+                everything[item.name] = [asdict(one) for one in seen]
+        self.links += sorted(found_links)[:200]
+        self.case.keep("traces.json", json.dumps(everything, ensure_ascii=False, indent=1))
+        self.case.keep("addresses.txt", "\n".join(sorted(found_links)))
+        step.result = rules.judge_traces(self.case, step, everything) or say(
+            "no known trace", "aucune trace connue"
+        )
+
+    def _scripts(self, step: Step) -> None:
+        """PowerShell, batch and shell are followed line by line. For the others, GuardDog shows Claude where to read."""
+        say = self.case.say
+        scripts = [item for item in self.items if item.kind == "script" and item.size < 3_000_000][:400]
+        lines, texts = [], {}
+        for item in scripts:
+            text = rules.decode(item.data)
+            language = kinds.SCRIPTS.get(kinds.extension(item.name)) or script_language(text, item.name)
+            if language in READERS and len(lines) < 12:
+                report = read_script(self.case, step, text, language, item.name)
+                count = len([one for one in report.steps if not one.elsewhere]) - 1
+                lines.append(
+                    f"{Path(item.name).name} ({language})"
+                    + (say(f", {count} more step(s)", f", {count} étape(s) de plus") if count > 0 else "")
+                )
+                self._read_later(item.path, f"{item.name}, {language}")
+            else:
+                texts[item.name] = text
+        path = self.tools["guarddog"].path()
+        if texts and path:
+            hits, _ = rules.guarddog(path, texts)
+            self.case.keep("guarddog.json", json.dumps(hits, ensure_ascii=False, indent=1))
+            places = {item.name: item.path for item in scripts}
+            for name, rule, what, sure in hits:
+                if sure or len(texts) <= 3:
+                    self._read_later(places[name], f"{name}, GuardDog {rule} : {what}")
+                if sure and len(texts) <= 3:  # alone, a script has no reason to look like that
+                    self.case.find(SERIOUS, "starts", what, step, name)
+        for item in scripts[:3]:
+            if item.name in texts:
+                self._read_later(item.path, item.name)
+        if texts:
+            lines.append(
+                say(f"{len(texts)} file(s) for Claude to read", f"{len(texts)} fichier(s) à lire par Claude")
+            )
+        step.result = " · ".join(lines[:4])
+
+    def _dotnet(self, step: Step) -> None:
+        """A .NET program keeps enough information to give its code back."""
+        say, path = self.case.say, self._tool("ilspycmd", step)
+        if not path:
+            return
+        chosen = [item for item in self.runnable if item.kind == "windows_program" and item.size < unpack.READ and not item.notes.get("signed")
+                  and program.read(item.data).dotnet][:3]  # fmt: skip
+        if not chosen:
+            self.case.skip(step, say("no .NET program to read", "aucun programme .NET à relire"))
+            return
+        with ThreadPoolExecutor(3) as pool:
+            answers = list(
+                pool.map(
+                    lambda item: run(
+                        [path, "--disable-updatecheck", item.path],
+                        150,
+                        more={"DOTNET_CLI_TELEMETRY_OPTOUT": "1"},
+                    ),
+                    chosen,
+                )
+            )
+        lines = []
+        for item, ran in zip(chosen, answers, strict=True):
+            name, count = Path(item.name).name, ran.out.count(b"\n")
+            if ran.code != 0 or count < 5:
+                lines.append(f"{name} : {say('no', 'non')}")
+                self.unread.add(item.number)
+                continue
+            kept = self.case.keep(f"code-{item.number}.cs.txt", ran.out)
+            self._read_later(
+                str(self.case.folder / kept), say(f"code of {item.name}", f"code de {item.name}")
+            )
+            lines.append(say(f"{name}: {count} lines", f"{name} : {count} lignes"))
+        step.result = " · ".join(lines)
+
+    def _documents(self, step: Step) -> None:
+        lines = []
+        office = {item.number for item in self.items if item.kind == "ooxml"}
+        for item in [one for one in self.items if one.kind in DOCUMENTS][:40]:
+            if item.kind == "ole" and item.parent in office and item.name.endswith("vbaProject.bin"):
+                continue  # its macros were read with the document that holds it
+            told, links = look_document(self.case, step, item)
+            self.links += links
+            macros = self.case.folder / "evidence" / f"macros-{item.number}.txt"
+            if macros.is_file():
+                self._read_later(str(macros), self.case.say("its macros", "ses macros"))
+            if told and len(lines) < SHOWN:
+                lines.append((f"{Path(item.name).name} : " if len(self.items) > 1 else "") + told)
+        step.result = " · ".join(lines) or self.case.say(
+            "nothing starts by itself", "rien ne se lance tout seul"
+        )
+
+    def _slow(self) -> list[Item]:
+        """The programs worth several minutes: those that nobody guarantees and whose code can be read."""
+        return [item for item in self.runnable if item.kind in ("windows_program", "linux_program")
+                and item.size < 15_000_000 and item.number not in self.unread
+                and not item.notes.get("signed") and not item.notes.get("made_with")][:3]  # fmt: skip
+
+    def _tool(self, id: str, step: Step) -> str:
+        path = self.tools[id].path()
+        if not path:
+            self.case.skip(step, self.case.say("not installed", "pas installé"))
+            return ""
+        return str(path)
+
+    def _capa(self, step: Step) -> None:
+        say, path = self.case.say, self._tool("capa", step)
+        if not path:
+            return
+        chosen = self._slow()
+        if not chosen:
+            self.case.skip(step, say("no program that it can read", "aucun programme qu'il puisse lire"))
+            return
+        lines = []
+        with ThreadPoolExecutor(3) as pool:
+            answers = list(pool.map(lambda item: run([path, "-j", "-q", item.path], 420), chosen))
+        for item, ran in zip(chosen, answers, strict=True):
+            name = Path(item.name).name
+            try:
+                told = json.loads(ran.text)
+            except ValueError:
+                self.unread.add(item.number)
+                why = (
+                    say("not finished after 7 minutes", "pas fini après 7 minutes")
+                    if ran.late
+                    else say("it could not read it", "il n'a pas su le lire")
+                )
+                lines.append(f"{name} : {why}")
+                continue
+            self.case.keep(f"capa-{item.number}.json", ran.out)
+            lines.append(
+                (f"{name} : " if len(chosen) > 1 else "") + rules.judge_capa(self.case, step, item, told)
+            )
+        step.result = " · ".join(lines)
+
+    def _floss(self, step: Step) -> None:
+        say, path = self.case.say, self._tool("floss", step)
+        if not path:
+            return
+        chosen = [item for item in self._slow() if item.size < 5_000_000][:2]
+        if not chosen:
+            self.case.skip(step, say("no program that it can read", "aucun programme qu'il puisse lire"))
+            return
+        lines = []
+        with ThreadPoolExecutor(2) as pool:
+            answers = list(
+                pool.map(lambda one: run([path, "-j", "-q", "--no", "static", "--", one.path], 300), chosen)
+            )
+        for item, ran in zip(chosen, answers, strict=True):
+            try:
+                told = json.loads(ran.text)["strings"]
+            except (ValueError, KeyError):
+                lines.append(
+                    say("not finished after 5 minutes", "pas fini après 5 minutes")
+                    if ran.late
+                    else say("it could not read it", "il n'a pas su le lire")
+                )
+                continue
+            self.case.keep(f"floss-{item.number}.json", ran.out)
+            hidden = [
+                str(row.get("string", ""))
+                for part in ("decoded_strings", "stack_strings", "tight_strings")
+                for row in told.get(part) or ()
+            ]
+            seen = traces.look(hidden)
+            if seen:
+                rules.judge_traces(self.case, step, {item.name: [asdict(one) for one in seen]}, hidden=True)
+            self.links += traces.addresses(hidden)
+            lines.append(
+                say(f"{len(hidden)} hidden texts", f"{len(hidden)} textes cachés")
+                + (f" ({', '.join(one.name for one in seen[:SHOWN])})" if seen else "")
+            )
+        step.result = " · ".join(lines)
+
+
+def _site(address: str) -> str:
+    return re.sub(r"^https?://([^/]+).*$", r"\1", address)

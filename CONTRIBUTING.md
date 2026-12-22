@@ -27,6 +27,15 @@ The tests need no network. If you change a sentence or a signal, run `uv run pyt
 6. `reputation` and `github` add what is known about the programs and the projects.
 7. `verdict` turns the signals (`rules`) and the missing parts into one of the three answers, and `render` writes it.
 
+### The plugin
+
+`skills/whatwillrun/scripts/check.py` follows the route for Claude, and uses the package above for commands.
+
+- `route/case.py` holds a check: its steps, what they found, what is missing. It is written on the disk after each step, for the panel and the report.
+- `route/files.py`, `projects.py`, `links.py` and `commands.py` choose the steps for each kind of target. `rules.py` weighs what they found.
+- `route/tools.py` installs the analysis tools of `references/tools.json`. A new version needs its new fingerprints, and a look at what changed.
+- `hooks/register.tsx` draws the panel, and `route/report.py` the page. `claude plugin validate .` and `claude plugin test .` check the panel.
+
 ## Publish a version
 
 1. Change the number in `pyproject.toml`, `src/whatwillrun/__init__.py` and `.claude-plugin/plugin.json`, then run `uv lock`. A test compares them.
@@ -35,7 +44,7 @@ The tests need no network. If you change a sentence or a signal, run `uv run pyt
 
 ## Rules I hold to
 
-- Nothing is ever run, and nothing is written on the disk.
+- What is checked is never run. The package in `src` starts nothing and writes nothing on the disk; the plugin only starts the tools of its list, and never sends a file.
 - What could not be followed is said. A gap is not a detail: it forbids NOTHING FOUND.
 - A new signal comes with an attack that needs it, in `bench/attacks.py` or in the tests, and must not give STOP to any installer of `bench/installers.txt`.
 - No real malware in the repository. Copies use `.example` addresses and empty programs.

@@ -1,0 +1,140 @@
+"""What a file really is, whatever its name says, and the tricks that hide it."""
+
+from __future__ import annotations
+
+import re
+import struct
+import unicodedata
+import zipfile
+from io import BytesIO
+from pathlib import PurePosixPath
+
+# What Windows runs or opens with a program when somebody double-clicks on it.
+RUNS = {
+    "exe", "scr", "com", "pif", "cpl", "msi", "msix", "appx", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf",
+    "wsh", "hta", "lnk", "url", "jar", "reg", "msc", "chm", "sys", "dll", "ocx", "appref-ms", "application", "gadget",
+    "iso", "img", "vhd", "vhdx", "one", "xll", "library-ms", "search-ms", "settingcontent-ms", "ahk", "py", "pyw",
+}  # fmt: skip
+SCRIPTS = {
+    "ps1": "powershell", "psm1": "powershell", "bat": "batch", "cmd": "batch", "vbs": "vbscript", "vbe": "vbscript",
+    "js": "javascript", "jse": "javascript", "mjs": "javascript", "cjs": "javascript", "ts": "javascript",
+    "wsf": "javascript", "hta": "html", "sh": "shell", "bash": "shell", "command": "shell", "py": "python",
+    "pyw": "python", "lua": "lua", "luau": "lua", "ahk": "autohotkey", "rb": "ruby", "pl": "perl", "php": "php",
+    "reg": "registry",
+}  # fmt: skip
+OPENS = {  # what 7-Zip can open to show what is inside
+    "zip", "7z", "rar", "cab", "gzip", "bzip2", "xz", "zstd", "tar", "iso", "disk", "installer", "msi", "dmg", "deb",
+    "rpm", "apk", "jar", "extension", "vsix", "help",
+}  # fmt: skip
+_STARTS: tuple[tuple[bytes, str], ...] = (
+    (b"7z\xbc\xaf\x27\x1c", "7z"), (b"Rar!\x1a\x07", "rar"), (b"MSCF", "cab"), (b"\x1f\x8b", "gzip"),
+    (b"BZh", "bzip2"), (b"\xfd7zXZ\0", "xz"), (b"\x28\xb5\x2f\xfd", "zstd"), (b"%PDF", "pdf"), (b"{\\rt", "rtf"),
+    (b"L\0\0\0\x01\x14\x02\0", "shortcut"), (b"ITSF", "help"), (b"\x7fELF", "linux_program"),
+    (b"!<arch>\ndebian", "deb"), (b"\xed\xab\xee\xdb", "rpm"), (b"Cr24", "extension"), (b"KDMV", "disk"),
+    (b"vhdxfile", "disk"), (b"conectix", "disk"), (b"\x89PNG", "image"), (b"\xff\xd8\xff", "image"),
+    (b"GIF8", "image"), (b"BM", "image"), (b"ID3", "sound"), (b"OggS", "sound"), (b"fLaC", "sound"),
+    (b"\0asm", "wasm"), (b"wOF2", "font"), (b"wOFF", "font"), (b"OTTO", "font"), (b"\0\1\0\0\0", "font"),
+    (b"SQLite format 3\0", "database"), (b"MEI\014\013\012\013\016", "pyinstaller"),
+    (b"\xe4\x52\x5c\x7b\x8c\xd8\xa7\x4d", "onenote"),
+)  # fmt: skip
+_MACS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce")
+
+
+def kind(data: bytes, name: str = "") -> str:
+    """`data`: the file, or at least its first 40 000 bytes."""
+    if not data:
+        return "empty"
+    ending = extension(name)
+    if data[:2] == b"MZ":
+        return "windows_program"
+    if data[:4] in _MACS or (data[:4] == b"\xca\xfe\xba\xbe" and struct.unpack(">I", data[4:8])[0] < 0x20):
+        return "mac_program"
+    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        return "msi" if ending in ("msi", "msp", "mst") else "ole"
+    if data[:2] == b"PK":
+        return _zip(data, ending)
+    for start, name_of_kind in _STARTS:
+        if data.startswith(start):
+            return name_of_kind
+    if data[257:262] == b"ustar":
+        return "tar"
+    if data[0x8001:0x8006] == b"CD001":
+        return "iso"
+    if data[4:8] == b"ftyp":
+        return "video"
+    if data[:4] == b"RIFF":
+        return "image" if data[8:12] == b"WEBP" else "video"
+    if b"\0" in data[:4096] and data[:2] not in (b"\xff\xfe", b"\xfe\xff"):
+        return "unknown"
+    head = data[:6000].decode("utf-8", "replace").lstrip("\ufeff \r\n\t").lower()
+    if ending in SCRIPTS and ending != "hta":
+        return "script"
+    if re.match(r"(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg\b", head, re.DOTALL):
+        return "svg"
+    if ending in ("hta", "html", "htm", "xhtml") or re.match(
+        r"(<!--.*?-->\s*)*<(!doctype html|html|head|script)", head, re.DOTALL
+    ):
+        return "web_page"
+    if ending == "url" or head.startswith("[internetshortcut]"):
+        return "web_shortcut"
+    if ending == "eml" or re.match(
+        r"(received|return-path|delivered-to|mime-version|from|message-id): ", head
+    ):
+        return "mail"
+    if head.startswith("#!"):
+        return "script"
+    return "text"
+
+
+def _zip(data: bytes, ending: str) -> str:
+    try:
+        with zipfile.ZipFile(BytesIO(data)) as archive:
+            names = set(archive.namelist())
+    except (zipfile.BadZipFile, ValueError, OSError):
+        names = set()
+    if "AndroidManifest.xml" in names:
+        return "apk"
+    if "[Content_Types].xml" in names and names & {"word/document.xml", "xl/workbook.xml", "xl/workbook.bin",
+                                                   "ppt/presentation.xml"}:  # fmt: skip
+        return "ooxml"
+    if "extension.vsixmanifest" in names:
+        return "vsix"
+    if "manifest.json" in names and ending in ("xpi", "crx", "zip"):
+        return "extension"
+    if "META-INF/MANIFEST.MF" in names and any(name.endswith(".class") for name in names):
+        return "jar"
+    if "AppxManifest.xml" in names or ending in ("msix", "appx", "msixbundle", "appxbundle"):
+        return "installer"
+    return "zip"
+
+
+def extension(name: str) -> str:
+    return PurePosixPath(name.replace("\\", "/").rstrip(" .")).suffix.lstrip(".").lower()
+
+
+_EXPECTED = {  # the kinds that an extension announces, for what people take for a document
+    "pdf": {"pdf"}, "jpg": {"image"}, "jpeg": {"image"}, "png": {"image"}, "gif": {"image"}, "webp": {"image"},
+    "bmp": {"image"}, "mp4": {"video"}, "mov": {"video"}, "mp3": {"sound", "unknown"}, "docx": {"ooxml", "ole"},
+    "xlsx": {"ooxml", "ole"}, "pptx": {"ooxml", "ole"}, "doc": {"ole", "ooxml", "rtf"}, "xls": {"ole", "ooxml"},
+    "txt": {"text", "script", "empty"}, "csv": {"text"}, "zip": {"zip", "apk", "jar", "ooxml", "vsix", "extension"},
+    "rar": {"rar"}, "7z": {"7z"},
+}  # fmt: skip
+
+
+def disguises(name: str, real: str) -> list[str]:
+    """Tricks of a name: invoice.pdf.exe, letters written backwards, spaces that push the end out of sight."""
+    found = []
+    ending = extension(name)
+    stem = name.rsplit(".", 1)[0]
+    before = extension(stem)
+    if ending in RUNS and before in _EXPECTED:
+        found.append("two_endings")
+    if any(unicodedata.bidirectional(char) in ("RLO", "LRO", "RLE", "RLI", "LRI", "FSI") for char in name):
+        found.append("backwards")
+    if any(unicodedata.category(char) == "Cf" for char in name):
+        found.append("invisible")
+    if re.search(r"\s{8,}", name):
+        found.append("spaces")
+    if ending in _EXPECTED and real not in _EXPECTED[ending] and real not in ("unknown", "empty"):
+        found.append("not_what_it_says")
+    return found
