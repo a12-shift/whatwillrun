@@ -5,6 +5,7 @@
 - A program without any detection no longer counts as recognised when fewer than 10 people have sent it to VirusTotal, unless it comes from an established project. The installer of a real campaign got NOTHING FOUND this way.
 - "Known malware" now needs 5 of the 11 big engines, or 3 of them and a name shared by two companies. Engines of one company count once, and words that name nothing are ignored, with the list of [AVClass](https://github.com/malicialab/avclass). pe-sieve and restic no longer get STOP.
 - `--deep` looks closer at what is reported: whether the big engines agree, whether the name they give is the one of the project, and whether the file was published by the account that published the older ones. It can lift a STOP that has an explanation, and then answers CHECK FIRST. What is written in a script is never lifted.
+- The silence of VirusTotal about an archive no longer counts when it saw nothing inside. A fake game with one detection out of 58 got NOTHING FOUND this way.
 - With a free key of abuse.ch (`ABUSECH_AUTH_KEY`), a program that MalwareBazaar has gets STOP, whatever VirusTotal says. `--deep` only lifts it when the name of the sample is the one of the project.
 - When VirusTotal has no key, no answer or no knowledge of a file, the free register of Team Cymru is asked. No account is needed.
 - A project with no command and no program to follow gets CHECK FIRST unless it is established: nothing was checked. The programs that its text offers with a link are followed too.

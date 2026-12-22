@@ -107,7 +107,7 @@ whatwillrun --deep SpecterOps/SharpHound
 
 Il regarde combien de grands antivirus sont d'accord, si le nom qu'ils donnent est celui du projet lui-même, et si le fichier a été publié par le compte qui publiait déjà les versions précédentes. Si tout cela explique l'alerte, le STOP devient À VÉRIFIER, avec l'explication : c'est un outil dangereux mais honnête, ou une fausse alerte. Il ne devient jamais RIEN TROUVÉ.
 
-Certaines choses ne le rassurent jamais, parce que j'ai mesuré que des malwares les ont aussi : une signature valide, un bac à sable qui dit « inoffensif », aucune détection sur un fichier que personne n'a vu. Et ce qui est écrit dans un script (antivirus coupé, mots de passe volés) n'est jamais levé, quel que soit son auteur.
+Certaines choses ne le rassurent jamais, parce que j'ai mesuré que des malwares les ont aussi : une signature valide, un bac à sable qui dit « inoffensif », aucune détection sur un fichier que personne n'a vu ou sur une archive que personne n'a pu ouvrir. Et ce qui est écrit dans un script (antivirus coupé, mots de passe volés) n'est jamais levé, quel que soit son auteur.
 
 ## Ce qu'il sait suivre
 
@@ -120,17 +120,22 @@ La liste des signaux, avec leur poids, est dans [docs/signals.md](docs/signals.m
 
 ## Combien de fois il a raison
 
-Je l'ai essayé sur les commandes d'installation de 103 projets connus (uv, Rust, Homebrew, Docker, Scoop…) et sur 55 copies inoffensives d'attaques connues, que j'ai écrites à partir de descriptions publiques.
+Je l'ai essayé sur les commandes d'installation de 103 projets connus (uv, Rust, Homebrew, Docker, Scoop…) et sur 55 copies inoffensives d'attaques connues, que j'ai écrites à partir de descriptions publiques. Je lui ai ensuite donné, avec une clé VirusTotal, les empreintes de 115 programmes officiels et de 135 fichiers que des entreprises de sécurité ont publiés comme malveillants.
 
-| | Commandes | STOP | À VÉRIFIER | RIEN TROUVÉ |
+| | Nombre | STOP | À VÉRIFIER | RIEN TROUVÉ |
 |---|--:|--:|--:|--:|
 | Installateurs utilisés pendant l'écriture | 41 | 0 | 5 | 36 |
 | Installateurs jamais vus, **premier essai** | 62 | 1 | 19 | 42 |
 | Les 62 mêmes, après mes corrections | 62 | 0 | 10 | 52 |
 | Copies d'attaques, **premier essai** | 55 | 11 | 34 | 10 |
 | Les 55 mêmes, après mes corrections | 55 | 44 | 11 | 0 |
+| Programmes officiels, par empreinte, **premier essai** | 75 | 1 | 18 | 56 |
+| Fichiers malveillants, par empreinte, **premier essai** | 95 | 52 | 42 | 1 |
+| Les 95 mêmes, après ma correction | 95 | 52 | 43 | 0 |
+| Autres archives officielles, **premier essai** | 40 | 1 | 21 | 18 |
+| Autres archives malveillantes, **premier essai** | 40 | 19 | 21 | 0 |
 
-Pour savoir à quoi vous attendre avec un script que l'outil n'a jamais rencontré, regardez les lignes « premier essai ». Elles contiennent une fausse alerte (winutil), trois installateurs où il a répondu RIEN TROUVÉ alors qu'il avait manqué une étape, et dix attaques qu'il n'a pas vues. Je les ai corrigées, donc les autres lignes sont flatteuses. Les détails et les résultats bruts sont dans [docs/measures.md](docs/measures.md) (en anglais), et `python bench/run.py attacks` refait la mesure chez vous.
+Pour savoir à quoi vous attendre avec un script que l'outil n'a jamais rencontré, regardez les lignes « premier essai ». Elles contiennent une fausse alerte (winutil), trois installateurs où il a répondu RIEN TROUVÉ alors qu'il avait manqué une étape, dix attaques et un faux jeu qu'il n'a pas vus. J'ai corrigé tout cela, donc les autres lignes sont flatteuses. Deux programmes officiels que beaucoup d'antivirus signalent reçoivent toujours STOP. Quand personne ne connaît encore un fichier, la meilleure réponse possible est À VÉRIFIER. Les détails et les résultats bruts sont dans [docs/measures.md](docs/measures.md) (en anglais), et `python bench/run.py attacks` refait la mesure chez vous.
 
 ## Ce qu'il ne fait pas
 

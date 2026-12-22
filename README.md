@@ -107,7 +107,7 @@ whatwillrun --deep SpecterOps/SharpHound
 
 It looks at how many of the big engines agree, whether the name they give is the name of the project itself, and whether the file was published by the account that published the older versions. If all of this explains the alarm, the STOP becomes CHECK FIRST, with the explanation: this is a dangerous tool, but an honest one, or a false alarm. It never becomes NOTHING FOUND.
 
-Some things never reassure it, because I measured that malware has them too: a valid signature, a sandbox that says "harmless", no detection on a file that nobody has seen. And what is written in a script (antivirus turned off, passwords stolen) is never lifted, whoever wrote it.
+Some things never reassure it, because I measured that malware has them too: a valid signature, a sandbox that says "harmless", no detection on a file that nobody has seen or on an archive that nobody could open. And what is written in a script (antivirus turned off, passwords stolen) is never lifted, whoever wrote it.
 
 ## What it can follow
 
@@ -120,17 +120,22 @@ All the signals, with their weight, are in [docs/signals.md](docs/signals.md).
 
 ## How often it is right
 
-I ran it on the install commands of 103 known projects (uv, Rust, Homebrew, Docker, Scoop…) and on 55 harmless copies of known attacks that I wrote from public descriptions.
+I ran it on the install commands of 103 known projects (uv, Rust, Homebrew, Docker, Scoop…) and on 55 harmless copies of known attacks that I wrote from public descriptions. Then I gave it, with a key for VirusTotal, the fingerprints of 115 official programs and of 135 files that security companies published as malicious.
 
-| | Commands | STOP | CHECK FIRST | NOTHING FOUND |
+| | Number | STOP | CHECK FIRST | NOTHING FOUND |
 |---|--:|--:|--:|--:|
 | Installers used while writing the tool | 41 | 0 | 5 | 36 |
 | Installers never seen before, **first try** | 62 | 1 | 19 | 42 |
 | The same 62, after my corrections | 62 | 0 | 10 | 52 |
 | Copies of attacks, **first try** | 55 | 11 | 34 | 10 |
 | The same 55, after my corrections | 55 | 44 | 11 | 0 |
+| Official programs, by fingerprint, **first try** | 75 | 1 | 18 | 56 |
+| Malicious files, by fingerprint, **first try** | 95 | 52 | 42 | 1 |
+| The same 95, after my correction | 95 | 52 | 43 | 0 |
+| Other official archives, **first try** | 40 | 1 | 21 | 18 |
+| Other malicious archives, **first try** | 40 | 19 | 21 | 0 |
 
-Look at the "first try" rows to know what to expect from a script the tool has never met. They include one false alarm (winutil), three installers where it answered NOTHING FOUND after missing a step, and ten attacks that it did not see. I corrected those, so the other rows are flattering. The details and the raw results are in [docs/measures.md](docs/measures.md), and `python bench/run.py attacks` does it again on your computer.
+Look at the "first try" rows to know what to expect from a script the tool has never met. They include one false alarm (winutil), three installers where it answered NOTHING FOUND after missing a step, ten attacks and one fake game that it did not see. I corrected those, so the other rows are flattering. Two official programs that many antivirus engines report still get STOP. When nobody knows a file yet, the best answer you can get is CHECK FIRST. The details and the raw results are in [docs/measures.md](docs/measures.md), and `python bench/run.py attacks` does it again on your computer.
 
 ## What it does not do
 
