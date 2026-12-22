@@ -27,6 +27,12 @@ The tests need no network. If you change a sentence or a signal, run `uv run pyt
 6. `reputation` and `github` add what is known about the programs and the projects.
 7. `verdict` turns the signals (`rules`) and the missing parts into one of the three answers, and `render` writes it.
 
+## Publish a version
+
+1. Change the number in `pyproject.toml`, `src/whatwillrun/__init__.py` and `.claude-plugin/plugin.json`, then run `uv lock`. A test compares them.
+2. In `CHANGELOG.md`, the title of the version must be its number and nothing else.
+3. Push the tag `v` followed by the number. The tests run again, then the release is made with the part of the changelog about it. Without that part, nothing is published.
+
 ## Rules I hold to
 
 - Nothing is ever run, and nothing is written on the disk.
