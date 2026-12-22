@@ -8,7 +8,10 @@ import struct
 import tarfile
 import zipfile
 import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
+from typing import Any
 
 from .fetch import decode
 
@@ -136,20 +139,32 @@ def read_member(data: bytes, name: str, password: str = "", limit: int = MAX_MEM
     try:
         if data[:2] == b"PK":
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                entry = next((i for i in archive.infolist() if _same(i.filename, wanted)), None)
+                entry = _find(archive.infolist(), wanted, "filename")
                 if entry is None or entry.file_size > limit:
                     return None
                 with archive.open(entry, pwd=password.encode() or None) as stream:
                     return stream.read(limit)
         with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-            for info in archive:
-                if info.isfile() and _same(info.name, wanted):
-                    stream = archive.extractfile(info) if info.size <= limit else None
-                    return stream.read(limit) if stream else None
+            found = _find((info for info in archive if info.isfile()), wanted, "name")
+            stream = archive.extractfile(found) if found and found.size <= limit else None
+            return stream.read(limit) if stream else None
     except (zipfile.BadZipFile, tarfile.TarError, OSError, EOFError, ValueError, RuntimeError, zlib.error):
         return None  # RuntimeError: a password is needed
-    return None
 
 
-def _same(name: str, wanted: str) -> bool:
-    return name.replace("\\", "/").removeprefix("./").lower() == wanted
+def find_member(data: bytes, name: str) -> Member | None:
+    return _find(list_archive(data), name.replace("\\", "/").strip("/").lower(), "name")
+
+
+def _find(entries: Iterable[Any], wanted: str, name: str) -> Any:
+    """The file that a script asks for. Its name can be shorter there, after `tar --strip-components`, or have
+    a star in place of a folder. Then only one file may match: with two, nobody knows which one would run."""
+    near = []
+    for entry in entries:
+        path = getattr(entry, name).replace("\\", "/").removeprefix("./").lower()
+        if path == wanted:
+            return entry
+        starred = "*" in wanted and path.count("/") == wanted.count("/") and fnmatchcase(path, wanted)
+        if starred or path.endswith("/" + wanted):
+            near.append(entry)
+    return near[0] if len(near) == 1 else None

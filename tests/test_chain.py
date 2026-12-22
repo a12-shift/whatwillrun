@@ -1,6 +1,7 @@
 import hashlib
 import io
 import zipfile
+from dataclasses import replace
 
 import pytest
 
@@ -105,6 +106,27 @@ def test_a_real_campaign_is_followed_to_the_end():
     }  # fmt: skip
     last = report.steps[-1]
     assert (last.member, last.reason) == ("1/1.exe", "archive_closed")
+
+
+class ShortMemory(FakeWeb):
+    """Keeps the start of a big file only, with the fingerprint of the whole, as the real one does."""
+
+    def get(self, url, *others, **named):
+        page = super().get(url, *others, **named)
+        return replace(page, data=page.data[:200]) if page.size > 1000 else page
+
+
+BIG_TOOL = "curl -L https://a.example/tool.zip -o t.zip && unzip t.zip && ./tool"
+
+
+def test_an_archive_too_big_to_be_opened_is_not_called_protected(monkeypatch):
+    pages = {"https://a.example/tool.zip": protected_zip("tool", b"\x7fELF" + b"\0" * 2000)}
+    report = Chain(ShortMemory(pages), Engines(), GitHub(FakeWeb())).follow(parse(BIG_TOOL))
+    assert (report.steps[-1].member, report.steps[-1].reason) == ("tool", "archive_too_big")
+    assert check(BIG_TOOL, pages).steps[-1].reason == "archive_closed"  # opened, but a password is needed
+
+    monkeypatch.setattr("whatwillrun.chain.MAX_MEMBER", 1000)
+    assert check(BIG_TOOL, pages).steps[-1].reason == "archive_too_big"
 
 
 def test_an_ordinary_installer():

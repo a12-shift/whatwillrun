@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not released)
+## 0.2.0
 
 - A program without any detection no longer counts as recognised when fewer than 10 people have sent it to VirusTotal, unless it comes from an established project. The installer of a real campaign got NOTHING FOUND this way.
 - "Known malware" now needs 5 of the 11 big engines, or 3 of them and a name shared by two companies. Engines of one company count once, and words that name nothing are ignored, with the list of [AVClass](https://github.com/malicialab/avclass). pe-sieve and restic no longer get STOP.
@@ -12,6 +12,7 @@
 - When VirusTotal has no key, no answer or no knowledge of a file, the free register of Team Cymru is asked. No account is needed.
 - A project with no command and no program to follow gets CHECK FIRST unless it is established: nothing was checked. The programs that its text offers with a link are followed too.
 - What a terminal answers in the README of a project is no longer read as a command, and neither is `curl … | sh` without an address. A line that could be run is still read, so that nothing can hide there.
+- Finds a file in an archive when the script gives its name without the folder, or with a star, as the installers of pnpm and Nix do. An archive that is only too big is no longer called protected.
 - Says when a project takes the name of a much better known one (with `--deep`).
 - Says when a program is signed with a certificate that its issuer has taken back.
 

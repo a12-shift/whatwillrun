@@ -250,6 +250,10 @@ REASONS = {
         "the archive is protected or of a kind that I do not open",
         "l'archive est protégée, ou d'un genre que je n'ouvre pas",
     ),
+    "archive_too_big": (
+        "the archive is too big for me to open",
+        "l'archive est trop grosse pour que je l'ouvre",
+    ),
     "package_not_opened": ("I did not open this package", "je n'ai pas ouvert ce paquet"),
     "page_not_script": (
         "the site answered with a web page instead of a script",

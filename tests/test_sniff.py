@@ -103,3 +103,21 @@ def test_a_broken_archive_is_not_an_error():
 def test_a_member_that_is_too_big_is_not_read():
     data = a_zip({"big": b"0" * 1000})
     assert read_member(data, "big", limit=100) is None
+
+
+@pytest.mark.parametrize("make", [a_zip, a_tar])
+def test_a_member_is_found_when_the_script_drops_its_folder(make):
+    """`tar --strip-components=1`, as the installer of pnpm does."""
+    data = make({"package/readme.txt": b"hi", "package/pnpm.exe": b"MZ"})
+    assert read_member(data, "pnpm.exe") == b"MZ"
+    two = make({"a/pnpm.exe": b"MZ1", "b/pnpm.exe": b"MZ2"})
+    assert read_member(two, "pnpm.exe") is None  # which one would run is not known
+    assert read_member(make({"a/pnpm.exe": b"MZ1", "pnpm.exe": b"MZ2"}), "pnpm.exe") == b"MZ2"
+
+
+@pytest.mark.parametrize("make", [a_zip, a_tar])
+def test_a_member_is_found_when_the_script_writes_a_star(make):
+    """`"$folder"/*/install`, as the installer of Nix does."""
+    data = make({"nix-2/lib/install": b"no", "nix-2/install": b"#!/bin/sh"})
+    assert read_member(data, "*/install") == b"#!/bin/sh"
+    assert read_member(make({"a/install": b"1", "b/install": b"2"}), "*/install") is None

@@ -21,7 +21,7 @@ from .pages import copied_commands, lure
 from .reputation import MalwareBazaar, Reputation, VirusTotal, Web, registry_share
 from .rules import check_address, scan_text
 from .shell import only_text
-from .sniff import ARCHIVES, file_kind, list_archive, read_member, script_language
+from .sniff import ARCHIVES, MAX_MEMBER, file_kind, find_member, list_archive, read_member, script_language
 from .target import Target, guess_language
 from .unwrap import open_blob
 from .values import HOLE, show
@@ -442,7 +442,10 @@ class Chain:
         if kind in ARCHIVES and step.member:
             inner = read_member(data, step.member, self.passwords.get(step.url, ""))
             if inner is None:
-                step.kind, step.reason = "archive", "archive_closed"
+                cut = len(data) < step.size  # only the start of a big file is kept
+                found = None if cut else find_member(data, step.member)
+                big = cut or (found is not None and found.size > MAX_MEMBER)
+                step.kind, step.reason = "archive", "archive_too_big" if big else "archive_closed"
                 self._reputation(step)
                 return
             data, name, step.size = inner, step.member, len(inner)
@@ -495,8 +498,8 @@ class Chain:
                                listing=step.listing or Listing())  # fmt: skip
             body = read_member(data, member.name)
             if body is None:
-                inner.reason = "archive_closed"
-                self._gap("archive_closed", inner, 0, member.name)
+                inner.reason = "archive_too_big" if member.size > MAX_MEMBER else "archive_closed"
+                self._gap(inner.reason, inner, 0, member.name)
                 continue
             inner.sha256 = hashlib.sha256(body).hexdigest()
             inner.member = ""
