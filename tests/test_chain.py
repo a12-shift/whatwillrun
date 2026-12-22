@@ -782,3 +782,45 @@ def test_what_is_unknown_is_shown_as_such():
 def test_an_evidence_that_says_nothing_is_left_out():
     report = check("Start-Process powershell -Verb RunAs -ArgumentList $args")
     assert [signal.evidence for signal in report.signals if signal.rule == "asks_admin"] == [""]
+
+
+def readme(text, name="o/r", **owner):
+    return established(name, **owner) | {f"https://api.github.com/repos/{name}/readme": text}
+
+
+def test_a_repository_with_nothing_to_follow_was_not_checked():
+    """A real one only had a text that sends to a site: "I followed every step" was not true."""
+    report = check("https://github.com/o/r", readme("Visit https://a.example/download", followers=0))
+    assert report.answer == "check"
+    assert [gap.reason for gap in report.gaps] == ["nothing_to_follow"]
+    assert check("https://github.com/o/r", readme("A library.")).answer == "nothing_found"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "[**Download**](https://a.example/files/Setup.exe)",
+        '<a href="https://a.example/files/Setup.exe"><img src="https://a.example/button.png"></a>',
+        "Get it here: https://a.example/files/Setup.exe.",
+    ],
+)
+def test_a_program_that_the_text_of_a_project_offers(link):
+    pages = readme(link, followers=0) | {"https://a.example/files/Setup.exe": b"MZ" + bytes(300)}
+    report = check("https://github.com/o/r", pages, Engines("unknown"))
+    assert [(step.kind, step.name) for step in report.steps[1:]] == [("program", "Setup.exe")]
+    assert "installed" in report.steps[1].flags
+    assert (report.answer, report.gaps) == ("check", [])
+
+
+def test_a_site_where_anyone_can_drop_a_file_in_the_text_of_a_project():
+    report = check(
+        "https://github.com/o/r", readme("[Download](https://www.mediafire.com/file/abc/x)", followers=0)
+    )
+    assert "file_drop" in rules(report)
+
+
+def test_links_that_are_not_programs_to_run():
+    text = "https://github.com/o/r/archive/refs/heads/main.zip https://a.example/logo.png https://a.example/guide"
+    assert len(check("https://github.com/o/r", readme(text, followers=0)).steps) == 1
+    known = readme("https://a.example/Setup.exe")
+    assert len(check("https://github.com/o/r", known).steps) == 1  # its releases are already followed

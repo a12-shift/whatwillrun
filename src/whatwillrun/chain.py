@@ -102,6 +102,13 @@ class Chain:
         for asset in assets[:3]:
             if (asset.url, "") not in self.done:
                 self._run(Event("execute", 0, url=asset.url, flags=frozenset({"installed"})), step)
+        if step.project and step.project.established:
+            return
+        for link in self.github.downloads(target.value)[:3]:
+            if (link, "") not in self.done:
+                self._run(Event("execute", 0, url=link, flags=frozenset({"installed"})), step)
+        if len(self.report.steps) == 1:
+            self.report.gaps.append(Gap("nothing_to_follow", step.number))
 
     def _file(self, target: Target) -> None:
         path = Path(target.value).expanduser()

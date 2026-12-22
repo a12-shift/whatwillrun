@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from .reputation import Web
+from .rules import is_file_drop
 from .target import guess_language, parse
 
 API = "https://api.github.com"
@@ -19,6 +20,9 @@ _ASSET = re.compile(
 _RUNS = re.compile(
     r"(?im)\|\s*(sudo\s+)?(\w*sh|iex|python3?|invoke-expression)\b|^\s*(PS[^>\n]*>\s*)?(iex|irm|iwr|curl|wget|"
     r"mshta|powershell|bash|sh|\./|\.\\)|\b(git clone|npx|npm (i|install)|pip install|uvx)\b"
+)
+_PROGRAMS = (
+    r"(?i)\.(exe|msi|msix|zip|7z|rar|dmg|pkg|deb|rpm|appimage|apk|jar|bat|cmd|ps1|sh|vsix|tar\.\w+|tgz)$"
 )
 _OTHER_LANGUAGES = {
     "python", "py", "js", "javascript", "ts", "typescript", "json", "yaml", "yml", "toml", "html", "css",
@@ -167,8 +171,7 @@ class GitHub:
 
     def published(self, repository: str) -> list[Asset]:
         """The files of the last release that people would open."""
-        endings = r"(?i)\.(exe|msi|msix|zip|7z|rar|dmg|pkg|deb|rpm|appimage|apk|jar|bat|cmd|ps1|sh|vsix|tar\.\w+|tgz)$"
-        return [asset for asset in self._assets(repository, "latest") if re.search(endings, asset.name)]
+        return [asset for asset in self._assets(repository, "latest") if re.search(_PROGRAMS, asset.name)]
 
     def project(self, repository: str) -> Project:
         data, error = self._json(f"/repos/{repository}")
@@ -186,10 +189,24 @@ class GitHub:
             fork_of=str((data.get("parent") or {}).get("full_name", "")),
         )
 
+    def readme(self, repository: str) -> str:
+        return self._ask(f"/repos/{repository}/readme", "application/vnd.github.raw+json")[0] or ""
+
     def commands(self, repository: str) -> list[Command]:
         """The commands that the README asks to run."""
-        text, _ = self._ask(f"/repos/{repository}/readme", "application/vnd.github.raw+json")
-        return readme_commands(text or "")
+        return readme_commands(self.readme(repository))
+
+    def downloads(self, repository: str) -> list[str]:
+        """The programs that the README offers with a link, outside of the releases."""
+        links = re.findall(r"https?://[^\s)\]}\"'<>|\\`]+", self.readme(repository))
+        links = [link.rstrip(".,;:!*_") for link in links]
+        return list(dict.fromkeys(link for link in links if _offered(link)))
+
+
+def _offered(link: str) -> bool:
+    if re.search(r"(?i)^https://github\.com/[^/]+/[^/]+/(archive|raw|blob)/", link):
+        return False
+    return is_file_drop(link) or bool(re.search(_PROGRAMS, link.split("?")[0].split("#")[0]))
 
 
 def _login(item: dict[str, Any]) -> str:

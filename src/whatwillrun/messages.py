@@ -191,6 +191,10 @@ RULES = {
 
 # Why something could not be read or recognised.
 REASONS = {
+    "nothing_to_follow": (
+        "I found no command and no program to follow here, so I have checked nothing",
+        "je n'ai trouvé ici ni commande ni programme à suivre, donc je n'ai rien contrôlé",
+    ),
     "unknown_address": (
         "its address is only known when the script runs",
         "son adresse n'est connue qu'au moment où le script tourne",

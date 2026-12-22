@@ -144,6 +144,13 @@ def scan_text(text: str) -> list[tuple[str, int, str]]:
     return found
 
 
+def is_file_drop(url: str) -> bool:
+    try:
+        return bool(_FILE_DROPS.match(urlsplit(url).hostname or ""))
+    except ValueError:
+        return False
+
+
 def check_address(url: str) -> list[tuple[str, str]]:
     """What an address says by itself: (rule, evidence)."""
     try:

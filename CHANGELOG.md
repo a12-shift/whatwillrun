@@ -6,6 +6,8 @@
 - "Known malware" now needs 5 of the 11 big engines, or 3 of them and a name shared by two companies. Engines of one company count once, and words that name nothing are ignored, with the list of [AVClass](https://github.com/malicialab/avclass). pe-sieve and restic no longer get STOP.
 - `--deep` looks closer at what is reported: whether the big engines agree, whether the name they give is the one of the project, and whether the file was published by the account that published the older ones. It can lift a STOP that has an explanation, and then answers CHECK FIRST. What is written in a script is never lifted.
 - When VirusTotal has no key, no answer or no knowledge of a file, the free register of Team Cymru is asked. No account is needed.
+- A project with no command and no program to follow gets CHECK FIRST unless it is established: nothing was checked. The programs that its text offers with a link are followed too.
+- Says when a project takes the name of a much better known one (with `--deep`).
 - Says when a program is signed with a certificate that its issuer has taken back.
 
 ## 0.1.0
