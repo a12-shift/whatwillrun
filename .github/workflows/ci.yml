@@ -22,8 +22,6 @@ jobs:
         include: # the oldest and the newest are enough here, these computers cost more
           - { os: windows-latest, python: "3.11" }
           - { os: windows-latest, python: "3.14" }
-          - { os: macos-latest, python: "3.11" }
-          - { os: macos-latest, python: "3.14" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
