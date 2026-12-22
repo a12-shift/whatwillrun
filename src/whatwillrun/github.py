@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from .reputation import Web
 from .rules import is_file_drop
@@ -168,6 +168,17 @@ class GitHub:
                 if same and count >= max(100, 10 * stars):
                     return f"{name} ({count})"
         return ""
+
+    def had(self, repository: str, folder: str, date: datetime) -> bool:
+        """True when this folder already existed on that day."""
+        text, _ = self._ask(
+            f"/repos/{repository}/commits?path={quote(folder)}&per_page=1&until={date:%Y-%m-%d}T00:00:00Z"
+        )
+        try:
+            commits = json.loads(text or "[]")
+        except ValueError:
+            return False
+        return isinstance(commits, list) and bool(commits)
 
     def published(self, repository: str) -> list[Asset]:
         """The files of the last release that people would open."""

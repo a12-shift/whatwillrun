@@ -8,6 +8,7 @@ import os
 import sys
 
 from . import __version__
+from .catalog import Winget
 from .chain import Chain
 from .deep import study
 from .fetch import Fetcher
@@ -71,7 +72,7 @@ def check(target: Target, offline: bool = False, web: Web | None = None, deep: b
     virustotal = VirusTotal(web, keys.get("VT_API_KEY") or keys.get("VIRUSTOTAL_API_KEY") or "")
     github = GitHub(web, keys.get("GITHUB_TOKEN") or keys.get("GH_TOKEN") or "")
     bazaar = MalwareBazaar(web, keys.get("ABUSECH_AUTH_KEY") or "")
-    report = Chain(web, virustotal, github, bazaar).follow(target)
+    report = Chain(web, virustotal, github, bazaar, Winget(web, github)).follow(target)
     if deep:
         study(report, github)
     return report

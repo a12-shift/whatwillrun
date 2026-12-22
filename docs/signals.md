@@ -61,6 +61,7 @@ Some honest installers do one of these. Few do two of different kinds.
 | `owner_without_history` | the GitHub account behind it has no followers and no other project | origin |
 | `new_hand` | was published by an account that had never published a file of this project | origin |
 | `detected` | is reported by several antivirus engines, without a precise name | reputation |
+| `disputed_sample` | is in the malware collection of MalwareBazaar, but it is also the very file that winget, the catalogue of Microsoft, distributes: a mistake, or an honest tool that an attacker used | reputation |
 | `revoked_certificate` | is signed with a certificate that its issuer has taken back | reputation |
 | `mines_coins` | mines cryptocurrency | abuse |
 
@@ -78,6 +79,7 @@ Common in honest installers, but good to know before you start.
 | `short_link` | is behind a shortened link | origin |
 | `page_for_browsers` | the site shows an ordinary page to browsers | evasion |
 | `better_known` | takes the name of a project that is much better known: make sure that this is the one you want | origin |
+| `other_fingerprint` | is not the file that winget, the catalogue of Microsoft, knows at this address: a new version, or a file that somebody replaced | origin |
 | `doubt` | is reported by one or two antivirus engines | reputation |
 | `never_seen` | has never been seen by VirusTotal | reputation |
 | `rarely_seen` | almost nobody has sent it to VirusTotal yet, so the silence of the antivirus engines proves nothing | reputation |

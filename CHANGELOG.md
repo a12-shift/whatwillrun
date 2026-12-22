@@ -7,6 +7,8 @@
 - `--deep` looks closer at what is reported: whether the big engines agree, whether the name they give is the one of the project, and whether the file was published by the account that published the older ones. It can lift a STOP that has an explanation, and then answers CHECK FIRST. What is written in a script is never lifted.
 - The silence of VirusTotal about an archive no longer counts when it saw nothing inside. A fake game with one detection out of 58 got NOTHING FOUND this way.
 - With a free key of abuse.ch (`ABUSECH_AUTH_KEY`), a program that MalwareBazaar has gets STOP, whatever VirusTotal says. `--deep` only lifts it when the name of the sample is the one of the project.
+- A program that nobody vouches for is looked up in the catalogue of winget. The very file that Microsoft lists, or a new file from the place where its publisher puts its programs, no longer gets CHECK FIRST for being rare. The package must have been in the catalogue for a year, and what an engine reports is never excused.
+- An official program that MalwareBazaar also has, such as 7-Zip 22.01, gets CHECK FIRST instead of STOP.
 - When VirusTotal has no key, no answer or no knowledge of a file, the free register of Team Cymru is asked. No account is needed.
 - A project with no command and no program to follow gets CHECK FIRST unless it is established: nothing was checked. The programs that its text offers with a link are followed too.
 - Says when a project takes the name of a much better known one (with `--deep`).

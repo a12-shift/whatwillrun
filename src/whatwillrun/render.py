@@ -127,6 +127,8 @@ class _Page:
                                           engines=found.engines))  # fmt: skip
         if step.confirmed:
             facts.append(self.text("in_bazaar"))
+        if step.vouched and step.listing and step.listing.state:
+            facts.append(self.text(f"listed_{step.listing.state}", package=safe(step.listing.package)))
         if step.member and step.url:
             facts.append(self.text("in_archive", name=safe(step.url.rsplit("/", 1)[-1], 60)))
         return facts
@@ -194,6 +196,10 @@ class _Page:
                 rows.append(f"  - {title}{colon}{self.speaker.reason(step.reason)}")
             elif step.kind in ("program", "archive") and unverified(step) and step.sha256:
                 rows.append(f"  - {title}{colon}{self._why_unverified(step)}")
+            elif step.kind in ("program", "archive") and step.listing and step.listing.state == "site":
+                rows.append(
+                    f"  - {title}{colon}{self.text('content_site', package=safe(step.listing.package))}"
+                )
             elif step.kind in ("program", "archive"):
                 trusted.append(safe(step.name, 60))
         for gap in self.report.gaps[:8]:
@@ -243,6 +249,8 @@ def to_json(report: Report) -> str:
             data["team_cymru"] = item.registry
         if item.sample:
             data["malware_bazaar"] = {"state": item.sample.state, "family": item.sample.family}
+        if item.listing:
+            data["winget"] = {"state": item.listing.state, "package": item.listing.package}
         if item.project:
             data["project"] = {"name": item.project.name, "stars": item.project.stars,
                                "created": item.project.created, "followers": item.project.followers,

@@ -183,6 +183,18 @@ RULES = {
     ),
     "doubt": ("is reported by one or two antivirus engines", "est signalé par un ou deux antivirus"),
     "never_seen": ("has never been seen by VirusTotal", "n'a jamais été vu par VirusTotal"),
+    "disputed_sample": (
+        "is in the malware collection of MalwareBazaar, but it is also the very file that winget, the catalogue of "
+        "Microsoft, distributes: a mistake, or an honest tool that an attacker used",
+        "est dans la collection de malwares de MalwareBazaar, mais c'est aussi exactement le fichier que distribue "
+        "winget, le catalogue de Microsoft : une erreur, ou un outil honnête dont un attaquant s'est servi",
+    ),
+    "other_fingerprint": (
+        "is not the file that winget, the catalogue of Microsoft, knows at this address: a new version, or a "
+        "file that somebody replaced",
+        "n'est pas le fichier que winget, le catalogue de Microsoft, connaît à cette adresse : une nouvelle "
+        "version, ou un fichier que quelqu'un a remplacé",
+    ),
     "rarely_seen": (
         "almost nobody has sent it to VirusTotal yet, so the silence of the antivirus engines proves nothing",
         "presque personne ne l'a encore envoyé à VirusTotal, donc le silence des antivirus ne prouve rien",
@@ -299,8 +311,8 @@ CONCLUSIONS = {
 
 FACTS = {
     "sample": (
-        "MalwareBazaar, which only keeps confirmed malware, has this very file{sample}",
-        "MalwareBazaar, qui ne garde que des malwares confirmés, a exactement ce fichier{sample}",
+        "MalwareBazaar, a collection of malware, has this very file{sample}",
+        "MalwareBazaar, une collection de malwares, a exactement ce fichier{sample}",
     ),
     "agree": (
         "big antivirus engines that report it: {major} out of 11{family}",
@@ -410,6 +422,12 @@ TEXTS = {
         "VirusTotal n'a pas pu regarder dans cette archive, donc le silence des antivirus ne prouve rien : "
         "https://www.virustotal.com/gui/file/{sha256}",
     ),
+    "content_site": (
+        "I neither opened nor ran it, and almost nobody has examined it yet. It comes from the place where winget, "
+        "the catalogue of Microsoft, takes {package}. If that place was hacked, I cannot see it.",
+        "je ne l'ai ni ouvert ni lancé, et presque personne ne l'a encore examiné. Il vient de l'endroit où winget, "
+        "le catalogue de Microsoft, prend {package}. Si cet endroit a été piraté, je ne peux pas le voir.",
+    ),
     "content_trusted": (
         "{names}: I neither opened nor ran it. I only compared its fingerprint.",
         "{names} : je ne l'ai ni ouvert ni lancé. J'ai seulement comparé son empreinte.",
@@ -424,6 +442,8 @@ TEXTS = {
     ),
     "bad_key": ("VirusTotal refused the key.", "VirusTotal a refusé la clé."),
     "bazaar_bad_key": ("MalwareBazaar refused the key.", "MalwareBazaar a refusé la clé."),
+    "listed_file": ("the very file of winget ({package})", "exactement le fichier de winget ({package})"),
+    "listed_site": ("from the same place as winget ({package})", "du même endroit que winget ({package})"),
     "in_bazaar": ("known to MalwareBazaar", "connu de MalwareBazaar"),
     "github_limited": (
         "GitHub limits the number of questions: set GITHUB_TOKEN or try again in an hour.",

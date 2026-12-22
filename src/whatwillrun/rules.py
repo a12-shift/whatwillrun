@@ -69,6 +69,7 @@ RULES: dict[str, Rule] = {
     "owner_without_history": Rule(SERIOUS, "origin"),
     "new_hand": Rule(SERIOUS, "origin"),
     "detected": Rule(SERIOUS, "reputation"),
+    "disputed_sample": Rule(SERIOUS, "reputation"),
     "revoked_certificate": Rule(SERIOUS, "reputation"),
     "mines_coins": Rule(SERIOUS, "abuse"),
     # Worth knowing, common in honest installers.
@@ -80,6 +81,7 @@ RULES: dict[str, Rule] = {
     "short_link": Rule(NOTE, "origin"),
     "page_for_browsers": Rule(NOTE, "evasion"),
     "better_known": Rule(NOTE, "origin"),
+    "other_fingerprint": Rule(NOTE, "origin"),
     "doubt": Rule(NOTE, "reputation"),
     "never_seen": Rule(NOTE, "reputation"),
     "rarely_seen": Rule(NOTE, "reputation"),

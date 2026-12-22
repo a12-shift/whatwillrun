@@ -83,10 +83,11 @@ BAZAAR = "https://mb-api.abuse.ch/api/v1/"
 
 @dataclass(frozen=True)
 class Sample:
-    """What MalwareBazaar answers. It only keeps confirmed malware, so knowing a file is enough."""
+    """What MalwareBazaar answers. It keeps samples of malware, and a few official programs by mistake."""
 
     state: str  # malware, unknown, no_key, bad_key, offline or no_answer
     family: str = ""
+    name: str = ""  # the name that the file had
 
 
 class MalwareBazaar:
@@ -109,7 +110,7 @@ class MalwareBazaar:
                 return Sample("unknown")
             found = answer["data"][0]
             if found["sha256_hash"] == fingerprint:
-                return Sample("malware", str(found.get("signature") or ""))
+                return Sample("malware", str(found.get("signature") or ""), str(found.get("file_name") or ""))
         except (ValueError, KeyError, IndexError, TypeError):
             pass
         return Sample("no_answer")

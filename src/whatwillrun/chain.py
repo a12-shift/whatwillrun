@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from . import languages
+from .catalog import Listing, Winget
 from .fetch import Fetched, decode
 from .github import Asset, GitHub, Project
 from .model import SHARE_DETECTED, SHARE_MALWARE, SOURCES, Gap, Report, Signal, Step
@@ -31,6 +32,7 @@ MAX_DEPTH = 6
 MAX_READS = 40
 MAX_SECONDS = 90
 MAX_LOOKUPS = 6
+MAX_LISTINGS = 4  # programs looked up in the catalogue of winget
 MAX_ELSEWHERE = 4  # steps followed in the code that this computer would not reach
 BIG = 4_000_000  # above this size, the fingerprint given by GitHub is used instead of a download
 _DOWNLOADERS = (
@@ -51,13 +53,15 @@ _PROGRAM_NAME = re.compile(
 
 
 class Chain:
-    def __init__(self, web: Web, virustotal: VirusTotal, github: GitHub, bazaar: MalwareBazaar | None = None):
-        self.web, self.virustotal, self.github, self.bazaar = web, virustotal, github, bazaar
+    def __init__(self, web: Web, virustotal: VirusTotal, github: GitHub, bazaar: MalwareBazaar | None = None,
+                 winget: Winget | None = None):  # fmt: skip
+        self.web, self.virustotal, self.github = web, virustotal, github
+        self.bazaar, self.winget = bazaar, winget
         self.report = Report("")
         self.done: dict[tuple[str, str], Step] = {}
         self.passwords: dict[str, str] = {}
         self.projects: dict[str, Project] = {}
-        self.reads = self.lookups = self.elsewhere = 0
+        self.reads = self.lookups = self.listings = self.elsewhere = 0
         self.deadline = 0.0
 
     def follow(self, target: Target) -> Report:
@@ -487,7 +491,8 @@ class Chain:
             m for m in list_archive(data) if _PROGRAM_NAME.search(m.name) or script_language("", m.name)
         ]
         for member in members[:5]:
-            inner = self._step("program", step, name=member.name, member=member.name, size=member.size)
+            inner = self._step("program", step, name=member.name, member=member.name, size=member.size,
+                               listing=step.listing or Listing())  # fmt: skip
             body = read_member(data, member.name)
             if body is None:
                 inner.reason = "archive_closed"
@@ -543,14 +548,17 @@ class Chain:
         found = step.reputation
         if self.bazaar and found.state != "malware":
             step.sample = self.bazaar.look_up(step.sha256)
-            if step.confirmed:
-                name = step.sample.family
-                self._signal("known_malware", step, 0, f"{name} (MalwareBazaar)" if name else "MalwareBazaar")
         if not step.confirmed and found.state not in ("malware", "detected", "doubt", "clean"):
             step.registry = registry_share(self.web, step.sha256)
             rule = "known_malware" if step.registry >= SHARE_MALWARE else "detected"
             if step.registry >= SHARE_DETECTED:
                 self._signal(rule, step, 0, f"{step.registry} % (Team Cymru)")
+        self._catalog(step)
+        if step.confirmed and step.sample:
+            # The collection also has official programs, sent there by mistake or because an attacker used them.
+            official = step.listing is not None and step.listing.state == "file"
+            name = f"{step.sample.family} (MalwareBazaar)" if step.sample.family else "MalwareBazaar"
+            self._signal("disputed_sample" if official else "known_malware", step, 0, name)
         detections = f"{found.malicious}/{found.engines} {found.family}".strip()
         if found.state == "malware":
             self._signal("known_malware", step, 0, detections)
@@ -560,13 +568,27 @@ class Chain:
             self._signal("doubt", step, 0, detections)
         elif found.state == "unknown":
             self._signal("never_seen", step, 0, step.sha256)
-        if found.state in ("clean", "doubt") and not step.known_source:
+        if found.state in ("clean", "doubt") and not step.vouched:
             if found.sources < SOURCES:
                 self._signal("rarely_seen", step, 0, f"{found.sources}")
             if found.closed:
                 self._signal("closed_archive", step, 0, step.sha256)
         if found.revoked:
             self._signal("revoked_certificate", step, 0, step.sha256)
+
+    def _catalog(self, step: Step) -> None:
+        """Ask winget about a program that no engine reports and that nobody vouches for."""
+        found = step.reputation or Reputation("")
+        reported = step.registry >= SHARE_DETECTED or found.state in ("malware", "detected")
+        if self.winget is None or step.listing or step.member or reported or step.verified:
+            return
+        if self.listings >= MAX_LISTINGS:
+            return
+        self.listings += 1
+        names = (*found.names, step.sample.name if step.sample else "", *step.contacts[:1])
+        step.listing = self.winget.look_up(step.url, step.name, step.sha256, names)
+        if step.listing.state == "changed":
+            self._signal("other_fingerprint", step, 0, step.listing.package)
 
     def _combine(self) -> None:
         """Signs that mean more together, or in a certain place."""
