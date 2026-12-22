@@ -7,10 +7,12 @@
     python bench/run.py files         170 fingerprints of programs, with VirusTotal and MalwareBazaar
     python bench/run.py archives      the same on 80 archives, drawn after the rule on closed archives
     python bench/run.py windows       100 installers and 100 recent malware, without any key, about a minute
+    python bench/run.py keys          the first three lists together, with VirusTotal and MalwareBazaar
 
-With --cache FOLDER, the answers of the sites are kept there and used again the next time. For `files` and
-`archives` it is required, and `windows` then uses the keys too: a free key gives 4 answers a minute, so the
-first time takes 45, 20 and 50 minutes. No file is downloaded.
+With --cache FOLDER, the answers of the sites are kept there and used again the next time. For `files`,
+`archives` and `keys` it is required, and `windows` then uses the keys too: a free key gives 4 answers a
+minute, so the first time takes up to 50 minutes. No file is downloaded, except by `keys`, which reads the
+programs in memory to know their fingerprint, as the tool does.
 
 VirusTotal is not asked by the others: programs are counted as reached, and their fingerprint as known, so
 that the result does not depend on a key. Set GITHUB_TOKEN to avoid the limit of 60 questions an hour.
@@ -103,27 +105,63 @@ def later(cache=None):
     return installers(cache, "later.txt")
 
 
-def installers(cache=None, file="installers.txt"):
-    rows = [row.split(" | ", 1) for row in (HERE / file).read_text(encoding="utf-8").splitlines()
+def commands(file):
+    return [row.split(" | ", 1) for row in (HERE / file).read_text(encoding="utf-8").splitlines()
             if row and not row.startswith("#")]  # fmt: skip
 
+
+def describe(name, report, seconds):
+    steps = [s for s in report.steps if not s.elsewhere and not missing_variant(s, report)]
+    missed = [f"{show(step.name)}: {step.reason}" for step in steps if step.reason not in REACHED]
+    return {
+        "name": name,
+        "answer": report.answer,
+        "steps": len(steps),
+        "followed": len(steps) - len(missed),
+        "missed": missed + [f"line {gap.line}: {gap.reason}" for gap in report.gaps],
+        "signals": sorted({signal.rule for signal in report.reasons}),
+        "seconds": round(seconds, 1),
+    }
+
+
+def installers(cache=None, file="installers.txt"):
     def one(row):
         web = Light(timeout=8, max_seconds=10)
         report, seconds = follow(row[1], Remembered(web, cache) if cache else web)
-        steps = [s for s in report.steps if not s.elsewhere and not missing_variant(s, report)]
-        missed = [f"{show(step.name)}: {step.reason}" for step in steps if step.reason not in REACHED]
-        only_size = report.answer == "check" and not missed and not report.gaps and not report.reasons
-        return {
-            "name": row[0],
-            "answer": "nothing_found" if only_size else report.answer,
-            "steps": len(steps),
-            "followed": len(steps) - len(missed),
-            "missed": missed + [f"line {gap.line}: {gap.reason}" for gap in report.gaps],
-            "signals": sorted({signal.rule for signal in report.reasons}),
-            "seconds": round(seconds, 1),
-        }
+        result = describe(row[0], report, seconds)
+        if report.answer == "check" and not result["missed"] and not report.reasons:
+            result["answer"] = "nothing_found"  # only the size of a program was in the way
+        return result
 
     with ThreadPoolExecutor(12) as pool:
+        return list(pool.map(one, commands(file)))
+
+
+def keys(cache=None):
+    """The 103 install commands as somebody who has the two free keys sees them."""
+    if cache is None:
+        sys.exit("--cache is required: a free key of VirusTotal only gives 4 answers a minute")
+    saved = Saved(cache)
+
+    def one(row):
+        started = time.monotonic()
+        web = Fetcher()
+        github = GitHub(web, os.environ.get("GITHUB_TOKEN", ""))
+        engines = VirusTotal(saved, os.environ.get("VT_API_KEY", "saved"))
+        bazaar = MalwareBazaar(saved, os.environ.get("ABUSECH_AUTH_KEY", "saved"))
+        report = Chain(web, engines, github, bazaar, Winget(web, github)).follow(parse(row[1]))
+        return describe(row[0], report, time.monotonic() - started) | {
+            "programs": [
+                {"name": show(step.name), "sha256": step.sha256, "reason": step.reason,
+                 "winget": step.listing.state if step.listing else "",
+                 **({"state": step.reputation.state, "malicious": step.reputation.malicious,
+                     "sources": step.reputation.sources} if step.reputation else {})}
+                for step in report.steps if step.kind in ("program", "archive")
+            ]
+        }  # fmt: skip
+
+    rows = [row for file in ("installers.txt", "fresh.txt", "later.txt") for row in commands(file)]
+    with ThreadPoolExecutor(6) as pool:
         return list(pool.map(one, rows))
 
 
@@ -279,7 +317,7 @@ def show_files(results):
 
 
 LISTS = {"installers": installers, "fresh": fresh, "later": later, "attacks": attacks, "files": files,
-         "archives": archives, "windows": windows}  # fmt: skip
+         "archives": archives, "windows": windows, "keys": keys}  # fmt: skip
 
 
 def main():
