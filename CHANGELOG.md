@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2
+
+**Risky without being malware**
+
+- The second answer, what a tool costs even when it steals nothing, is no longer only about cheats and drivers. It also covers activators and cracks, programs that use your accounts against the rules of a service, and apps that lend your connection. Claude says so after reading, and each has its own warning.
+- Words are not acts. A program that replaces words was presented as a game cheat, because its table held the word "aimbot". When only words point to such a tool, the answer now says "to be confirmed".
+- Claude can say, after reading the place, that these words are there for another reason. The label goes away, the answer stays the same, and the plugin notes a lesson so that the rule gets better.
+
 ## 0.4.1
 
 **A panel that is quick to read**

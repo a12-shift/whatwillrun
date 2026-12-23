@@ -51,7 +51,7 @@ C'est un plugin pour [Claude Code](https://code.claude.com/docs/fr/overview), li
 | Un lien ou un mail | Les noms imités, les listes de sites dangereux, l'âge et le propriétaire du site, ce que la page demande, et si le fichier promis est vraiment là. La page est lue, jamais ouverte dans un navigateur |
 | Une commande | Chaque script qu'elle va chercher, jusqu'au dernier programme |
 | Un projet, un paquet, une extension, une skill, un serveur MCP | Ce qui se lance à l'installation, les ordres cachés pour une IA, les noms qui en copient un autre, les droits demandés, un retrait éventuel par le magasin |
-| Un cheat, un spoofer, un pilote | S'il vole quelque chose et, à part, [ce qu'il fait à votre ordinateur](#cheats-spoofers-et-pilotes) |
+| Un outil risqué même sans virus : un activateur, un pilote, une application qui partage votre connexion, un cheat | S'il vole quelque chose et, à part, [ce qu'il vous coûte quand même](#risqué-sans-être-un-malware) |
 
 ### La route
 
@@ -77,14 +77,14 @@ Le panneau montre d'abord ce qui compte : en rouge ce qui ne va pas, en orange c
 
 Partout, la route entière est gardée dans une page, `report.html`, avec les preuves et la liste de ce qui a quitté votre ordinateur. Le panneau reste après un `/clear`, et `/route` le rouvre.
 
-### Cheats, spoofers et pilotes
+### Risqué sans être un malware
 
-C'est en cherchant ce genre d'outils qu'on attrape des voleurs de mots de passe. Ils sont donc vérifiés comme le reste, sans leçon de morale. Vous recevez deux réponses, jamais mélangées :
+Certains outils ne volent rien et vous coûtent quand même quelque chose : un activateur, une application qui prête votre connexion à des inconnus, un programme qui contourne les limites d'un service avec vos comptes, un chargeur de pilotes, un cheat. Des voleurs de mots de passe s'y cachent souvent, ils sont donc vérifiés comme le reste, sans leçon de morale. Vous recevez deux réponses, jamais mélangées :
 
 - **Est-ce un malware ?** Oui, aucun signe, ou pas tranché, avec les preuves. Une partie que personne n'a pu lire laisse la réponse à À VÉRIFIER.
-- **Que fait-il à l'ordinateur ?** Un pilote qui a tous les droits, un antivirus, Secure Boot ou un TPM coupés, des numéros de série changés.
+- **Que fait-il quand même ?** Une protection de Windows coupée, un pilote qui a tous les droits, des numéros de série changés, un compte que le service peut fermer.
 
-Un cheat qui ne vole rien ne reçoit quand même jamais RIEN TROUVÉ : il peut vous faire bannir et laisse l'ordinateur moins protégé. Le plugin n'aide ni à l'installer ni à contourner un anti-triche, et [rien de ce qu'il apprend](#il-apprend) ne peut adoucir cette réponse.
+Un tel outil ne reçoit jamais RIEN TROUVÉ, même s'il ne vole rien. Le plugin n'aide pas à l'installer, et [rien de ce qu'il apprend](#il-apprend) ne peut adoucir cette réponse. Quand seuls des mots le désignent, la réponse dit « à confirmer », car un filtre ou une traduction peut contenir les mêmes mots.
 
 ### Il apprend
 
@@ -126,7 +126,7 @@ Il ne faut pas croire un outil de sécurité sur parole. Voici comment contrôle
 - **Vérifiez d'où viennent les fichiers.** Les versions sont fabriquées par GitHub Actions à partir du code public, jamais sur mon ordinateur, et signées : `gh attestation verify whatwillrun-*.whl -R a12-shift/whatwillrun`. [PyPI](https://pypi.org/project/whatwillrun/#files) montre la même preuve.
 - **Rien ne change dans votre dos.** Les bibliothèques, les outils d'analyse et les actions GitHub sont fixés à une version exacte, avec une empreinte.
 - **Lisez l'avis d'un autre outil.** Celui de Cisco relit les skills après chaque changement, et [ses constats sont expliqués un par un](SECURITY.md#what-another-scanner-says) (en anglais).
-- **Regardez les contrôles automatiques** : plus de 1 200 tests sous Windows, macOS et Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), et un contrôle qui refuse une version dont les réponses sur les cheats et les pilotes seraient devenues plus douces.
+- **Regardez les contrôles automatiques** : plus de 1 200 tests sous Windows, macOS et Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), et un contrôle qui refuse une version dont les réponses sur les [outils risqués](#risqué-sans-être-un-malware) seraient devenues plus douces.
 
 Ce qu'il lance, ce qu'il écrit et ce que je considère comme une faille sont dans [SECURITY.md](SECURITY.md) (en anglais).
 

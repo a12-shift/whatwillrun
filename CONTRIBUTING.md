@@ -35,7 +35,7 @@ To try the plugin from your copy: `claude --plugin-dir .`, then `/whatwillrun:se
 
 - `route/case.py` holds a check: its steps, what they found, what is missing. It is written on the disk after each step, for the panel and the report.
 - `route/files.py`, `projects.py`, `links.py` and `commands.py` choose the steps for each kind of target. `rules.py` weighs what they found.
-- `route/nature.py` keeps malware apart from what a cheat, a spoofer or a driver does by nature. `route/setup.py` is the first route, the one of `/whatwillrun:setup`.
+- `route/nature.py` keeps malware apart from what a tool does by nature: an activator, a driver loader, a cheat. `route/setup.py` is the first route, the one of `/whatwillrun:setup`.
 - `route/tools.py` installs the analysis tools of `references/tools.json`. A new version needs its new fingerprints, and a look at what changed.
 - `route/learning.py` remembers the checks, notes the lessons and keeps the learned rules. A lesson never makes an answer softer, and a test checks it. [improving.md](skills/whatwillrun/references/improving.md) says how a lesson becomes a correction.
 - `hooks/register.tsx` draws the panel, and `route/report.py` the page. `claude plugin validate .` and `claude plugin test .` check the panel.
@@ -51,6 +51,6 @@ To try the plugin from your copy: `claude --plugin-dir .`, then `/whatwillrun:se
 - What is checked is never run. The package in `src` starts nothing and writes nothing on the disk; the plugin only starts the tools of its list, git, gh and the antivirus of the system, and never sends a file.
 - What could not be followed is said. A gap is not a detail: it forbids NOTHING FOUND.
 - A new signal comes with an attack that needs it, in `bench/attacks.py` or in the tests, and must not give STOP to any installer of `bench/installers.txt`.
-- A correction never makes an answer softer about an attack, a cheat, a spoofer or a driver. `tests/test_route_nature.py` only grows, and the one of the last version runs against the new code.
+- A correction never makes an answer softer about an attack or a tool that is risky by nature. `tests/test_route_nature.py` only grows, and the one of the last version runs against the new code.
 - No real malware in the repository. Copies use `.example` addresses and empty programs.
 - Every sentence exists in English and French, in `messages.py`, and is understandable without knowing the field.

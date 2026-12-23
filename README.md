@@ -51,7 +51,7 @@ It is a plugin for [Claude Code](https://code.claude.com/docs/en/overview), free
 | A link or a mail | Imitated names, lists of dangerous sites, age and owner of the site, what the page asks for, and whether the promised file is really there. The page is read, never opened in a browser |
 | A command | Every script that it fetches, down to the last program |
 | A project, a package, an extension, a skill, an MCP server | What runs at installation, hidden orders for an AI, names that copy another one, the rights it asks for, whether the store has removed it |
-| A cheat, a spoofer, a driver | Whether it steals, and separately [what it does to your computer](#cheats-spoofers-and-drivers) |
+| A tool that is risky even without a virus: an activator, a driver, an app that shares your connection, a cheat | Whether it steals, and separately [what it costs you anyway](#risky-without-being-malware) |
 
 ### The route
 
@@ -77,14 +77,14 @@ The panel shows what matters first: in red what is wrong, in amber what is worth
 
 Everywhere, the whole route is kept as a page, `report.html`, with the evidence and the list of what left your computer. The panel stays after `/clear`, and `/route` brings it back.
 
-### Cheats, spoofers and drivers
+### Risky without being malware
 
-People get stealers by looking for these, so they are checked like anything else, without a lecture. You get two answers that are never mixed:
+Some tools steal nothing and still cost you something: an activator, an app that lends your connection to strangers, a program that gets around the limits of a service with your accounts, a driver loader, a game cheat. Stealers often hide in them, so they are checked like anything else, without a lecture. You get two answers that are never mixed:
 
 - **Is it malware?** Yes, no sign, or not settled, with the proofs. A part that nobody could read keeps the answer at CHECK FIRST.
-- **What does it do to the computer?** A driver with every right, an antivirus, Secure Boot or a TPM switched off, serial numbers changed.
+- **What does it do anyway?** A protection of Windows switched off, a driver with every right, serial numbers changed, an account that the service can close.
 
-A cheat that steals nothing is still never NOTHING FOUND: it can get you banned and leaves the computer weaker. The plugin does not help to install it or to get around an anti-cheat, and [nothing that it learns](#it-learns) can soften this answer.
+Such a tool is never NOTHING FOUND, even when it steals nothing. The plugin does not help to install it, and [nothing that it learns](#it-learns) can soften this answer. When only words point to it, the answer says "to be confirmed", because a filter or a translation can hold the same words.
 
 ### It learns
 
@@ -126,7 +126,7 @@ You should not trust a security tool because it says so. Here is how to check th
 - **Check where the files come from.** The releases are built by GitHub Actions from the public code, never on my computer, and signed: `gh attestation verify whatwillrun-*.whl -R a12-shift/whatwillrun`. [PyPI](https://pypi.org/project/whatwillrun/#files) shows the same proof.
 - **Nothing changes in your back.** The libraries, the analysis tools and the GitHub Actions are pinned to an exact version, with a fingerprint.
 - **Read what another scanner says.** The one of Cisco reads the skills after each change, and [its findings are explained one by one](SECURITY.md#what-another-scanner-says).
-- **Look at the automatic checks**: more than 1,200 tests on Windows, macOS and Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), and a job that refuses a version whose answers about cheats and drivers became softer.
+- **Look at the automatic checks**: more than 1,200 tests on Windows, macOS and Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), and a job that refuses a version whose answers about [risky tools](#risky-without-being-malware) became softer.
 
 What it starts, what it writes and what I count as a flaw are in [SECURITY.md](SECURITY.md).
 

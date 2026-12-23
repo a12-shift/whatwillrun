@@ -19,7 +19,7 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 - It refuses private addresses, checks the address it connects to, and stops after 5 redirections.
 - It limits the size, the time, the depth and the number of steps.
 - Everything that comes from outside is shown with its control characters written out.
-- A lesson makes an answer stricter, never softer. The tests of the last version about cheats, spoofers and drivers judge the new one.
+- A lesson makes an answer stricter, never softer. The tests of the last version about the tools that are risky by nature judge the new one.
 
 ## What the plugin does on your computer
 

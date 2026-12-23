@@ -49,7 +49,7 @@ jobs:
       - run: uv run ruff format --check .
 
   # A correction may make an answer stricter, never softer. The tests of the last version judge the new code, so
-  # that changing a test is not a way to soften what is said about cheats, spoofers and drivers.
+  # that changing a test is not a way to soften what is said about the tools that are risky by nature.
   never-softer:
     runs-on: ubuntu-latest
     timeout-minutes: 5
