@@ -19,17 +19,18 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 - It refuses private addresses, checks the address it connects to, and stops after 5 redirections.
 - It limits the size, the time, the depth and the number of steps.
 - Everything that comes from outside is shown with its control characters written out.
+- A published report is written by a stranger. Each of its values is checked before it is shown, the page has no script, and I read it before it goes on the site. Its answer never softens yours.
 - A lesson makes an answer stricter, never softer. The tests of the last version about the tools that are risky by nature judge the new one.
 
 ## What the plugin does on your computer
 
 | | |
 |---|---|
-| Starts | [uv](https://docs.astral.sh/uv/) and Python, the analysis tools of [tools.json](skills/whatwillrun/references/tools.json), git, gh, Microsoft Defender or ClamAV, and your browser to show a ticket, after your yes |
+| Starts | [uv](https://docs.astral.sh/uv/) and Python, the analysis tools of [tools.json](skills/whatwillrun/references/tools.json), git, gh, Microsoft Defender or ClamAV, and your browser to show a ticket or the public version of a report, after your yes |
 | Writes | In `~/.whatwillrun` only: the reports, the tools, the lessons. Its copies of the checked files are deleted at the end |
 | Reads | What you give it. When a rule is learned, some ordinary programs and scripts of your computer too, to refuse a rule that rings on them |
 | Sends | Fingerprints, names of sites and packages, and to VirusTotal the address of a link. Never a file. [Every site, and what it is told](skills/whatwillrun/references/network.md), and each report says what was told to whom |
-| The panel | Reads one file written by the check and draws it. It is told when a turn of Claude starts and ends, to say whether one of its steps is in progress, and keeps nothing of what is written there. It opens a page only when you press a button: the report, or a ticket that leads to GitHub |
+| The panel | Reads one file written by the check and draws it. It is told when a turn of Claude starts and ends, to say whether one of its steps is in progress, and keeps nothing of what is written there. It opens a page only when you press a button: the report, its public version, or a ticket that leads to GitHub |
 | Never | Runs what it checks, asks for administrator rights, starts with the computer, updates itself |
 
 ## Check a release

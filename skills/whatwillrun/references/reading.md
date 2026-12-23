@@ -4,6 +4,9 @@ Read only the part that fits. The raw answers of the tools are in the folder `ev
 
 ## A program (exe, dll, msi, sys)
 
+- `observed-*.json`: what sandboxes saw when they ran it, somewhere else: files, registry, sites, programs started. The best answer to "what will happen". A sandbox also notes what Windows does by itself, and a malware can stay quiet when it feels watched: nothing seen is not "nothing done".
+- `functions-*.txt`: the code around the signs that matter, in assembly, with the texts and the functions of Windows written beside. Ask the same questions as for a script: what is read, where it goes, what decides it. `check.py reverse` shows other places.
+- `setup-*.txt`: the plan of an Inno Setup installer: files, registry, programs started, what stays. What it carries is checked with the rest.
 - `programs.json`: name of the company, build path (`symbols`), imports. A build path such as `C:\Users\x\source\repos\Stealer` says more than the name of the file.
 - `capa-*.json`: what the code is able to do, with the address of each function. "Able to" is not "does": a backup tool also reads many files.
 - `floss-*.json`: texts that the program builds in memory. An address or a path that only appears there was hidden on purpose.
@@ -11,6 +14,21 @@ Read only the part that fits. The raw answers of the tools are in the folder `ev
 - Locked or compressed (VMProtect, Themida, Alcatraz, UPX): its real code was not read. The answer cannot be better than CHECK FIRST.
 - Made with PyInstaller: the names of its modules are listed with the file. `browser_cookie3`, `pynput`, `win32crypt`, `discord` in a tool that has nothing to do with them is a reason to stop.
 - A driver, or a program that loads one (kdmapper, WinRing0, iqvw64e.sys): it opens the heart of Windows to everybody, even without any theft. Say it.
+
+### Is it malware, and which kind?
+
+Look for the whole chain, not for one word. Each half alone is found in honest programs.
+
+| Kind | What shows it | Who does half of it honestly |
+|---|---|---|
+| Stealer | Reads the files of passwords, cookies, wallets or Discord, **and** sends or packs them | A browser, a password manager, a backup tool |
+| Remote control | Waits for orders from an address, runs them, sends back the answer | Remote support tools, that say so and ask |
+| Ransomware | Locks many files of the person, erases the copies of Windows, leaves a note | Archive and encryption tools |
+| Miner | An address of a mining pool, a wallet, a worker that hides when Task Manager opens | A mining program that says so |
+| Spy | Keyboard, screen or webcam, kept or sent, with no window that says it | Shortcut, recording and support tools |
+| Loader | Fetches a program from an address that is hidden or changes, then starts it, often in memory | An updater, from the address of its publisher |
+
+Hiding, switching an antivirus off and starting with Windows make each of these worse, and prove none of them.
 
 ## A cheat, a spoofer, a driver loader
 
@@ -34,7 +52,7 @@ A password written in the message or in the file name serves to hide the content
 ## A document or a mail
 
 - Office: macros that start on opening, a template loaded from an address, an old Equation object.
-- PDF: a button that leads outside is the usual trap, not the PDF itself. Check the address.
+- PDF: a button that leads outside is the usual trap, not the PDF itself. The step `leads` asks about the names of the sites, and opens none of them. When it leaves a doubt, check the whole address as a target of its own (`evidence/links.txt`), unless it was made for one person.
 - Mail: the name shown is free text. Compare the address of the sender, `Reply-To` and the results of SPF, DKIM and DMARC, then check the links and the attachments as targets of their own.
 
 ## A link

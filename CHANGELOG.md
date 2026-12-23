@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.5.0
+
+**Is it malware, and what will happen?**
+
+- The report starts with those two answers. The first one names the kind: a stealer, a remote control, a program that locks files, a miner, a spy, a loader. It gives the proofs, who else does the same thing honestly, and what nobody could read. The second one says in plain sentences what the program will do on your PC, and how it is known.
+- STOP now needs a harm that something shows. A young site, no signature or an unknown publisher are written apart, as the context. They ask for care, and no longer add up to STOP. A theft, a remote control or a trap do.
+
+**Each question gets its own answer**
+
+- "Does it look for passwords or accounts?" could be answered by "touches the protections: antivirus exclusion". Each of these is now a step of its own.
+- "No program that it can read", "nothing to open", "not in the first million", "not in the catalogue" and "never opened" said too little, or something false. The report now says what was looked at, what that means, and makes a difference between "nothing found" and "I could not look".
+
+**Further when a program resists**
+
+- When a program shows something serious, or is too long to be read whole, the instructions around the places that matter are read with [capstone](https://www.capstone-engine.org/). `check.py reverse` lets Claude follow any text or function of Windows through a program: two to five seconds for 75 MB.
+- With your own VirusTotal key, the report says what a program did in the sandboxes where others ran it. Nothing is sent: only the fingerprint is asked. On 120 files of the week, two sandboxes agreed against 17 of the 49 malware that they had run, and against none of the 26 honest programs. One sandbox alone is told, and does not weigh.
+- Installers made with Inno Setup are opened, with [innounp](https://github.com/jrathlev/InnoUnpacker-Windows-GUI). They were one honest installer out of six in my measures, and nobody looked inside. Their plan says what they copy, start and leave.
+- A program hidden inside another one is taken out and checked like the rest.
+- The texts of a big program are read to the end. The reading stopped after 400,000 of them, which cut 15 of 45 big honest programs.
+
+**Where a document leads**
+
+- The only malware that still got NOTHING FOUND in my measures was a PDF with a button. The sites to which a document or a mail leads are now compared with the lists of dangerous sites, the filters and the registers. A new one, a shortened address or a page that anybody can open, even on the site of Google, gives CHECK FIRST, with the name of the site. None of them is opened. A PDF inside a ZIP gets the same question.
+
+**Publish a report, if you want to**
+
+- At the end of a check, a button of the panel shows what the public version would hold: no name, no folder, nothing about your PC. You read it, and you send it yourself, as a ticket on GitHub. I read each report before it goes on [21a.fr](https://21a.fr/whatwillrun/rapports/). Documents, mails and personal links cannot be published.
+- "Has it been checked before?" now looks at your own checks and at the published reports. The list is downloaded whole, so nobody learns what you check. A good answer of somebody else never makes yours softer.
+
+**Harder to fool**
+
+Before its release, this version was read again line by line, only to prove it wrong. Each case that came out is now a test:
+
+- A decoy named `setup.bat.part`, beside `setup.bat` in an archive, kept the real script out of the check.
+- A broken shortcut, or a badly written link, stopped the reading of the ones that came after it.
+- A web page made for that could keep the check busy for many minutes.
+- A certificate taken back by Windows was only recognised in English and in French. The names of makers of drivers, which home-made certificates borrow, are now known too.
+
+**Also**
+
+- The report has the look of 21a.fr, light or dark.
+- A learned rule was refused when the file was too big, even when the rule was right. Files are now read up to 300 MB.
+- The name of a Windows account with a space in it was only half removed from a ticket. Folders outside of the one of the person, shared computers, mail addresses and links made for one person are now removed too.
+
 ## 0.4.3
 
 **Big installers in one to three minutes**

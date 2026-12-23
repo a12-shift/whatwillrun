@@ -17,7 +17,7 @@
 
 </div>
 
-You are about to open a file from Discord, install an extension or paste a command that a website gave you. Ask Claude "is this safe?" first. whatwillrun takes the thing apart **without running it**, shows you each step, and answers **STOP**, **CHECK FIRST** or **NOTHING FOUND**, with the reasons and what it could not check. It never says "safe".
+You are about to open a file from Discord, install an extension or paste a command that a website gave you. Ask Claude "is this safe?" first. whatwillrun takes the thing apart **without running it**, shows you each step, and answers **STOP**, **CHECK FIRST** or **NOTHING FOUND**. The report says whether it is malware, of which kind, what it would do on your PC, and what could not be checked. It never says "safe".
 
 It is a plugin for [Claude Code](https://code.claude.com/docs/en/overview), free and open source. For install commands, there is also [a command line tool](#without-claude) that needs no AI.
 
@@ -58,9 +58,9 @@ It is a plugin for [Claude Code](https://code.claude.com/docs/en/overview), free
 1. **Identify**: what it really is, whatever its name says.
 2. **Open**: archives, installers and documents are taken apart.
 3. **Already known?** Fingerprints and names are compared with public sources.
-4. **Read inside**: rules and tools read the content, then Claude reads the places that they point at.
+4. **Read inside**: rules and tools read the content, then Claude reads the places that they point at. When a program shows something serious, or is too long to be read whole, the route reads its instructions around the places that matter.
 5. **Where it comes from**: who publishes it, since when, and whether this is the real one.
-6. **Judge**: one proof, or two serious signs of different kinds, give STOP. A source that does not answer, or a content that could not be read, forbids NOTHING FOUND.
+6. **Judge**: is it malware, and what will happen if you run it? One proof, or two serious signs of different kinds, give STOP. A young site or an unknown publisher never does: it is the context, and gives CHECK FIRST. A content that could not be read, or a source that does not answer, forbids NOTHING FOUND. Only VirusTotal and MalwareBazaar, which are optional, are just named as missing.
 
 Claude may make the answer stricter. To set aside a sign, it must write the reason, which you see in the report. It can never set aside a proof or what antivirus engines say.
 
@@ -96,7 +96,9 @@ Such a tool is never NOTHING FOUND, even when it steals nothing. The plugin does
   3. I rebuild the trap as a harmless copy and check that the current version gets it wrong. Then I correct it, and run every attack again: none may get a softer answer.
   4. The next version brings the correction to everybody. If you ticked the box of the ticket, its notes thank you by your GitHub name. To get it without thinking about it: `/plugin`, **Marketplaces**, whatwillrun, **Enable auto-update**.
 
-A lesson can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that the trap is fine.
+- **With a whole report.** When a check is over, you can publish it. The panel first shows everything that would be public, without your name, your folders or anything about your PC. Then you send it yourself, as a ticket on GitHub. I read each report before it goes on [21a.fr](https://21a.fr/whatwillrun/rapports/), and the next person who meets the same thing sees it in the check. Documents, mails and personal links stay with you.
+
+A lesson or a published report can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that the trap is fine.
 
 ### Tools and sources
 
@@ -108,6 +110,8 @@ Existing tools, in fixed versions. Each download is compared with a fingerprint 
 | [7-Zip](https://www.7-zip.org/) | Opens archives, installers and disk images |
 | [YARA Forge](https://yarahq.github.io/) with [YARA-X](https://github.com/VirusTotal/yara-x) | 11,873 public rules that recognise known malware |
 | [capa](https://github.com/mandiant/capa) and [FLOSS](https://github.com/mandiant/flare-floss) | List what a program is able to do and the text that it hides |
+| [innounp](https://github.com/jrathlev/InnoUnpacker-Windows-GUI) | Opens the installers made with Inno Setup, with the plan of what they do (Windows) |
+| [capstone](https://www.capstone-engine.org/) | Reads the instructions of a program around the places that matter |
 | [ILSpy](https://github.com/icsharpcode/ILSpy) | Turns a .NET program back into code that can be read (Windows) |
 | [GuardDog](https://github.com/DataDog/guarddog) | Its rules for traps in packages |
 | [oletools](https://github.com/decalage2/oletools), [pefile](https://github.com/erocarrera/pefile), [LnkParse3](https://github.com/Matmaus/LnkParse3) | Office documents, Windows programs, shortcuts |
@@ -115,7 +119,7 @@ Existing tools, in fixed versions. Each download is compared with a fingerprint 
 
 The sources need no account and no key: Team Cymru, Filescan.io, OSV.dev, winget, LOLDrivers, the stores of npm, PyPI, VS Code, Open VSX and Chrome, urlscan.io, the filtering DNS of Cloudflare, Control D and AdGuard, six public lists of dangerous sites, and the registers that tell the age of a site.
 
-VirusTotal is optional. With your agreement, it gives you a free identity made for agents, with 1000 questions a day for you alone.
+VirusTotal is optional. With your agreement, it gives you a free identity made for agents, with 1000 questions a day for you alone. With a key from an account of yours, it also tells what a program did in the sandboxes where others ran it.
 
 ## Check it before you install it
 
@@ -126,7 +130,7 @@ You should not trust a security tool because it says so. Here is how to check th
 - **Check where the files come from.** The releases are built by GitHub Actions from the public code, never on my computer, and signed: `gh attestation verify whatwillrun-*.whl -R a12-shift/whatwillrun`. [PyPI](https://pypi.org/project/whatwillrun/#files) shows the same proof.
 - **Nothing changes in your back.** The libraries, the analysis tools and the GitHub Actions are pinned to an exact version, with a fingerprint.
 - **Read what another scanner says.** The one of Cisco reads the skills after each change, and [its findings are explained one by one](SECURITY.md#what-another-scanner-says).
-- **Look at the automatic checks**: more than 1,200 tests on Windows, macOS and Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), and a job that refuses a version whose answers about [risky tools](#risky-without-being-malware) became softer.
+- **Look at the automatic checks**: more than 1,500 tests on Windows, macOS and Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), and a job that refuses a version whose answers about [risky tools](#risky-without-being-malware) became softer.
 
 What it starts, what it writes and what I count as a flaw are in [SECURITY.md](SECURITY.md).
 
@@ -297,14 +301,14 @@ The method, the raw results and every mistake are in [docs/measures.md](docs/mea
 - It trusts the site of a publisher that winget has known for a year. If that site was hacked this morning, the new file looks normal. The answer says so.
 - It does not recognise every copy of a known project. `--deep` warns you when a project takes the name of a much better known one, but a copy can choose another name.
 - A file behind a login or a licence key is out of reach. The plugin says so, and asks you for the file.
-- Nothing is run, even in a sandbox. A program that hides its code well enough gets CHECK FIRST, not an explanation.
+- Nothing is run, even in a sandbox. A program locked with VMProtect, Themida or the like cannot be read in a few minutes: it gets CHECK FIRST, and the report says which part nobody read.
 - A site can send one page to the tool and another one to you. The tool asks twice, as the command and as a browser, and tells you when the answers differ, but a careful attacker can still choose by country or by hour.
 
 ## Privacy
 
 There are no statistics, and the `whatwillrun` command writes nothing on your disk. VirusTotal, MalwareBazaar and Team Cymru receive fingerprints, never files. The sites of the command are really contacted, so the owner of a trap can see that somebody looked at it. `--offline` contacts nobody.
 
-The plugin keeps its reports, its tools and what it learned in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints, the names of sites, packages and projects, and to VirusTotal the address of a link, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree, and only the name of their site is told. When GitHub stops answering anonymous questions, it asks through `gh`, if you have it and are signed in. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
+The plugin keeps its reports, its tools and what it learned in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints, the names of sites, packages and projects, and to VirusTotal the address of a link, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree, and only the name of their site is told. When GitHub stops answering anonymous questions, it asks through `gh`, if you have it and are signed in. It downloads the whole list of published reports from 21a.fr, and compares on your computer. A report is only published if you send it yourself. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
 
 <details>
 <summary>Who is contacted, with what, and when</summary>

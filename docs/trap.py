@@ -37,9 +37,17 @@ console.log("Night Garden", files.length, channel.length);
 # What Claude adds after its reading
 READ = {
     "en": {
-        "project": ("nobody: no name, no page, no older version", "gap"),
-        "claims": ("it calls itself a game, and there is no game inside", "serious"),
-        "reading": ("takes the saved passwords and sends them to a Discord channel", "proof"),
+        "project": ("nobody: no name, no page, no older version", "gap", ""),
+        "claims": ("it calls itself a game, and there is no game inside", "serious", "tricks"),
+        "reading": ("takes the saved passwords and sends them to a Discord channel", "proof", "steals"),
+        "happens": (
+            "It copies the passwords saved in Chrome and Firefox",
+            "play.js, lines 2 to 5",
+            "It sends them to somebody on Discord",
+            "play.js, line 6",
+            "You see no game: only its name is written",
+            "play.js, line 7",
+        ),
         "verdict": (
             'This "game" takes the passwords saved in your browser and sends them to a Discord channel. '
             "No antivirus knows it yet.",
@@ -47,9 +55,21 @@ READ = {
         ),
     },
     "fr": {
-        "project": ("personne : ni nom, ni page, ni ancienne version", "gap"),
-        "claims": ("il se dit un jeu, et il n'y a pas de jeu dedans", "serious"),
-        "reading": ("prend les mots de passe enregistrés et les envoie dans un salon Discord", "proof"),
+        "project": ("personne : ni nom, ni page, ni ancienne version", "gap", ""),
+        "claims": ("il se dit un jeu, et il n'y a pas de jeu dedans", "serious", "tricks"),
+        "reading": (
+            "prend les mots de passe enregistrés et les envoie dans un salon Discord",
+            "proof",
+            "steals",
+        ),
+        "happens": (
+            "Il copie les mots de passe enregistrés dans Chrome et Firefox",
+            "play.js, lignes 2 à 5",
+            "Il les envoie à quelqu'un sur Discord",
+            "play.js, ligne 6",
+            "Vous ne voyez aucun jeu : seul son nom s'écrit",
+            "play.js, ligne 7",
+        ),
         "verdict": (
             "Ce « jeu » prend les mots de passe enregistrés dans votre navigateur et les envoie dans un salon "
             "Discord. Aucun antivirus ne le connaît encore.",
@@ -81,9 +101,10 @@ def record(language: str, folder: Path) -> dict:
     live = Path(env["WHATWILLRUN_HOME"]) / "live" / f"picture-{language}.json"
     place = json.loads(live.read_text("utf-8"))["folder"]
     read = READ[language]
-    for step in ("project", "claims", "reading"):
-        text, weight = read[step]
-        check("--case", place, "--weight", weight, "did", step, text)
+    for step in ("project", "reading", "claims"):
+        text, weight, kind = read[step]
+        check("--case", place, "--weight", weight, *(("--type", kind) if kind else ()), "did", step, text)
+    check("--case", place, "happens", *read["happens"])
     check("--case", place, "verdict", "stop", *read["verdict"])
     case = json.loads((Path(place) / "case.json").read_text("utf-8"))
     return {

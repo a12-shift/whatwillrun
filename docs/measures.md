@@ -221,6 +221,23 @@ The corrected rows are the same files, after I had seen the mistakes: only the n
 
 **The honest STOP** is Factory, an AI assistant for code. It writes `[LLM]` in front of its messages, as some malware do to deceive the AI that reads them, and a public YARA rule recognises one of its libraries. It is not corrected yet.
 
+## What 0.5.0 adds, measured one by one
+
+All on 23 December 2026, on the files of the week described above. The honest programs were read on my computer. For the malware, only fingerprints and earlier results were used there.
+
+| What | On which files | Result |
+|---|---|---|
+| Texts of a program read to the end, and not only the first 400,000 | 45 big honest programs | 15 were cut before. No new serious alarm, 9 seconds for the slowest |
+| Programs hidden inside another one | 45 honest programs | 4 hold one. Less than a tenth of a second each |
+| Installers made with Inno Setup | 332 honest installers | 53 are, one out of six. They were not opened before |
+| What sandboxes saw, asked by fingerprint | 60 malware and 60 honest programs | 49 and 26 had been run by a sandbox |
+| Called malicious by two sandboxes or more | The same | 17 of the 49 malware, none of the 26 honest programs |
+| Called malicious by one sandbox only | The same | 17 of the 49 malware, 1 of the 26 honest programs: it is told, and does not weigh |
+
+**What sandboxes do not say.** They show some activity for nearly every program, honest or not, so "it starts other programs" proves nothing. And 15 of the 49 malware were called malicious by none of them.
+
+**Not measured yet**: the answers of 0.5.0 as a whole on new malware. This is done every week on computers of GitHub, with the published version.
+
 ## What is still not followed
 
 | Installer | Answer | Why |

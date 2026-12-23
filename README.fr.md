@@ -17,7 +17,7 @@
 
 </div>
 
-Vous allez ouvrir un fichier reçu sur Discord, installer une extension ou coller une commande donnée par un site. Demandez d'abord à Claude « c'est sûr ? ». whatwillrun démonte la chose **sans la lancer**, vous montre chaque étape, et répond **STOP**, **À VÉRIFIER** ou **RIEN TROUVÉ**, avec les raisons et ce qu'il n'a pas pu contrôler. Il n'écrit jamais « sûr ».
+Vous allez ouvrir un fichier reçu sur Discord, installer une extension ou coller une commande donnée par un site. Demandez d'abord à Claude « c'est sûr ? ». whatwillrun démonte la chose **sans la lancer**, vous montre chaque étape, et répond **STOP**, **À VÉRIFIER** ou **RIEN TROUVÉ**. Le rapport dit si c'est un malware, de quel type, ce qu'il ferait sur votre PC, et ce qui n'a pas pu être contrôlé. Il n'écrit jamais « sûr ».
 
 C'est un plugin pour [Claude Code](https://code.claude.com/docs/fr/overview), libre et gratuit. Pour les commandes d'installation, il existe aussi [un outil en ligne de commande](#sans-claude), sans IA.
 
@@ -58,9 +58,9 @@ C'est un plugin pour [Claude Code](https://code.claude.com/docs/fr/overview), li
 1. **Identifier** : ce que c'est vraiment, quel que soit son nom.
 2. **Ouvrir** : les archives, les installateurs et les documents sont démontés.
 3. **Déjà connu ?** Les empreintes et les noms sont comparés à des sources publiques.
-4. **Lire dedans** : des règles et des outils lisent le contenu, puis Claude lit les endroits qu'ils désignent.
+4. **Lire dedans** : des règles et des outils lisent le contenu, puis Claude lit les endroits qu'ils désignent. Quand un programme montre quelque chose de sérieux, ou qu'il est trop long pour être lu en entier, la route lit ses instructions autour des endroits qui comptent.
 5. **D'où ça vient** : qui le publie, depuis quand, et si c'est bien le vrai.
-6. **Juger** : une preuve, ou deux signes sérieux de genres différents, donnent STOP. Une source qui ne répond pas, ou un contenu illisible, interdit RIEN TROUVÉ.
+6. **Juger** : est-ce un malware, et que se passera-t-il si vous le lancez ? Une preuve, ou deux signes sérieux de genres différents, donnent STOP. Un site récent ou un éditeur inconnu, jamais : c'est le contexte, et il donne À VÉRIFIER. Un contenu illisible, ou une source qui ne répond pas, interdit RIEN TROUVÉ. Seuls VirusTotal et MalwareBazaar, facultatifs, sont simplement cités comme absents.
 
 Claude peut rendre la réponse plus sévère. Pour écarter un signe, il doit en écrire la raison, que vous voyez dans le rapport. Il ne peut jamais écarter une preuve ni l'avis des antivirus.
 
@@ -96,7 +96,9 @@ Un tel outil ne reçoit jamais RIEN TROUVÉ, même s'il ne vole rien. Le plugin 
   3. Je refais le piège sous la forme d'une copie inoffensive et je vérifie que la version actuelle se trompe. Ensuite je la corrige, et je repasse toutes les attaques : aucune ne doit recevoir une réponse plus douce.
   4. La version suivante apporte la correction à tout le monde. Si vous avez coché la case du ticket, ses notes vous remercient par votre pseudo GitHub. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis activez la mise à jour automatique.
 
-Une leçon peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
+- **Avec un rapport entier.** Quand une vérification est finie, vous pouvez la publier. Le panneau montre d'abord tout ce qui serait public, sans votre nom, vos dossiers ni rien sur votre PC. Ensuite, c'est vous qui l'envoyez, par un ticket sur GitHub. Je relis chaque rapport avant de le mettre sur [21a.fr](https://21a.fr/whatwillrun/rapports/), et la prochaine personne qui tombe sur la même chose le voit dans sa vérification. Les documents, les mails et les liens personnels restent chez vous.
+
+Une leçon ou un rapport publié peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
 
 ### Outils et sources
 
@@ -108,6 +110,8 @@ Ce sont des outils qui existent déjà, dans une version fixe. Chaque téléchar
 | [7-Zip](https://www.7-zip.org/) | Ouvre les archives, les installateurs et les images disque |
 | [YARA Forge](https://yarahq.github.io/) avec [YARA-X](https://github.com/VirusTotal/yara-x) | 11 873 règles publiques qui reconnaissent les malwares connus |
 | [capa](https://github.com/mandiant/capa) et [FLOSS](https://github.com/mandiant/flare-floss) | Dressent la liste de ce qu'un programme sait faire et du texte qu'il cache |
+| [innounp](https://github.com/jrathlev/InnoUnpacker-Windows-GUI) | Ouvre les installateurs faits avec Inno Setup, avec le plan de ce qu'ils vont faire (Windows) |
+| [capstone](https://www.capstone-engine.org/) | Lit les instructions d'un programme autour des endroits qui comptent |
 | [ILSpy](https://github.com/icsharpcode/ILSpy) | Retransforme un programme .NET en code lisible (Windows) |
 | [GuardDog](https://github.com/DataDog/guarddog) | Ses règles contre les pièges dans les paquets |
 | [oletools](https://github.com/decalage2/oletools), [pefile](https://github.com/erocarrera/pefile), [LnkParse3](https://github.com/Matmaus/LnkParse3) | Documents Office, programmes Windows, raccourcis |
@@ -115,7 +119,7 @@ Ce sont des outils qui existent déjà, dans une version fixe. Chaque téléchar
 
 Les sources ne demandent ni compte ni clé : Team Cymru, Filescan.io, OSV.dev, winget, LOLDrivers, les magasins de npm, PyPI, VS Code, Open VSX et Chrome, urlscan.io, les DNS filtrants de Cloudflare, Control D et AdGuard, six listes publiques de sites dangereux, et les registres qui donnent l'âge d'un site.
 
-VirusTotal est facultatif. Avec votre accord, il vous donne une identité gratuite prévue pour les agents, avec 1 000 questions par jour pour vous seul.
+VirusTotal est facultatif. Avec votre accord, il vous donne une identité gratuite prévue pour les agents, avec 1 000 questions par jour pour vous seul. Avec la clé d'un compte à vous, il dit aussi ce qu'un programme a fait dans les bacs à sable où d'autres l'ont lancé.
 
 ## Le vérifier avant de l'installer
 
@@ -126,7 +130,7 @@ Il ne faut pas croire un outil de sécurité sur parole. Voici comment contrôle
 - **Vérifiez d'où viennent les fichiers.** Les versions sont fabriquées par GitHub Actions à partir du code public, jamais sur mon ordinateur, et signées : `gh attestation verify whatwillrun-*.whl -R a12-shift/whatwillrun`. [PyPI](https://pypi.org/project/whatwillrun/#files) montre la même preuve.
 - **Rien ne change dans votre dos.** Les bibliothèques, les outils d'analyse et les actions GitHub sont fixés à une version exacte, avec une empreinte.
 - **Lisez l'avis d'un autre outil.** Celui de Cisco relit les skills après chaque changement, et [ses constats sont expliqués un par un](SECURITY.md#what-another-scanner-says) (en anglais).
-- **Regardez les contrôles automatiques** : plus de 1 200 tests sous Windows, macOS et Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), et un contrôle qui refuse une version dont les réponses sur les [outils risqués](#risqué-sans-être-un-malware) seraient devenues plus douces.
+- **Regardez les contrôles automatiques** : plus de 1 500 tests sous Windows, macOS et Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), et un contrôle qui refuse une version dont les réponses sur les [outils risqués](#risqué-sans-être-un-malware) seraient devenues plus douces.
 
 Ce qu'il lance, ce qu'il écrit et ce que je considère comme une faille sont dans [SECURITY.md](SECURITY.md) (en anglais).
 
@@ -297,14 +301,14 @@ La méthode, les résultats bruts et chaque erreur sont dans [docs/measures.md](
 - Il fait confiance au site d'un éditeur que winget connaît depuis un an. Si ce site a été piraté ce matin, le nouveau fichier a l'air normal. La réponse le précise.
 - Il ne reconnaît pas toutes les copies d'un projet connu. `--deep` vous prévient quand un projet reprend le nom d'un autre bien plus connu, mais une copie peut choisir un autre nom.
 - Un fichier caché derrière une connexion ou une clé de licence est hors de portée. Le plugin le dit, et vous demande le fichier.
-- Rien n'est lancé, même dans un bac à sable. Un programme qui cache assez bien son code reçoit À VÉRIFIER, pas une explication.
+- Rien n'est lancé, même dans un bac à sable. Un programme verrouillé avec VMProtect, Themida ou un outil du même genre ne se lit pas en quelques minutes : il reçoit À VÉRIFIER, et le rapport dit quelle partie personne n'a lue.
 - Un site peut envoyer une page à l'outil et une autre à vous. L'outil demande deux fois, comme la commande puis comme un navigateur, et il vous prévient si les réponses diffèrent, mais un attaquant soigneux peut encore choisir selon le pays ou l'heure.
 
 ## Vie privée
 
 Il n'y a pas de statistiques, et la commande `whatwillrun` n'écrit rien sur votre disque. VirusTotal, MalwareBazaar et Team Cymru reçoivent des empreintes, jamais de fichier. Les sites de la commande sont vraiment contactés, donc le propriétaire d'un piège peut voir que quelqu'un l'a regardé. `--offline` ne contacte personne.
 
-Le plugin garde ses rapports, ses outils et ce qu'il a appris dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
+Le plugin garde ses rapports, ses outils et ce qu'il a appris dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Il télécharge en entier la liste des rapports publiés sur 21a.fr et compare sur votre ordinateur. Un rapport n'est publié que si vous l'envoyez vous-même. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
 
 <details>
 <summary>Qui est contacté, avec quoi et quand</summary>

@@ -7,7 +7,7 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 | Site | What it is told | When |
 |---|---|---|
 | The sites of the target | An ordinary request, as the command or a browser would make | A command, a link, a project. Not for a link made for one person, unless you accept |
-| `www.virustotal.com`, `ai.virustotal.com` | Fingerprints, the name of a site and the address of a link | Only if you connected VirusTotal |
+| `www.virustotal.com`, `ai.virustotal.com` | Fingerprints, the name of a site and the address of a link. With your own key, also what its sandboxes saw for a fingerprint | Only if you connected VirusTotal |
 | `mb-api.abuse.ch` (MalwareBazaar) | Fingerprints | Only with your own key |
 | `cloudflare-dns.com` | Fingerprints, as a question to the register of Team Cymru | Files and commands |
 | `www.filescan.io` | Fingerprints | Files |
@@ -15,9 +15,9 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 | `registry.npmjs.org`, `api.npmjs.org`, `pypi.org` | Name of the package | Packages |
 | `main.vscode-cdn.net`, `marketplace.visualstudio.com`, `open-vsx.org`, `clients2.google.com`, `edge.microsoft.com` | Name of the extension | Extensions |
 | `github.com`, `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | Names of projects | Projects, and programs that come from GitHub |
-| `security.cloudflare-dns.com`, `freedns.controld.com`, `dns.adguard-dns.com`, `dns.google` | Name of the site | Links |
+| `security.cloudflare-dns.com`, `freedns.controld.com`, `dns.adguard-dns.com`, `dns.google` | Name of the site | Links, and the sites to which a document or a mail leads |
 | `urlscan.io` | Name of the site | Links |
-| The register of the ending (RDAP, or WHOIS on port 43 after `whois.iana.org`) | Name of the site | Links |
+| The register of the ending (RDAP, or WHOIS on port 43 after `whois.iana.org`) | Name of the site | Links, and the sites to which a document or a mail leads |
 | `recherche-entreprises.api.gouv.fr` | The company number written on the page | Links to French sites |
 | `discord.com` | The code of an invitation | Discord invitations |
 
@@ -28,10 +28,11 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 | `phishing.army`, `hole.cert.pl`, `cdn.discordapp.com`, `dl.red.flag.domains`, and MetaMask and HaGeZi on `raw.githubusercontent.com` | Lists of dangerous sites |
 | `tranco-list.eu` | The most visited sites |
 | `data.iana.org` | Which register keeps which ending |
+| `21a.fr` | The list of published reports, whole: what you check is compared with it on this computer |
 | `cdn.winget.microsoft.com` | The catalogue of winget |
 | `raw.githubusercontent.com` | Known vulnerable drivers (LOLDrivers), extensions removed by their store |
 | `github.com` and the other addresses of [tools.json](tools.json) | The analysis tools, after a yes |
-| `github.com` | The text of a ticket, in the browser of the person, after their yes or their press on the button |
+| `github.com` | The text of a ticket or of a report that somebody chooses to publish, in their browser, after their yes or their press on the button. They read it there and send it themselves |
 
 ## Only shown as links
 

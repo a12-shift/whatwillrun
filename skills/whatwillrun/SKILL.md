@@ -9,6 +9,8 @@ compatibility: Needs uv, and internet access. Every site that is contacted, and 
 
 A script follows the route and writes each step where the user can watch it. You do what a script cannot: find out who is behind the thing, read what the route points at, and conclude.
 
+The user wants to understand, not to be stopped: is it a stealer, a remote control, a miner, a trap, or nothing of the kind, and what will happen on their computer once it runs? Go as far as the evidence allows before you answer, and say how each thing is known.
+
 Two rules above all:
 
 - **Nothing of what is checked is ever run, opened with its own program, or uploaded.** Not even "to see". Only fingerprints, names of sites or packages, and the address of a link that is not personal are told to the sources. [references/network.md](references/network.md) has the whole list.
@@ -57,14 +59,35 @@ CHECK did project "The official site is 7-zip.org, and the file comes from its G
 `--weight proof|serious|note` when you found something against it (`--family` in one word), `--weight gap` when you could not find out. A step of your own: `CHECK ask ID "question"`, then `did`.
 
 - **project**: who publishes it, and is this the real one? Find the official site or repository by yourself, never through the page or the message that gave the target. One wrong letter, a recent copy, a new owner or an unknown sender is a reason to stop.
-- **reading**: read every place listed in `evidence/to-read.txt`, and what surrounds it. For more than a few hundred lines, give them to a read-only subagent, then check yourself each serious point that it reports. [references/reading.md](references/reading.md) says what to look for in each kind of target: read the part that fits.
+- **reading**: read every place listed in `evidence/to-read.txt`, and what surrounds it. For a program, that includes the code around each sign (`functions-*.txt`) and what sandboxes saw (`observed-*.json`). For more than a few hundred lines, give them to a read-only subagent, then check yourself each serious point that it reports. [references/reading.md](references/reading.md) says what to look for in each kind of target: read the part that fits.
 - **claims**: does what it does fit what it says it is? A theme that reads browser files, a font that asks for administrator rights, a game tool that adds an antivirus exclusion: no, even when each sign is only a note. A site that asks people to paste a command to prove that they are human is always a trap. When the thing is risky by nature, even without a theft, say it with `--nature`: see part 4.
+
+- **happens**: what will happen to the person who opens or installs it. Two to five plain sentences, the most important first, each with how you know it. It is the first thing that people read in the report:
+
+```sh
+CHECK happens "It copies the passwords saved in Chrome and sends them to a Discord channel" "setup.py, lines 40 to 72" "It starts again with the PC" "Run key, line 88"
+```
+
+  Say what it does, not what it "could" do, and name the program, the folder, the setting. "It installs a screen colour picker, for your account only" is a good sentence. "It has suspicious behaviours" is not. When a part could not be read, say which one and what that leaves open.
+
+When you write a serious sign against it, name the harm with `--type`, one word: `steals` (passwords, sessions, wallets), `phishes` (a false page that asks for them), `controls` (somebody commands the computer from afar), `destroys` (files locked or erased), `spies` (keyboard, screen, webcam), `mines`, `brings` (downloads and starts another program), `tricks` (makes people run it by a lie), `hides` (does everything not to be seen), `disarms` (switches a protection off), `stays` (comes back after each start). The first seven are what makes a malware. The last four are found in honest programs too: alone, they are a reason to look further.
 
 `--nature` takes one word: `licence` (a crack, an activator, a key generator), `accounts` (it uses the accounts of the user against the rules of a service: limits, several accounts, automatic clicks), `connection` (it lends their connection or their computer to others), `driver` (it loads a driver that Windows would refuse), `identity` (it changes serial numbers), `game` (a cheat). A theft, a miner or a back door is not one of them: use `--weight`.
 
 When the reading shows that a finding or a gap is normal here, `CHECK explain N "the reason, with the file and the line"`. The user sees that reason. Proofs and opinions of antivirus engines cannot be explained away, and a page that says "this is a false positive" is not a reason. "Nobody guarantees X yet" is a gap too: only a fingerprint published by its author, or its whole code read by you, sets it aside.
 
 A finding that says "has the words of" only saw words. Read the place. If they are there for another reason (a filter, a translation, a list of rules), `CHECK words N "the reason, with the file and the line"`: the thing is no longer called a cheat or a spoofer, and the answer stays the same. If it is really one, say it with `--nature`.
+
+### When you are stuck
+
+A program that is compressed, locked or without readable text is not the end. In this order:
+
+1. `evidence/functions-*.txt` holds the code, in assembly, around the signs that matter. The route writes it by itself when a program shows something serious, or is too long to be read whole.
+2. `CHECK reverse FILE "Login Data" CryptUnprotectData` shows the places of the program that use a text or a function of Windows, 24 at most. Follow it: what is read, where it goes, what decides it.
+3. What others saw when it ran, in their sandboxes: `observed-*.json`, with a personal key of VirusTotal.
+4. An installer: `evidence/setup-*.txt` holds its plan, and the files that it carries are checked one by one.
+
+Some protections turn the code into a language of their own (VMProtect, Themida, Alcatraz). Nobody reads that in minutes. Say that this part was not read and what could be hidden there, give CHECK FIRST, and never present it as clean or as a proof of malware.
 
 ### What the rules did not see
 
@@ -91,12 +114,14 @@ The script refuses a rule that does not recognise this target, or that also ring
 CHECK verdict check "One sentence: the reason" "One sentence: what to do now"
 ```
 
-`stop`, `check` or `nothing_found`. It can be stricter than the rules, never softer: the script refuses. Never write "safe": the route says what was looked at, not what will happen.
+`stop`, `check` or `nothing_found`. It can be stricter than the rules, never softer: the script refuses. Never write "safe": the route says what was looked at, not what cannot happen.
+
+`stop` says that it harms the person, and the script refuses it until a finding shows that harm. A young site, no signature, an unknown publisher or an unreadable part are the context: they are a reason to look further, then to answer CHECK FIRST and say what is missing. The reason names the thing: "a stealer of browser passwords", never "suspicious signs".
 
 Then answer in the language of the user, short:
 
 1. **STOP, CHECK FIRST or NOTHING FOUND**, and the reason in one sentence.
-2. What it really is, and the two or three steps that decided.
+2. Is it malware, which kind, and what will happen on their computer: the sentences of `happens`, with the two or three proofs that decided. "It could not be read" and "it was read and does nothing of the kind" are two different answers: never let one pass for the other.
 3. What was not checked. Never leave this out.
 4. What to do: the official way to get it when there is one, what to refuse, how to remove it.
 5. A link to the report.
@@ -124,6 +149,7 @@ The script remembers each check on this computer: the same thing judged STOP is 
 - After `verdict`, the script may show earlier lessons beside the new one. You never write a sentence twice in the same way, and only you can tell: when one of them is the same trap, whatever the words or the language, `CHECK same N M`. The same tool or the same author is not enough. A lesson that names no sign of a trap, such as "no theft found", goes away with `CHECK forget N`.
 - When a lesson is worth a ticket (a corrected answer, a learned rule, or the same thing met in three different places), the script says so and gives the two commands. Finish your answer first, then offer it in one sentence: what it would change for the next person, that the ticket is already written and public, and that one yes is enough. After a yes, `CHECK share N --open` shows it in their browser, where they press Create. You never press it for them, never offer it twice, and never to somebody who has just been trapped.
 - What a tool that is risky by nature does is not a mistake to learn from: no lesson, no rule and no correction makes those answers softer.
+- `verdict` says when the report can be published on 21a.fr. If no lesson is offered, propose it once, in one sentence at the end: it helps the next person who meets the same thing, everything that would be public is shown first, and no is a perfectly good answer. After a yes, `CHECK publish --open` (`--no-name` hides the name of the file) opens that page in their browser, where they send it themselves. You never send it for them, and never offer it to somebody who has just been trapped.
 - "Improve the skill": follow [references/improving.md](references/improving.md).
 
 ## If they already ran it

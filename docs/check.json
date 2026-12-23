@@ -5,7 +5,8 @@
    "answer": "stop",
    "reason": "This \"game\" takes the passwords saved in your browser and sends them to a Discord channel. No antivirus knows it yet.",
    "by": "claude",
-   "advice": "Do not open it, and warn your friend by another way: their account may be stolen."
+   "advice": "Do not open it, and warn your friend by another way: their account may be stolen.",
+   "kind": "steals"
   },
   "steps": [
    {
@@ -22,7 +23,7 @@
     "stage": "identify",
     "title": "Where did it come from?",
     "by": "Windows",
-    "result": "no trace of its origin",
+    "result": "Windows kept no note of where it came from",
     "tone": "plain",
     "state": "done"
    },
@@ -31,7 +32,7 @@
     "stage": "identify",
     "title": "Who signed it?",
     "by": "Authenticode",
-    "result": "this kind of file is not signed",
+    "result": "not looked at: I only read the signature of Windows programs",
     "tone": "plain",
     "state": "skipped"
    },
@@ -49,7 +50,7 @@
     "stage": "known",
     "title": "What does the antivirus of this PC say?",
     "by": "Microsoft Defender",
-    "result": "no threat",
+    "result": "no threat known",
     "tone": "good",
     "state": "done"
    },
@@ -58,7 +59,7 @@
     "stage": "known",
     "title": "Does it look like a known malware?",
     "by": "YARA Forge (11 873 rules)",
-    "result": "no known family in 3 files",
+    "result": "no: no family of malware is recognised in 3 files",
     "tone": "good",
     "state": "done"
    },
@@ -67,7 +68,7 @@
     "stage": "known",
     "title": "Is it in the register of malware?",
     "by": "Team Cymru",
-    "result": "1 fingerprint, none is there",
+    "result": "no: its fingerprint is not there",
     "tone": "good",
     "state": "done"
    },
@@ -76,7 +77,7 @@
     "stage": "known",
     "title": "What do 16 other engines say?",
     "by": "Filescan.io (OPSWAT)",
-    "result": "1 file never seen there",
+    "result": "unknown to Filescan.io: play.js",
     "tone": "plain",
     "state": "done"
    },
@@ -85,7 +86,7 @@
     "stage": "known",
     "title": "What do 70 antivirus engines say?",
     "by": "VirusTotal",
-    "result": "2 files never seen there",
+    "result": "my-game.zip was never sent to VirusTotal, nor play.js: its engines have nothing to say, good or bad",
     "tone": "odd",
     "state": "done"
    },
@@ -94,7 +95,7 @@
     "stage": "known",
     "title": "Has it been collected as malware?",
     "by": "MalwareBazaar",
-    "result": "1 fingerprint, none is there",
+    "result": "no: its fingerprint is not there",
     "tone": "good",
     "state": "done"
    },
@@ -102,27 +103,81 @@
     "id": "winget",
     "stage": "known",
     "title": "Is it the official file?",
-    "by": "winget",
-    "result": "not in the catalogue",
+    "by": "winget, the software catalogue of Microsoft",
+    "result": "I cannot tell this way: it is not in winget, where most small programs are not",
     "tone": "plain",
     "state": "done"
    },
    {
     "id": "before",
     "stage": "known",
-    "title": "Was it already checked here?",
-    "by": "My earlier checks",
-    "result": "no",
+    "title": "Has somebody already checked it with whatwillrun?",
+    "by": "Your checks on this PC, and the reports published on 21a.fr",
+    "result": "You: not yet, this is your first check on this PC. Others: the list of published reports did not answer",
     "tone": "plain",
     "state": "done"
+   },
+   {
+    "id": "observed",
+    "stage": "read",
+    "title": "What did it do when it was run elsewhere, in a sandbox?",
+    "by": "The sandboxes of VirusTotal",
+    "result": "nobody has run it in a public sandbox yet: what it really does was not seen",
+    "tone": "plain",
+    "state": "unable"
    },
    {
     "id": "traces",
     "stage": "read",
     "title": "Does it look for passwords or accounts?",
-    "by": "My list of traces",
-    "result": "looks at the secrets of: Chrome, Edge, Brave, Firefox · can send to: Discord webhook",
+    "by": "The list of traces of whatwillrun",
+    "result": "looks at the secrets of: Chrome, Edge, Brave, Firefox",
     "tone": "bad",
+    "state": "done"
+   },
+   {
+    "id": "sends",
+    "stage": "read",
+    "title": "Does it send something to somebody, or let them in?",
+    "by": "The list of traces of whatwillrun",
+    "result": "can send to: Discord webhook",
+    "tone": "odd",
+    "state": "done"
+   },
+   {
+    "id": "guards",
+    "stage": "read",
+    "title": "Does it touch the protections of the PC?",
+    "by": "The list of traces of whatwillrun",
+    "result": "no: its readable text holds no command that cuts a protection",
+    "tone": "good",
+    "state": "done"
+   },
+   {
+    "id": "habits",
+    "stage": "read",
+    "title": "Does it settle in the PC, or bring something else?",
+    "by": "The list of traces of whatwillrun",
+    "result": "no: no sign of it in its readable text",
+    "tone": "good",
+    "state": "done"
+   },
+   {
+    "id": "covert",
+    "stage": "read",
+    "title": "Does it hide, lie, or use the PC for itself?",
+    "by": "The list of traces of whatwillrun",
+    "result": "no: no sign of it in its readable text",
+    "tone": "good",
+    "state": "done"
+   },
+   {
+    "id": "nature",
+    "stage": "read",
+    "title": "Is it a tool for cheating, or one that reaches the heart of Windows?",
+    "by": "The list of traces of whatwillrun",
+    "result": "no: nothing of that kind in its readable text",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -130,7 +185,7 @@
     "stage": "read",
     "title": "What does this script do?",
     "by": "whatwillrun, GuardDog",
-    "result": "1 file for Claude to check",
+    "result": "1 file that Claude reads next",
     "tone": "odd",
     "state": "done"
    },
@@ -144,6 +199,15 @@
     "state": "done"
    },
    {
+    "id": "reading",
+    "stage": "judge",
+    "title": "Read the places that the route points at",
+    "by": "Claude",
+    "result": "takes the saved passwords and sends them to a Discord channel",
+    "tone": "bad",
+    "state": "done"
+   },
+   {
     "id": "claims",
     "stage": "judge",
     "title": "Does what it does fit what it says it is?",
@@ -153,12 +217,12 @@
     "state": "done"
    },
    {
-    "id": "reading",
+    "id": "happens",
     "stage": "judge",
-    "title": "Read the places that the route points at",
+    "title": "What will happen if you open it?",
     "by": "Claude",
-    "result": "takes the saved passwords and sends them to a Discord channel",
-    "tone": "bad",
+    "result": "It copies the passwords saved in Chrome and Firefox",
+    "tone": "plain",
     "state": "done"
    }
   ],
@@ -178,19 +242,19 @@
    {
     "weight": "serious",
     "family": "starts",
-    "text": "Detects hardcoded messaging platform tokens/webhooks used for data exfiltration",
+    "text": "This script sends data to a Discord, Telegram or Slack address written in it",
     "item": "my-game/play.js"
-   },
-   {
-    "weight": "serious",
-    "family": "reading",
-    "text": "it calls itself a game, and there is no game inside",
-    "item": ""
    },
    {
     "weight": "proof",
     "family": "reading",
     "text": "takes the saved passwords and sends them to a Discord channel",
+    "item": ""
+   },
+   {
+    "weight": "serious",
+    "family": "reading",
+    "text": "it calls itself a game, and there is no game inside",
     "item": ""
    }
   ]
@@ -201,7 +265,8 @@
    "answer": "stop",
    "reason": "Ce « jeu » prend les mots de passe enregistrés dans votre navigateur et les envoie dans un salon Discord. Aucun antivirus ne le connaît encore.",
    "by": "claude",
-   "advice": "Ne l'ouvrez pas, et prévenez votre ami par un autre moyen : on lui a peut-être volé son compte."
+   "advice": "Ne l'ouvrez pas, et prévenez votre ami par un autre moyen : on lui a peut-être volé son compte.",
+   "kind": "steals"
   },
   "steps": [
    {
@@ -218,7 +283,7 @@
     "stage": "identify",
     "title": "D'où est-il arrivé ?",
     "by": "Windows",
-    "result": "aucune trace de son origine",
+    "result": "Windows n'a gardé aucune note de sa provenance",
     "tone": "plain",
     "state": "done"
    },
@@ -227,7 +292,7 @@
     "stage": "identify",
     "title": "Qui l'a signé ?",
     "by": "Authenticode",
-    "result": "ce genre de fichier ne se signe pas",
+    "result": "pas regardé : je ne lis que la signature des programmes Windows",
     "tone": "plain",
     "state": "skipped"
    },
@@ -245,7 +310,7 @@
     "stage": "known",
     "title": "Que dit l'antivirus de ce PC ?",
     "by": "Microsoft Defender",
-    "result": "aucune menace",
+    "result": "aucune menace connue",
     "tone": "good",
     "state": "done"
    },
@@ -254,7 +319,7 @@
     "stage": "known",
     "title": "Ressemble-t-il à un malware connu ?",
     "by": "YARA Forge (11 873 règles)",
-    "result": "aucune famille connue dans 3 fichiers",
+    "result": "non : aucune famille de malware n'est reconnue dans 3 fichiers",
     "tone": "good",
     "state": "done"
    },
@@ -263,7 +328,7 @@
     "stage": "known",
     "title": "Est-il au registre des malwares ?",
     "by": "Team Cymru",
-    "result": "1 empreinte, aucune n'y est",
+    "result": "non : son empreinte n'y est pas",
     "tone": "good",
     "state": "done"
    },
@@ -272,7 +337,7 @@
     "stage": "known",
     "title": "Que disent 16 autres antivirus ?",
     "by": "Filescan.io (OPSWAT)",
-    "result": "1 fichier jamais vu",
+    "result": "inconnu de Filescan.io : play.js",
     "tone": "plain",
     "state": "done"
    },
@@ -281,7 +346,7 @@
     "stage": "known",
     "title": "Que disent 70 antivirus ?",
     "by": "VirusTotal",
-    "result": "2 fichiers jamais vus",
+    "result": "my-game.zip n'a jamais été envoyé à VirusTotal, ni play.js : ses antivirus n'ont donc rien à en dire, ni bon ni mauvais",
     "tone": "odd",
     "state": "done"
    },
@@ -290,7 +355,7 @@
     "stage": "known",
     "title": "A-t-il été collecté comme malware ?",
     "by": "MalwareBazaar",
-    "result": "1 empreinte, aucune n'y est",
+    "result": "non : son empreinte n'y est pas",
     "tone": "good",
     "state": "done"
    },
@@ -298,27 +363,81 @@
     "id": "winget",
     "stage": "known",
     "title": "Est-ce le fichier officiel ?",
-    "by": "winget",
-    "result": "pas dans le catalogue",
+    "by": "winget, le catalogue de logiciels de Microsoft",
+    "result": "impossible à dire de cette façon : il n'est pas dans winget, où la plupart des petits logiciels ne sont pas",
     "tone": "plain",
     "state": "done"
    },
    {
     "id": "before",
     "stage": "known",
-    "title": "Déjà vérifié ici ?",
-    "by": "Mes vérifications passées",
-    "result": "non",
+    "title": "Quelqu'un l'a-t-il déjà vérifié avec whatwillrun ?",
+    "by": "Vos vérifications sur ce PC, et les rapports publiés sur 21a.fr",
+    "result": "Vous : pas encore, c'est votre première vérification sur ce PC. Les autres : la liste des rapports publiés n'a pas répondu",
     "tone": "plain",
     "state": "done"
+   },
+   {
+    "id": "observed",
+    "stage": "read",
+    "title": "Qu'a-t-il fait quand on l'a lancé ailleurs, dans un bac à sable ?",
+    "by": "Les bacs à sable de VirusTotal",
+    "result": "personne ne l'a encore lancé dans un bac à sable public : ce qu'il fait vraiment n'a pas été observé",
+    "tone": "plain",
+    "state": "unable"
    },
    {
     "id": "traces",
     "stage": "read",
     "title": "Cherche-t-il des mots de passe ou des comptes ?",
-    "by": "Ma liste de traces",
-    "result": "regarde les secrets de : Chrome, Edge, Brave, Firefox · peut envoyer vers : salon Discord (webhook)",
+    "by": "La liste de traces de whatwillrun",
+    "result": "regarde les secrets de : Chrome, Edge, Brave, Firefox",
     "tone": "bad",
+    "state": "done"
+   },
+   {
+    "id": "sends",
+    "stage": "read",
+    "title": "Envoie-t-il quelque chose à quelqu'un, ou le laisse-t-il entrer ?",
+    "by": "La liste de traces de whatwillrun",
+    "result": "peut envoyer vers : salon Discord (webhook)",
+    "tone": "odd",
+    "state": "done"
+   },
+   {
+    "id": "guards",
+    "stage": "read",
+    "title": "Touche-t-il aux protections du PC ?",
+    "by": "La liste de traces de whatwillrun",
+    "result": "non : son texte lisible ne contient aucune commande qui coupe une protection",
+    "tone": "good",
+    "state": "done"
+   },
+   {
+    "id": "habits",
+    "stage": "read",
+    "title": "S'installe-t-il pour rester, ou va-t-il chercher autre chose ?",
+    "by": "La liste de traces de whatwillrun",
+    "result": "non : aucun signe dans son texte lisible",
+    "tone": "good",
+    "state": "done"
+   },
+   {
+    "id": "covert",
+    "stage": "read",
+    "title": "Se cache-t-il, ment-il, ou se sert-il du PC pour lui ?",
+    "by": "La liste de traces de whatwillrun",
+    "result": "non : aucun signe dans son texte lisible",
+    "tone": "good",
+    "state": "done"
+   },
+   {
+    "id": "nature",
+    "stage": "read",
+    "title": "Est-ce un outil de triche, ou qui touche au cœur de Windows ?",
+    "by": "La liste de traces de whatwillrun",
+    "result": "non : rien de ce genre dans son texte lisible",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -326,7 +445,7 @@
     "stage": "read",
     "title": "Que fait ce script ?",
     "by": "whatwillrun, GuardDog",
-    "result": "1 fichier à vérifier par Claude",
+    "result": "1 fichier que Claude va lire ensuite",
     "tone": "odd",
     "state": "done"
    },
@@ -340,6 +459,15 @@
     "state": "done"
    },
    {
+    "id": "reading",
+    "stage": "judge",
+    "title": "Lire les passages que la route désigne",
+    "by": "Claude",
+    "result": "prend les mots de passe enregistrés et les envoie dans un salon Discord",
+    "tone": "bad",
+    "state": "done"
+   },
+   {
     "id": "claims",
     "stage": "judge",
     "title": "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
@@ -349,12 +477,12 @@
     "state": "done"
    },
    {
-    "id": "reading",
+    "id": "happens",
     "stage": "judge",
-    "title": "Lire les passages que la route désigne",
+    "title": "Que se passera-t-il si vous l'ouvrez ?",
     "by": "Claude",
-    "result": "prend les mots de passe enregistrés et les envoie dans un salon Discord",
-    "tone": "bad",
+    "result": "Il copie les mots de passe enregistrés dans Chrome et Firefox",
+    "tone": "plain",
     "state": "done"
    }
   ],
@@ -374,19 +502,19 @@
    {
     "weight": "serious",
     "family": "starts",
-    "text": "Detects hardcoded messaging platform tokens/webhooks used for data exfiltration",
+    "text": "Ce script envoie des données vers une adresse Discord, Telegram ou Slack écrite dedans",
     "item": "my-game/play.js"
-   },
-   {
-    "weight": "serious",
-    "family": "reading",
-    "text": "il se dit un jeu, et il n'y a pas de jeu dedans",
-    "item": ""
    },
    {
     "weight": "proof",
     "family": "reading",
     "text": "prend les mots de passe enregistrés et les envoie dans un salon Discord",
+    "item": ""
+   },
+   {
+    "weight": "serious",
+    "family": "reading",
+    "text": "il se dit un jeu, et il n'y a pas de jeu dedans",
     "item": ""
    }
   ]
