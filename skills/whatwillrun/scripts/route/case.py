@@ -65,6 +65,7 @@ class Finding:
     nature: str = ""  # what the tool does to the computer, which is not a sign of malware (nature.py)
     words: bool = False  # known only from words kept inside, which may be there for another reason
     kind: str = ""  # the harm that it points to (behaviour.py). Empty: the one of its family
+    talk: bool = False  # read in the many texts of a big program: it can speak of a thing without doing it
     counted: bool = False  # engines or services that distrust it: a number, which never proves
 
 
@@ -217,6 +218,7 @@ class Case:
         words: bool = False,
         kind: str = "",
         counted: bool = False,
+        talk: bool = False,
     ) -> None:
         with self._lock:
             found = Finding(
@@ -230,6 +232,7 @@ class Case:
                 words=words,
                 kind=kind,
                 counted=counted,
+                talk=talk,
             )
             if found not in self.findings:
                 self.findings.append(found)

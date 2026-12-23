@@ -242,3 +242,24 @@ def test_a_hostile_label_is_read_at_once():
     began = time.perf_counter()
     weigh(["trojan." + "a.1" * 100_000, "", "é" * 5_000, "generic." * 50_000 + "12"])
     assert time.perf_counter() - began < 2
+
+
+# Three honest installers of the week got STOP: words of their manual were added up like acts
+
+
+SECRETS = ("secrets", "Looks at the secrets of: Chrome, Edge, Brave, SSH keys", {"talk": True})
+SCRIPTS = ("brings", "Brings other code: web script run at once", {"talk": True})
+RULE = ("yara", "DITEKSHEN_MALWARE_Win_Agentteslav3: AgentTeslaV3 infostealer payload", {})
+CUTS = ("guards", "Touches the protections: memory integrity switched off", {"nature": "protections"})
+CHEATS = ("game", "Has the words of a game cheat", {"nature": "game", "talk": True})
+
+
+@pytest.mark.parametrize(("found", "answer"), [
+    ((SECRETS, SCRIPTS), "check"), ((RULE, CUTS, CHEATS), "check"), ((RULE, SCRIPTS), "check"), ((RULE,), "check"),  # the three of them
+    ((RULE, SECRETS), "stop"), ((RULE, FETCHES), "stop"), ((RULE, NUMBER), "stop"), ((SECRETS, FETCHES), "check"), ((SECRETS, LOADER), "stop"),
+    ((("secrets", "Looks at the secrets of: Chrome, SSH keys", {}), FETCHES), "stop"),
+])  # fmt: skip
+def test_words_of_a_big_program_are_not_added_up_like_acts(tmp_path, monkeypatch, found, answer):
+    assert (
+        decided(tmp_path, monkeypatch, *found) == decided(tmp_path, monkeypatch, *reversed(found)) == answer
+    )

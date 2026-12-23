@@ -259,11 +259,12 @@ def only_help(seen: Iterable[dict[str, str]]) -> bool:
 
 
 def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]], hidden: bool = False,
-                 source: frozenset[str] = frozenset(), before: str = "") -> dict[str, str]:  # fmt: skip
+                 source: frozenset[str] = frozenset(), before: str = "", big: frozenset[str] = frozenset()) -> dict[str, str]:  # fmt: skip
     """A group weighs when it goes beyond what I measured in ordinary programs. What it says, for each step.
 
     `source`: files whose code can be read. There a word only says where to read, unless secrets and a drop go together.
     `before`: the words that come first in each sentence, when these lines are not the ones of the file.
+    `big`: programs that hold so many texts that two of them prove nothing together.
     """
     say, french = case.say, case.lang == "fr"
     lines: dict[str, list[str]] = {}
@@ -315,6 +316,7 @@ def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]],
                 name,
                 nature=kind,
                 words=only,
+                talk=name in big,
             )
             # What is written of a file is also the answer of the step: it never says "no" above a finding.
             lines.setdefault(of(group).id, []).append(f"{Path(name).name} {text}" if len(found) > 1 else text)
@@ -576,7 +578,7 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         family = "reputation" if found.family == "antivirus" else found.family
         if found.weight == SERIOUS and nature.stands(case, found):
             best = serious.setdefault(family, found)
-            if (found.counted, bool(found.nature)) < (best.counted, bool(best.nature)):
+            if (found.counted, bool(found.nature), found.talk) < (best.counted, bool(best.nature), best.talk):
                 serious[family] = found
     # A cheat that also changes serial numbers and loads a driver is one kind of thing, not two signs of malware.
     aside = (*nature.FAMILIES, nature.ONLY_WORDS, CONTEXT)
@@ -584,7 +586,25 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     acts = {family: found for family, found in serious.items() if family != CONTEXT}
     # A driver loader that the engines distrust is one thing said twice: a number only adds to what something else shows.
     shown = [found for found in own.values() if not found.counted]
-    malware = any(not found.nature for found in shown)
+    malware = [found for found in shown if not found.nature]
+    # A rule of YARA that is not sure of itself is an opinion: beside what a risky tool does by nature, it proves nothing.
+    alone = [found.family for found in malware] == ["yara"]
+    solid = [found for found in shown if not found.talk]
+    together = (
+        (len(solid) >= 2 and not alone)
+        or (
+            malware
+            and not alone
+            and any(found.nature or family == nature.ONLY_WORDS for family, found in acts.items())
+        )
+        or ("reputation" in own and own["reputation"].counted and any(not found.talk for found in malware))
+        or any(
+            _agree(one, two)
+            for one in solid
+            for two in case.findings
+            if two.talk and two.weight == SERIOUS and nature.stands(case, two)
+        )
+    )
     for name in unread:
         case.gap(say(f"{name}: its real code is locked or compressed, nobody can read it from outside",
                      f"{name} : son vrai code est verrouillé ou compressé, illisible de l'extérieur"), None, name, unread=True)  # fmt: skip
@@ -597,7 +617,7 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         proofs.sort(key=lambda found: not behaviour.harm(found))  # the one that says what it does comes first
         kind = behaviour.kind_of(proofs)
         return Verdict(STOP, _named(case, kind, _said(case, proofs[0])), kind=kind)
-    if len(shown) >= 2 or (malware and len(acts) >= 2):
+    if together:
         first = {**own, **acts}
         kind = behaviour.kind_of([found for found in own.values() if not found.nature])
         return Verdict(
@@ -619,6 +639,12 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         NOTHING,
         _quiet(case),
     )
+
+
+def _agree(one: Finding, two: Finding) -> bool:
+    """A text of a big program only counts beside a sign of another kind, in the same file, that points to the same harm."""
+    harm = behaviour.harm(one)
+    return bool(harm) and harm == behaviour.harm(two) and one.item == two.item and one.family != two.family
 
 
 def _quiet(case: Case) -> str:

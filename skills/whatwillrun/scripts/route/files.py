@@ -79,6 +79,9 @@ SHOWN = 3
 READ_BY_CAPA, READ_BY_FLOSS = 15_000_000, 5_000_000  # bytes: beyond, they give no answer in time
 MOST_FRAMES = 2_000  # compressed files taken out of the data of one program
 ALONE, CONTENT = 420, 150  # seconds that capa gets: for what was given, and for what an installer carries
+# Bytes. Beyond, a program (or the code of an application in one file) holds its manual, its messages and the names of what
+# it protects from: measured on 51 installers of the week, two worrying words are then often two pages of its help.
+TALKATIVE, BUNDLE = 3_000_000, 300_000
 SMALL = 50_000_000  # bytes that an archive may hold to be opened before its turn
 PROGRAMS = ("PE", "ELF", "COFF", "MachO", "Mach-O", "Ihex", "")  # what 7-Zip calls the formats of programs
 READABLE = ("script", "web_page", "svg", "text", "web_shortcut")
@@ -1494,7 +1497,10 @@ class FileRoute:
         used = any(item.runs and item.kind in ("script", "shortcut") for item in self.items)
         help_pages = {item.name: item.number for item in self.items if item.depth and not item.runs and not used
                       and kinds.extension(item.name) in ("md", "txt", "rst", "adoc") and rules.only_help(everything.get(item.name, ()))}  # fmt: skip
-        told = rules.judge_traces(self.case, step, everything, source=frozenset(help_pages))
+        big = {item.name for item in self.items if item.size > (TALKATIVE if item.kind != "script" else BUNDLE) and item.kind not in DOCUMENTS}  # fmt: skip
+        told = rules.judge_traces(
+            self.case, step, everything, source=frozenset(help_pages), big=frozenset(big)
+        )
         for name, number in help_pages.items():
             if any(one["group"] == "brings" for one in everything.get(name, ())):
                 self.left.append((number, say(f"{name} tells to paste a command that runs a script of the web at once: check that command before you use it",
