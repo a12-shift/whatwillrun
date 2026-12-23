@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -77,8 +78,12 @@ def read(data: bytes) -> Program:
     except pefile.PEFormatError as error:
         found.broken = str(error)
         return found
-    wanted = ("IMPORT", "DELAY_IMPORT", "RESOURCE", "DEBUG")
+    wanted = ("IMPORT", "DELAY_IMPORT", "RESOURCE")
     pe.parse_data_directories([pefile.DIRECTORY_ENTRY[f"IMAGE_DIRECTORY_ENTRY_{name}"] for name in wanted])
+    with suppress(
+        AttributeError
+    ):  # pefile breaks on some notes of the compiler, which must not hide the rest
+        pe.parse_data_directories([pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_DEBUG"]])
     header: Any = pe.OPTIONAL_HEADER
     found.kind = "driver" if header.Subsystem == 1 else "dll" if pe.is_dll() else "exe"
     found.bits = 64 if header.Magic == 0x20B else 32

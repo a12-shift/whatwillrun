@@ -180,6 +180,47 @@ For the corrected rows, I checked again the files that had a sign, and not the o
 
 The raw results are in [`week-quick.json`](../bench/results/first/week-quick.json) and [`week-full.json`](../bench/results/first/week-full.json).
 
+## Big installers, before and after
+
+Eight of the slowest files of this list, checked again with 0.4.3 on the same computer, two at a time, without capa and FLOSS:
+
+| Installer | Size | Files inside | 0.4.2 | 0.4.3 |
+|---|--:|--:|--:|--:|
+| Konjugate 3.0.6 | 244 MB | 24,808 | more than 15 min | 3 min 11 s |
+| Firefox 162.0.2 (MSIX) | 197 MB | 20,175 | 9 min 40 s | 2 min 58 s |
+| lgtmaybe 4.6.0 | 132 MB | 5,161 | 8 min 12 s | 1 min 20 s |
+| Lexora Buddy 0.26.1 | 185 MB | 6,224 | 7 min 57 s | 1 min 36 s |
+| SHARPpy Reimagined 3.11.3 | 203 MB | 5,835 | 4 min 39 s | 1 min 2 s |
+| LibreDB Studio 2.4.0 | 109 MB | 3,694 | 4 min 30 s | 1 min |
+| Q-music 0.4.51 | 123 MB | 1,615 | 3 min 46 s | 56 s |
+| ArWen 3.0.18 | 193 MB | 142 | 2 min 37 s | 1 min 12 s |
+
+For the seven that already had an answer, I compared everything that the check writes: the files found inside, the findings, what could not be read and the text of each step are the same. For Firefox, the time that is left is the one of Microsoft Defender.
+
+capa and FLOSS still take minutes, because they follow the code of each program: LibreDB with the whole route went from 14 min 36 s to 10 min.
+
+Konjugate had never had an answer. Its first one was STOP, for nothing: among the files of Linux that it carries, one describes a "WMI mapping driver", which was read as the loading of a hidden driver. It is now CHECK FIRST.
+
+## The first real malware
+
+The same day, the weekly check tried the plugin on real malware for the first time: 62 files that MalwareBazaar had just received, and 60 installers that winget had just received. They were drawn at random, downloaded on computers of GitHub that are erased afterwards, and never run. MalwareBazaar was not asked about its own files, and neither was VirusTotal.
+
+| | Files | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| Malware, **first try** | 62 | 17 | 38 | 7 |
+| Malware, corrected | 62 | 18 | 43 | 1 |
+| Malware, corrected, if nobody else had known them | 62 | 12 | 49 | 1 |
+| Honest, **first try** | 32 | 0 | 32 | 0 |
+| Honest, corrected | 52 | 1 | 40 | 11 |
+
+The corrected rows are the same files, after I had seen the mistakes: only the next weeks will tell what the tool does with files that it never met.
+
+**Seven malware got NOTHING FOUND.** Four were scripts whose name had lost its end, and two were web pages received as a file. The last one is still missed, and I keep the list of these files private, because it would mostly help those who write them.
+
+**No honest file could get NOTHING FOUND at first**, because Windows gave no answer about any signature: the check had been started from PowerShell 7. Four installers were too slow to get an answer, and the computer that had fifteen others was stopped before the end. The eight that still have no answer are bigger than 300 MB.
+
+**The honest STOP** is Factory, an AI assistant for code. It writes `[LLM]` in front of its messages, as some malware do to deceive the AI that reads them, and a public YARA rule recognises one of its libraries. It is not corrected yet.
+
 ## What is still not followed
 
 | Installer | Answer | Why |
@@ -219,4 +260,4 @@ Set `GITHUB_TOKEN` first: without it, GitHub stops answering after 60 questions.
 
 ## What these numbers do not say
 
-The attacks are my own copies of public descriptions, so they contain what I had thought of. The tool has met one real campaign, and followed it to the end. Measuring it on real samples, inside GitHub Actions and never on a personal computer, is the next step.
+The attacks are my own copies of public descriptions, so they contain what I had thought of. Real malware is now measured every week, inside GitHub Actions and never on a personal computer.

@@ -6,6 +6,7 @@ import json
 import random
 import re
 import struct
+import sys
 import tarfile
 import tracemalloc
 import zipfile
@@ -14,7 +15,7 @@ from re import _parser
 
 import pytest
 
-from route import kinds, registries, rules, startup, tools, traces, unpack
+from route import kinds, program, registries, rules, startup, tools, traces, unpack
 from route.commands import recognise
 
 
@@ -251,6 +252,20 @@ def test_the_table_of_an_electron_application():
     data = struct.pack("<4I", 4, size + 8, size + 4, size) + table + b"abcde"
     assert unpack.is_asar("app.asar", data)
     assert dict(unpack.asar(data)) == {"main.js": b"abc", "lib/a.js": b"de"}
+
+
+def test_notes_for_debugging_that_are_cut_do_not_hide_the_rest(monkeypatch):
+    """pefile breaks on some of them, and then no program of the installer was read."""
+
+    def breaks(*_):
+        raise AttributeError("'NoneType' object has no attribute 'ExDllCharacteristics'")
+
+    monkeypatch.setattr(program.pefile.PE, "parse_debug_directory", breaks)
+    windows = Path(sys.executable).read_bytes() if sys.platform == "win32" else b""
+    if not windows:
+        pytest.skip("needs a Windows program")
+    told = program.read(windows)
+    assert told.imports and told.sections and not told.symbols
 
 
 def test_every_tool_is_pinned():

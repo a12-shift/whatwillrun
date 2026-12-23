@@ -34,6 +34,7 @@
 
 - `check.py` ended with the code of STOP when it was called in a wrong way, and with the code of CHECK FIRST when it crashed. It now ends with 3 in both cases, and accepts its options before the name of the file.
 - Two checks that started in the same second, on files of the same name, wrote in the same folder. Each one now has its own.
+- One program whose notes for debugging are cut made the reading of all the programs fail.
 - An empty variable, such as `VT_API_KEY=`, switches this source off, even when Windows keeps a key.
 
 ## 0.4.2
