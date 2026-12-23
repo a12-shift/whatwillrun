@@ -19,11 +19,40 @@ from whatwillrun.sniff import script_language
 from . import kinds, learning, nature, rules, sites
 from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import chain, weigh
-from .files import FileRoute
+from .files import SHOWN, FileRoute
 from .sites import Address
 from .sources import engines
 
 YOUNG = 32  # days: one name in eighty of that age is dangerous, one in 1400 among the most visited (Unit 42)
+
+
+# A link that promises a file: the end of its name, or the word that a site puts in its question.
+_FILE = re.compile(
+    r"(?i)\.(exe|msi|msix|appx|scr|bat|cmd|ps1|zip|7z|rar|iso|img|dmg|pkg|deb|rpm|apk|jar|appimage|xpi|crx|vsix|gz|xz|tgz)(/|$)"
+    r"|/latest/download/?$"
+)
+_ASKED = re.compile(r"(?i)(^|[=&/])(dl|downloads?|get-?file|t[eé]l[eé]charg\w*)([=&/]|$)")
+_WORDS = r"(?:\s+[^\s.!?|]+)"
+_LOGIN = re.compile(
+    rf"(?i)\b(?:log(?:ged)?|sign(?:ed)?)[\s-]?(?:in|up){_WORDS}{{0,6}}?\s+(?:to|before){_WORDS}{{0,3}}?\s+download"
+    rf"|\bdownloads?\s+(?:is|are){_WORDS}{{0,5}}?\s+(?:logged|signed)[\s-]?in\b"
+    rf"|\b(?:connecte[zr]?(?:-vous|-toi)?|connexion|inscri\w+(?:-vous|-toi)?){_WORDS}{{0,6}}?\s+(?:pour|avant\s+de){_WORDS}{{0,3}}?\s+t[eé]l[eé]charger"
+)
+_ACCOUNTS = ("Discord", "Google", "GitHub", "Steam", "Telegram", "Microsoft", "Facebook", "Apple", "Patreon")
+
+
+def promises_file(url: str) -> bool:
+    parts = urlsplit(url)
+    path = parts.path
+    return "/wiki/" not in path and bool(
+        _FILE.search(path) or _ASKED.search(parts.query) or (parts.query and _ASKED.search(path))
+    )
+
+
+def login(text: str) -> tuple[bool, str]:
+    """Whether the page asks to log in before it gives the file, and with which account."""
+    asked = _LOGIN.search(text)
+    return bool(asked), next((name for name in _ACCOUNTS if asked and name.lower() in asked[0].lower()), "")
 
 
 class LinkRoute:
@@ -78,6 +107,12 @@ class LinkRoute:
             say("What do 90 security services say?", "Que disent 90 services de sécurité ?"),
             "VirusTotal",
         )
+        linked = plan(
+            "linked",
+            "known",
+            say("Which known programs name this site?", "Quels programmes connus citent ce site ?"),
+            "VirusTotal",
+        )
         age = plan(
             "age",
             "origin",
@@ -106,6 +141,7 @@ class LinkRoute:
             for job in jobs:
                 job.result()
         self._do(page, self._page)
+        self._do(linked, self._linked)
 
     def close(self) -> None:
         say, plan = self.case.say, self.case.plan
@@ -288,6 +324,42 @@ class LinkRoute:
         if worst.malicious >= 2:
             self.case.find(PROOF if worst.malicious >= 5 else SERIOUS, "reputation", say(
                 f"{worst.malicious} of {worst.engines} services report it", f"{worst.malicious} services sur {worst.engines} le signalent"), step)  # fmt: skip
+
+    def _linked(self, step: Step) -> None:
+        """A download can hide behind a login: VirusTotal may already know what the site gives.
+
+        Anybody can write the address of a site in a malware. So it is never a proof against the site, and a
+        well known one, that thousands of programs name, is not asked about. After the page: a free key allows
+        four questions a minute, and the file itself comes first when the link gives it.
+        """
+        say, told, case = self.case.say, self.address, self.case
+        if self.file:
+            case.skip(step, say("the file itself is looked at", "le fichier lui-même est regardé"))
+            return
+        if told.platform or self.place:
+            case.skip(step, say("any program can name such a well known site", "n'importe quel programme peut citer un site aussi connu"))  # fmt: skip
+            return
+        engine = engines(self.web)
+        if not engine.personal:
+            case.skip(step, say("needs a personal key (free, optional)", "demande une clé personnelle (gratuite, facultative)"))  # fmt: skip
+            return
+        found = engine.linked(told.host)
+        if found is None:
+            case.skip(step, say("no answer", "pas de réponse"))
+            return
+        for one in found:
+            if one.told.state in ("malware", "detected"):
+                family = f", {one.told.family}" if one.told.family else ""
+                case.find(SERIOUS if one.told.state == "malware" else NOTE, "reputation", say(
+                    f"A program that names this site is reported by {one.told.malicious} of {one.told.engines} engines{family}",
+                    f"Un programme qui cite ce site est signalé par {one.told.malicious} antivirus sur {one.told.engines}{family}"),
+                    step, one.name, f"https://www.virustotal.com/gui/file/{one.sha256}")  # fmt: skip
+        if found:
+            step.link = f"https://www.virustotal.com/gui/file/{found[0].sha256}"
+        colon = say(": ", " : ")
+        step.result = " · ".join(
+            f"{one.name}{colon}{one.told.malicious}/{one.told.engines}" for one in found[:SHOWN]
+        ) or say("none", "aucun")
 
     # Origin
 
@@ -517,6 +589,7 @@ class LinkRoute:
                 ),
                 step,
             )
+        self._no_file(step, told, said)
         away = sites.read(told.goes) if told.goes else None
         if away and away.site != self.address.site:
             said.append(say(f"sends to {away.host}", f"envoie vers {away.host}"))
@@ -529,6 +602,19 @@ class LinkRoute:
         if numbers or (told.sells and (self.address.site.endswith(".fr") or told.french) and not known):
             self._do(case.plan("company", "origin", say("Which company is behind it?", "Quelle entreprise est derrière ?"), say("Register of French companies", "Annuaire des entreprises")),
                      lambda one: self._company(one, numbers, told))  # fmt: skip
+
+    def _no_file(self, step: Step, page: Page, said: list[str]) -> None:
+        """The link promised a file and gave a page: nobody has looked at the file."""
+        say = self.case.say
+        asked, account = login(f"{page.title} . {page.text}")
+        by = say(f" with {account}", f" avec {account}") if account else ""
+        if asked:
+            said.append(say(f"asks to log in{by} before the download", f"demande de se connecter{by} avant le téléchargement"))  # fmt: skip
+        if not promises_file(self.case.target if "://" in self.case.target else self.address.url):
+            return
+        why = say(f": it asks to log in{by} first", f" : il faut d'abord se connecter{by}") if asked else ""
+        self.case.gap(say(f"This link gives a page, not the file{why}. Download the file without opening it, and give it to me",
+                          f"Ce lien donne une page, pas le fichier{why}. Téléchargez le fichier sans l'ouvrir, puis donnez-le-moi"), step)  # fmt: skip
 
     def _company(self, step: Step, numbers: list[str], page: Page) -> None:
         say = self.case.say

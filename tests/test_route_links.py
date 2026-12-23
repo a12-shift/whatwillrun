@@ -152,11 +152,12 @@ def follow(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "token", lambda: "")
     monkeypatch.setattr(sites, "rank", lambda web, site: 50 if site == "paypal.com" else 0)
 
-    def build(url, page, created="2015-01-01", **filters):
+    def build(url, page, created="2015-01-01", extra=None, **filters):
         address = sites.read(url)
         web = FakeWeb(
             dns(address.host, **filters)
             | {url: page}
+            | (extra or {})
             | {one.url: "\n".join(f"n{i}.example" for i in range(200)) for one in sites.LISTS}
         )
         web.pages["https://data.iana.org/rdap/dns.json"] = {
@@ -258,3 +259,107 @@ def test_the_identity_answers_for_files_and_sites(site, tmp_path, monkeypatch):
     assert (told.state, told.malicious, told.engines, told.family) == ("malware", 30, 70, "kepavll")
     assert engine.site("bad.example").malicious == 30
     assert engine.site("other.example").state == "unknown"
+
+
+# The programs that name a site, according to VirusTotal
+
+
+def linked(*files):
+    """The answer of VirusTotal: each file with its name, how many engines report it, and what they call it."""
+    return {
+        "data": [
+            {
+                "id": f"{number}" * 64,
+                "type": "file",
+                "attributes": {
+                    "meaningful_name": name,
+                    "last_analysis_stats": {"malicious": bad, "undetected": 70 - bad},
+                    "last_analysis_results": {
+                        engine: {"category": "malicious", "result": label} for engine, label in said.items()
+                    },
+                    "popular_threat_classification": {
+                        "popular_threat_name": [{"value": "lumma", "count": 5}]
+                    },
+                },
+            }
+            for number, (name, bad, said) in enumerate(files, 1)
+        ]
+    }
+
+
+BIG = ("Avast", "BitDefender", "ESET-NOD32", "Kaspersky", "Microsoft", "Sophos")
+FLOWERS = "<html><title>Garden</title><p>" + "flowers " * 60
+
+
+def ask_linked(follow, monkeypatch, answer, url="https://garden.example/", page=FLOWERS, **more):
+    monkeypatch.setattr(sources, "key", lambda name: "personal" if name == "virustotal" else "")
+    host = sites.read(url).host
+    place = f"https://www.virustotal.com/api/v3/domains/{host}/referrer_files?limit=10"
+    return follow(url, page, extra={place: answer}, **more)
+
+
+def test_a_known_malware_that_names_the_site_is_a_serious_sign(follow, monkeypatch):
+    answer = linked(("setup.exe", 30, dict.fromkeys(BIG, "Trojan.Lumma")), ("notes.txt", 0, {}))
+    case, _ = ask_linked(follow, monkeypatch, answer)
+    assert case.step("linked").result.startswith("setup.exe: 30/70")
+    # Anybody can write the name of a site in a malware: it is never a proof against the site.
+    assert [one.weight for one in case.findings] == ["serious"] and case.verdict.answer == "check"
+
+
+def test_a_few_engines_that_guess_are_only_a_note(follow, monkeypatch):
+    answer = linked(
+        ("tool.exe", 8, {"APEX": "Malicious", "Cylance": "Unsafe", "Elastic": "malicious (high)"})
+    )
+    case, _ = ask_linked(follow, monkeypatch, answer)
+    assert [one.weight for one in case.findings] == ["note"]
+
+
+def test_any_program_can_name_a_well_known_site(follow, monkeypatch):
+    answer = linked(("setup.exe", 30, dict.fromkeys(BIG, "Trojan.Lumma")))
+    case, web = ask_linked(follow, monkeypatch, answer, url="https://www.paypal.com/")
+    assert case.step("linked").state == "skipped"
+    assert not any("referrer_files" in asked for asked, _ in web.asked)
+
+
+def test_without_a_personal_key_the_step_says_why_it_was_not_done(follow):
+    case, web = follow("https://garden.example/", FLOWERS)
+    assert case.step("linked").state == "skipped" and "key" in case.step("linked").result
+    assert case.verdict.answer == "nothing_found"
+
+
+def test_no_answer_about_the_linked_programs_is_not_a_good_answer(follow, monkeypatch):
+    case, _ = ask_linked(follow, monkeypatch, Exception("http_429"))
+    assert case.step("linked").state == "skipped" and not case.findings
+
+
+# A link that promises a file and gives a page
+
+
+@pytest.mark.parametrize(("url", "text", "who"), [
+    ("https://tool.example/api?r=download&os=windows", "For Windows, macOS and Linux. Log in with Discord to download.", "Discord"),
+    ("https://tool.example/setup.exe", "You must be signed in with your Google account to download this file.", "Google"),
+    ("https://tool.example/telecharger?id=4", "Connectez-vous avec Steam pour télécharger le programme.", "Steam"),
+    ("https://tool.example/files/setup.exe/file", "Your file is almost ready.", ""),
+    ("https://tool.example/get?dl=1", "Thank you for your interest.", ""),
+])  # fmt: skip
+def test_a_link_that_gives_a_page_in_place_of_the_file_says_it(follow, url, text, who):
+    case, _ = follow(url, f"<html lang=en><title>Tool</title><p>{'word ' * 60}<p>{text}")
+    gaps = [gap.text for gap in case.gaps if "gives a page, not the file" in gap.text]
+    assert len(gaps) == 1 and case.verdict.answer == "check"
+    assert ("log in" in gaps[0]) == bool(who) and who in gaps[0]
+
+
+@pytest.mark.parametrize(("url", "text"), [
+    ("https://tool.example/", "Log in Download Pricing Blog"), ("https://tool.example/download", "Choose your system. Windows macOS Linux"),
+    ("https://tool.example/downloads/", "Log in Docs Download for Windows"), ("https://tool.example/wiki/Setup.exe", "Setup.exe is the name of many installers"),
+])  # fmt: skip
+def test_an_ordinary_page_about_downloads_is_not_a_missing_file(follow, url, text):
+    case, _ = follow(url, f"<html lang=en><title>Tool</title><p>{'word ' * 60}<p>{text}")
+    assert case.verdict.answer == "nothing_found", case.gaps
+
+
+def test_a_page_that_asks_to_log_in_first_says_it_without_a_gap(follow):
+    text = "Sign in with GitHub to download the latest build."
+    case, _ = follow("https://tool.example/download", f"<html><title>Tool</title><p>{'word ' * 60}<p>{text}")
+    assert "log in" in case.step("page").result and "GitHub" in case.step("page").result
+    assert case.verdict.answer == "nothing_found", case.gaps

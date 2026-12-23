@@ -147,6 +147,43 @@ def is_asar(name: str, data: bytes) -> bool:
     return name.lower().endswith(".asar") and data[:4] == b"\x04\0\0\0" and data[16:17] == b"{"
 
 
+_FRAME = b"\x28\xb5\x2f\xfd"
+SMALLEST = 4_096  # a shorter one is more often a constant of the code than a file
+
+
+def frames(data: bytes) -> Iterator[tuple[int, int]]:
+    """Where the zstd archives start and end inside a program: installers written in Rust keep their files so.
+
+    The four bytes of the start are also found in the code of every program that reads zstd. So each one is
+    followed, block after block, down to its last block. Nothing is decompressed here.
+    """
+    at = data.find(_FRAME)
+    while at >= 0:
+        end = _end_of_frame(data, at)
+        if end - at >= SMALLEST:
+            yield at, end
+        at = data.find(_FRAME, max(end, at + 4))
+
+
+def _end_of_frame(data: bytes, at: int) -> int:
+    """The format is described in RFC 8878. 0: this is not a whole frame."""
+    if at + 5 >= len(data) or data[at + 4] & 0x08:
+        return 0
+    told = data[at + 4]
+    single, checksum = told >> 5 & 1, told >> 2 & 1
+    here = at + 5 + (1 - single) + (0, 1, 2, 4)[told & 3] + (single, 2, 4, 8)[told >> 6]
+    while here + 3 <= len(data):
+        block = int.from_bytes(data[here : here + 3], "little")
+        last, form, size = block & 1, block >> 1 & 3, block >> 3
+        if form == 3 or size > 131_072:
+            return 0
+        here += 3 + (1 if form == 1 else size)
+        if last:
+            here += 4 * checksum
+            return here if here <= len(data) else 0
+    return 0
+
+
 _COOKIE = b"MEI\014\013\012\013\016"
 
 

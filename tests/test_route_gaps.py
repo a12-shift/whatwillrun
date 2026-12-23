@@ -638,3 +638,94 @@ def test_the_plugin_loads_in_older_versions_of_claude_code():
     assert json.loads((root / "hooks/hooks.json").read_text("utf-8"))["hooks"] == {}
     skill = (root / "skills/whatwillrun/SKILL.md").read_text("utf-8")
     assert '--project "${CLAUDE_SKILL_DIR}" --script' in skill
+
+
+# A program that carries its files compressed in its own data, as the installers written in Rust do
+
+
+def zstd(body, checksum=True):
+    """A frame that stores its content as it is: enough for a reader, and no library is needed to write it."""
+    head = b"\x28\xb5\x2f\xfd" + bytes([0x04 if checksum else 0x00, 0x68])
+    pieces = [body[at : at + 100_000] for at in range(0, len(body), 100_000)]
+    blocks = b"".join(
+        ((len(one) << 3) | (number == len(pieces))).to_bytes(3, "little") + one
+        for number, one in enumerate(pieces, 1)
+    )
+    return head + blocks + (b"\0\0\0\0" if checksum else b"")
+
+
+def test_a_frame_is_measured_and_a_false_start_is_left_out():
+    body = b"abcd" * 60_000
+    good = zstd(body)
+    data = b"\x90" * 50 + b"\x28\xb5\x2f\xfd\x48\x3b\xf0\x48" + b"\x90" * 9_000 + good + b"tail" * 10
+    assert [data[start:end] for start, end in unpack.frames(data)] == [good]
+    assert list(unpack.frames(good[:-60_000])) == []  # its end is missing
+    assert list(unpack.frames(b"\x28\xb5\x2f\xfd")) == []
+
+
+def test_the_files_that_an_installer_carries_compressed_are_read(case, tmp_path, monkeypatch):
+    seven = files.FileRoute(case, quick=True, web=FakeWeb())._seven()
+    if not seven:
+        pytest.skip("needs 7-Zip")
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w") as archive:
+        for name, body in (("app/steal.js", STEALER.encode()), ("app/data.bin", b"\1\2\3\4" * 5_000)):
+            told = tarfile.TarInfo(name)
+            told.size = len(body)
+            archive.addfile(told, io.BytesIO(body))
+    frame = zstd(packed.getvalue(), checksum=False)
+    (tmp_path / "setup.exe").write_bytes(b"MZ" + b"\0" * 300_000 + frame + b"\0" * 64)
+    look(case, tmp_path / "setup.exe")
+    assert "app/steal.js" in [one["name"] for one in case.items]
+    assert case.verdict.answer == "stop"
+
+
+# The antivirus of the person is often switched off
+
+
+def told(live=True, age=0, others=(), known=True):
+    return json.dumps({"known": known, "live": live, "age": age, "others": list(others)}).encode()
+
+
+@pytest.mark.parametrize(("answer", "on", "age"), [
+    (told(), True, 0), (told(live=False), False, 0), (told(live=False, others=["Bitdefender"]), True, 0), (told(live=False, known=False), False, 0), (told(live=False, age=65535), False, 65535),
+])  # fmt: skip
+def test_whether_windows_watches_what_is_opened(monkeypatch, answer, on, age):
+    monkeypatch.setattr(system, "watches", lambda: True)
+    monkeypatch.setattr(system, "run", lambda *a, **k: runner.Ran(0, answer))
+    guard = system.read_guard()
+    assert (guard.on, guard.age) == (on, age)
+
+
+def test_windows_that_says_nothing_of_its_protection_is_not_a_yes(monkeypatch):
+    monkeypatch.setattr(system, "watches", lambda: True)
+    monkeypatch.setattr(system, "run", lambda *a, **k: runner.Ran(1, b""))
+    assert system.read_guard() is None
+
+
+@pytest.mark.parametrize(("guard", "tone", "word"), [
+    (system.Guard(False, "", 0), "odd", "switched off"), (system.Guard(True, "Microsoft Defender", 0), "plain", "only stops what it knows"), (None, "plain", "did not say"),
+])  # fmt: skip
+def test_a_protection_that_is_off_is_said_and_changes_no_answer(
+    case, tmp_path, monkeypatch, guard, tone, word
+):
+    monkeypatch.setattr(system, "guard", lambda: guard)
+    monkeypatch.setattr(system, "watches", lambda: True)
+    (tmp_path / "a.txt").write_text("hello")
+    look(case, tmp_path / "a.txt")
+    step = case.step("guard")
+    assert word in step.result and step.tone == tone
+    assert case.verdict.answer == "nothing_found", (case.findings, case.gaps)
+
+
+def test_a_defender_that_is_off_or_old_does_not_pass_for_a_good_answer(case, tmp_path, monkeypatch):
+    (tmp_path / "a.txt").write_text("hello")
+    monkeypatch.setattr(system, "watches", lambda: True)
+    monkeypatch.setattr(system, "defender", lambda: tmp_path / "MpCmdRun.exe")
+    monkeypatch.setattr(system, "guard", lambda: system.Guard(False, "", 41))
+    look(case, tmp_path / "a.txt")
+    assert "41 days" in case.step("antivirus").result
+    monkeypatch.setattr(system, "scan", lambda path: ("none", [], runner.Ran(2)))
+    other = Case.open("y", "file", "y", "en")
+    look(other, tmp_path / "a.txt")
+    assert "switched off" in other.step("antivirus").result and other.step("antivirus").state == "skipped"
