@@ -298,17 +298,17 @@ class FileRoute:
         ]
         if self.items[0].runs:
             own = [item for item in own if item.number == 1]  # the rest comes with it
-        unread = [item for item in own if item.number in self.unread - self.late - set(self.unlocked)]
+        unread = [item for item in own if item.number in self.unread - self.late - self._open_ones()]
         carried = []
         if (
             self.items[0].runs and 1 not in covered
         ):  # a locked program inside an installer is said, and by its name
-            carried = [item for item in self._doubtful() if item.number != 1 and item.number not in covered and item.number in self.unread - self.late - set(self.unlocked)
+            carried = [item for item in self._doubtful() if item.number != 1 and item.number not in covered and item.number in self.unread - self.late - self._open_ones()
                        and self._sealed(item)]  # fmt: skip
         self._doubt(own, unread)
         inside = [one for number, (_, one) in self.unlocked.items() if number not in covered]
         for number, (opened, one) in self.unlocked.items():
-            if number not in covered and not opened.whole:
+            if number not in covered:
                 self._doubt_part()
                 self.case.gap(f"{Path(one.name).name}{say(':', ' :')} {self._still_closed(opened)}", None, one.name, unread=True)  # fmt: skip
         for item in [*own, *(one for one in inside if one.number not in {number for number, _ in self.left})]:
@@ -350,6 +350,11 @@ class FileRoute:
                     self.case.unable(place, self.case.say(
                         "nothing in the part that can be read, but its real code is locked: this proves nothing",
                         "rien dans la partie lisible, mais son vrai code est verrouillé : cela ne prouve rien"))  # fmt: skip
+
+    def _open_ones(self) -> set[int]:
+        """The locked programs whose code could be read once open. Not the ones that held another lock."""
+        shut = self.unread - self.late
+        return {number for number, (_, inside) in self.unlocked.items() if inside.number not in shut}
 
     def _doubt_part(self) -> None:
         """Most of the code was read, and not all of it: a green answer would say too much."""
@@ -737,6 +742,7 @@ class FileRoute:
                 item.kind == "windows_program"
                 and (
                     (item.size > 200_000 and not name.endswith((".dll", ".sys", ".node", ".pyd")))
+                    or item.notes.get("unlocked")
                     or _hollow(item)
                 )
             )
@@ -849,14 +855,14 @@ class FileRoute:
         say = self.case.say
         step = self.case.plan("unlock", "open", say("Its code is locked: can it be opened here?", "Son code est verrouillé : peut-on l'ouvrir ici ?"),
                               "whatwillrun")  # fmt: skip
-        before, name = step.result, Path(item.name)
+        before, name, opened = step.result, Path(item.name), None
         with self.case.working(step):
             opened, count = locks.vmprotect(data), len(self.items)
             if opened:
                 self._keep_all(item, folder, [(f"{name.stem}-unlocked{name.suffix}", opened.data)])
             if not opened or len(self.items) == count:
-                told = say("no: I only know how to open VMProtect, up to 3.11. This lock opens once the program runs, and nothing is run here",
-                           "non : je ne sais ouvrir que VMProtect, jusqu'à la 3.11. Ce verrou s'ouvre quand le programme tourne, et rien n'est lancé ici")  # fmt: skip
+                told = say("no: I only know how to open VMProtect, up to 3.10. This lock opens once the program runs, and nothing is run here",
+                           "non : je ne sais ouvrir que VMProtect, jusqu'à la 3.10. Ce verrou s'ouvre quand le programme tourne, et rien n'est lancé ici")  # fmt: skip
                 step.result = " · ".join(filter(None, [before, told if item.number == 1 else f"{name.name}{say(':', ' :')} {told}"]))  # fmt: skip
                 if not self.unlocked:
                     self.case.unable(step, step.result)
@@ -867,16 +873,18 @@ class FileRoute:
             size = rules.size(opened.size, self.case.lang)
             told = say(f"yes, the compression of {opened.by} was undone without running anything: {size} came out",
                        f"oui, la compression de {opened.by} a été défaite sans rien lancer : {size} en sont sortis")  # fmt: skip
-            told += "" if opened.whole else f". {self._still_closed(opened)}"
+            told += f". {self._still_closed(opened)}"
             step.result = " · ".join(filter(None, [before, told if item.number == 1 else f"{name.name}{say(':', ' :')} {told}"]))  # fmt: skip
-        return opened.by
+        return opened.by if opened else ""
 
     def _still_closed(self, opened: locks.Opened) -> str:
         """What the lock keeps, counted: a person must not take a part for the whole."""
         say = self.case.say
 
         def number(value: int) -> str:
-            return f"{value:,}".replace(",", say(",", "\u202f"))
+            return (say("more than ", "plus de ") if opened.cut else "") + f"{value:,}".replace(
+                ",", say(",", "\u202f")
+            )
 
         among = (
             say(f" out of {number(opened.functions)}", f" sur {number(opened.functions)}")
@@ -887,7 +895,11 @@ class FileRoute:
                    f"{number(opened.kept)} fonction(s){among} reste(nt) dans un langage que seul {opened.by} comprend") if opened.kept else ""  # fmt: skip
         hidden = say(f"{number(opened.hidden)} call(s) to Windows do not say what they ask for",
                      f"{number(opened.hidden)} appel(s) à Windows ne dise(nt) pas ce qu'il(s) demande(nt)") if opened.hidden else ""  # fmt: skip
-        return say(", and ", ", et ").join(filter(None, [kept, hidden]))
+        first = say(
+            f"the code that {opened.by} runs first was not read",
+            f"le code que {opened.by} lance en premier n'a pas été lu",
+        )
+        return say(", and ", ", et ").join(filter(None, [kept, hidden])) or first
 
     def _unfold(self, item: Item, data: bytes, folder: Path, seven: str, step: Step) -> int:
         """Take out the files that a program keeps compressed in its own data. How many could be read.
@@ -1333,6 +1345,8 @@ class FileRoute:
             if item.notes.get(
                 "unlocked"
             ):  # the same program: its rights and its names were judged with the locked one
+                if {"random_code", "empty_code"} & set(told.packed) - _spared(told):  # a lock behind the lock
+                    self.unread.add(item.number)
                 continue
             rules.judge_program(self.case, step, item, told, item.notes.get("signed", ""))
             if (
@@ -1870,11 +1884,17 @@ def _carried(item: Item, data: bytes, inside: list[tuple[str, bytes]]) -> Iterat
             yield f"{Path(item.name).stem}-inside-{number}.{'dll' if library else 'exe'}", body
 
 
+def _spared(told: program.Program) -> set[str]:
+    """In an opened copy, the first place holds the code: the others may stay random or empty, and are counted apart."""
+    code = told.sections[0] if told.sections else None
+    return {"random_code", "empty_code"} if code and code.size and code.entropy <= 7.2 else set()
+
+
 def _hollow(item: Item) -> bool:
     """A small file or a library is only opened when its code is missing: an installer holds hundreds of them."""
     try:
         with open(item.path, "rb") as stream:
-            return locks.hollow(stream.read(4_096))
+            return locks.hollow(stream.read(65_536))
     except OSError:
         return False
 

@@ -14,7 +14,7 @@
 
 **Further when a program resists**
 
-- I had written that nobody reads a program locked with VMProtect in a few minutes. That was wrong. Its compression can be undone without running anything, up to version 3.11: on a real loader of 64 MB, the five missing places came back in three seconds, and one of them named a driver that no step had seen before. The report counts what stays closed: here, 62 functions out of 3,384. The way is described by [VMPUnpacker](https://github.com/oureveryday/VMPUnpacker), [VMPStaticUnpacker](https://github.com/YuroGod/VMPStaticUnpacker) and [VMPStatic](https://github.com/notsnakesilent/VMPStatic).
+- I had written that nobody reads a program locked with VMProtect in a few minutes. That was wrong. Its compression can be undone without running anything, up to version 3.10: on a real loader of 64 MB, the five missing places came back in three seconds, and one of them named a driver that no step had seen before. The report counts what stays closed: here, 62 functions out of 3,384. On my computer, 21 locked programs out of 23 open this way. The way is described by [VMPUnpacker](https://github.com/oureveryday/VMPUnpacker), [VMPStaticUnpacker](https://github.com/YuroGod/VMPStaticUnpacker) and [VMPStatic](https://github.com/notsnakesilent/VMPStatic).
 - When a part stays closed, Claude asks whether you want to go further. A page shows how, and at what cost: first a search by fingerprint, then two services that run the file on a computer made for that, where what you send becomes public. You send it yourself, or not.
 - Detect It Easy sometimes names VMProtect in a program whose code is in clear. That name no longer counts when nothing in the file shows such a lock.
 - When a program shows something serious, or is too long to be read whole, the instructions around the places that matter are read with [capstone](https://www.capstone-engine.org/). `check.py reverse` lets Claude follow any text or function of Windows through a program: two to five seconds for 75 MB.
@@ -29,7 +29,7 @@
 
 **Share a report, if you want to**
 
-- At the end of a check, a button of the panel shows what others would read: no name, no folder, nothing about your PC. You send the file to a friend, or paste the text in a Gist of your own GitHub account. It is yours, and you can remove it. No site collects these reports. Documents, mails and personal links cannot be shared.
+- At the end of a check, a button of the panel shows what others would read. The name of your Windows account, your folders and what your PC has are taken out, and Claude can hide the name of the file. You send the file to a friend, or paste the text in a Gist of your own GitHub account. It is yours, and you can remove it. No site collects these reports. Documents, mails, personal links and commands that hold a password cannot be shared.
 
 **Harder to fool**
 

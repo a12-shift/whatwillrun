@@ -136,7 +136,11 @@ def main() -> int:
         "--nature", choices=("licence", "accounts", "connection", "driver", "identity", "game")
     )
     parser.add_argument("--type", choices=tuple(behaviour.HARMS), default="", help="the harm that it does")
-    parser.add_argument("--no-name", action="store_true", help="share without the name of what was checked")
+    parser.add_argument(
+        "--no-name",
+        action="store_true",
+        help="share without the name of what was checked. The choice is kept, --name takes it back",
+    )
     parser.add_argument("--link", default="")
     parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
     parser.add_argument("--name", action="store_true", help="say in the ticket what was checked")
@@ -501,9 +505,12 @@ def _publish(options: argparse.Namespace) -> int:
     if why:
         print(f"This report cannot be shared: {why}", file=sys.stderr)
         return 3
-    place = publish.prepare(case, named=not options.no_name)
+    place = publish.prepare(
+        case, False if options.no_name else True if getattr(options, "name", False) else None
+    )
     assert place
-    print(publish.told(case, named=not options.no_name))
+    case.save()
+    print(publish.told(case, case.named))
     if options.open and _browse(place):
         print(
             "\nThe page is open in their browser. Nothing is public before they paste it somewhere themselves."

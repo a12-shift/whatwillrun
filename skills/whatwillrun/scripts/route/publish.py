@@ -10,6 +10,7 @@ import html
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from whatwillrun import __version__
@@ -18,12 +19,46 @@ from . import learning, sites
 from .case import NOTE, Case, Finding, Gap, Step, Verdict, write
 
 GIST = "https://gist.github.com/"
+_OPEN = ("url", "repository", "package")  # their name is their address: without it, nothing is left to share
 _STATES = ("done", "skipped", "failed", "unable")
 # The steps that speak of this computer and of this person, and not of the thing.
 _PRIVATE = ("came", "antivirus", "guard", "before", "learned", "filescan")
 # What these services answer belongs to them: the report only leads to their page.
 _THEIRS = ("virustotal", "engines", "linked", "observed")
-_PAPER = ("ole", "ooxml", "rtf", "pdf", "onenote", "mail", "image", "video", "sound", "text", "database")
+_PAPER = (
+    "ole",
+    "ooxml",
+    "rtf",
+    "pdf",
+    "onenote",
+    "mail",
+    "image",
+    "video",
+    "sound",
+    "text",
+    "database",
+    "web_page",
+    "svg",
+)
+# Documents that are a ZIP, a page or a list for the programs that read them, and the thing of somebody for people.
+_ENDINGS = frozenset(["odt", "ods", "odp", "odg", "pages", "numbers", "key", "epub", "xps", "tex", "csv", "tsv", "txt", "md", "log", "html", "htm", "mht", "mhtml", "svg", "eml", "msg", "ics", "vcf", "json", "xml", "kdbx"])  # fmt: skip
+_COMMON = re.compile(
+    r"(?i)^(read ?me|licen[sc]e|copying|changelog|requirements|package(-lock)?|manifest|notice|authors|version)\b"
+)
+_SECRET = re.compile(
+    r"(?i)\b(authorization|bearer|(api|access|auth|secret)[-_ ]?(key|token)|token|passw(or)?d|pwd|secret)\b|://[^/\s:@]+:[^/\s@]+@"
+)
+_ADDRESS = re.compile(
+    r"(?i)(?<![\w@.])(?:https?://)?[\w-]+(?:\.[\w-]+)+(?::\d+)?/[^\s\"'|;)]*|https?://[^\s\"'|;)]+"
+)
+
+
+def _personal(one: dict[str, Any]) -> bool:
+    """A document can hold a name in its own. The files that every project has do not."""
+    name = Path(str(one.get("name", ""))).name
+    if name.rpartition(".")[2].lower() not in _ENDINGS and one.get("kind") not in _PAPER:
+        return False
+    return not (one.get("depth") and _COMMON.match(name))
 
 
 # The pages of the sources, whole. A shared report may lead nowhere else: not to a file of GitHub, nor to a page kept by archive.org.
@@ -41,9 +76,11 @@ def refused(case: Case) -> str:
         return say("the check is not finished", "la vérification n'est pas finie")
     if case.kind in ("setup", "folder"):
         return say("it speaks of a folder of this computer", "il parle d'un dossier de ce PC")
-    if case.kind in _PAPER or (main.get("depth") == 0 and main.get("kind") in _PAPER):
+    if case.kind in _PAPER or (main and _personal(main | {"depth": 0})):
         return say("a document or a mail can hold private things, even in its name", "un document ou un mail peut contenir des choses privées, même dans son nom")  # fmt: skip
-    links = re.findall(r"https?://[^\s\"'|;)]+", case.target)
+    if case.kind in ("command", "url") and _SECRET.search(case.target):
+        return say("it holds a password or a private key", "il contient un mot de passe ou une clé privée")
+    links = [link if "://" in link else f"https://{link}" for link in _ADDRESS.findall(case.target)] if case.kind in ("command", "url") else []  # fmt: skip
     if any(sites.read(link).private for link in links):
         return say("this link was made for one person", "ce lien a été fait pour une seule personne")
     return ""
@@ -52,23 +89,29 @@ def refused(case: Case) -> str:
 def cleaned(case: Case, named: bool = True) -> Case:
     """The same report without the person: no folder, no name of theirs, nothing of what this computer has or did."""
     say = case.say
-    hidden = "" if named else Path(case.name).stem
-
-    # A document that an archive carries can hold a name in its own: neither is told.
-    papers = {
-        str(one.get("name", ""))
-        for one in case.items
-        if one.get("kind") in _PAPER and one.get("kind") != "text"
-    }
-    papers |= {Path(one).name for one in papers}
-    spoken = {} if named else {str(one.get("name", "")): f"({number}){Path(str(one.get('name', ''))).suffix[:12]}" for number, one in enumerate(case.items, 1)}  # fmt: skip
     private = say("(document, name kept private)", "(document, nom gardé privé)")
+    becomes: dict[str, str] = {}  # what a name becomes
+    for number, one in enumerate(case.items, 1):
+        name = str(one.get("name", ""))
+        if name and _personal(one) and one.get("depth"):
+            becomes[name] = private
+        elif name and not named:
+            becomes[name] = f"({number}){Path(name).suffix[:12]}"
+    for name, shown in list(becomes.items()):  # a sentence often gives the last part of a path only
+        becomes.setdefault(Path(name).name, shown)
+        if not named:
+            becomes.setdefault(Path(name).stem, shown.partition(".")[0])
+    if not named:
+        becomes.setdefault(case.name, "(1)")
+        becomes.setdefault(Path(case.name).stem, "(1)")
+    # Whoever made an archive chose these names. One that is an ordinary word is only a name before a colon.
+    whole = [re.escape(name) + ("" if len(name) > 7 or "." in name else r"(?=\s?:)") for name in sorted(becomes, key=len, reverse=True) if name]  # fmt: skip
+    names = re.compile(rf"(?<!\w)(?:{'|'.join(whole)})(?!\w)") if whole else None
 
     def clean(text: str, most: int = 400) -> str:
-        for name in sorted({*papers, *spoken}, key=len, reverse=True):
-            if name:
-                text = text.replace(name, private if name in papers else spoken[name])
-        return learning.anonymous(text, hidden)[:most]
+        if text in becomes:
+            return becomes[text]
+        return learning.anonymous(names.sub(lambda one: becomes[one[0]], text) if names else text)[:most]
 
     name = case.name if named else say("(name kept private)", "(nom non communiqué)")
     if case.kind == "url":
@@ -120,8 +163,9 @@ _MARKS = re.compile(r"([\\`*_{}\[\]<>()#+!|~-])")
 
 def _plain(text: str) -> str:
     """Words that come from a stranger: no picture, no tag, nobody called by their name, no address that can be pressed."""
-    text = re.sub(r"(?i)\bhttp(s?)://([^\s/]+)", lambda one: f"hxxp{one[1]}://{one[2].replace('.', '[.]')}", " ".join(text.split()))  # fmt: skip
-    return _MARKS.sub(r"\\\1", text).replace("@", "(at)")
+    text = " ".join(text.split()).replace("://", "[:]//")
+    text = re.sub(r"(?i)www\.", "www[.]", text)
+    return _MARKS.sub(r"\\\1", text.replace("&", "&amp;")).replace("@", "(at)")
 
 
 def markdown(public: Case) -> str:
@@ -159,10 +203,14 @@ def markdown(public: Case) -> str:
 _COPY = """document.getElementById('copy').onclick = e => { const t = document.getElementById('text'); t.select(); if (document.execCommand('copy')) e.target.textContent = e.target.dataset.done }"""
 
 
-def prepare(case: Case, named: bool = True) -> Path | None:
-    """Write the public version: a page to send, a text to post, and the page that shows them. None when it must stay here."""
+def prepare(case: Case, named: bool | None = None) -> Path | None:
+    """Write the public version: a page to send, a text to post, and the page that shows them. None when it must stay here.
+
+    `named`: whether the name of what was checked is told. None: as the person chose the last time.
+    """
     if refused(case):
         return None
+    case.named = named = (case.named if named is None else named) or case.kind in _OPEN
     from .report import page
 
     public = cleaned(case, named)
@@ -171,7 +219,7 @@ def prepare(case: Case, named: bool = True) -> Path | None:
     write(case.folder / "shared.md", text)
     first = (
         f'<section class="say"><h2>{say("Share this report", "Partager ce rapport")}</h2>'
-        f'<p>{say("Below is all that others would see. Your name, your folders and what this PC has are not in it. Read it first.", "Voici, plus bas, tout ce que les autres verraient. Votre nom, vos dossiers et ce que contient ce PC n’y sont pas. Relisez-le d’abord.")}</p>'
+        f'<p>{say("Below is all that others would see. The name of your Windows account, your folders and what this PC has were taken out. Read it first.", "Voici, plus bas, tout ce que les autres verraient. Le nom de votre session, vos dossiers et ce que contient ce PC ont été retirés. Relisez-le d’abord.")}{_name(public, named)}</p>'
         f'<ul class="ways"><li><b>{say("To one person", "À une personne")}</b> {say("Send them the file shared.html, beside this page. It opens without internet.", "Envoyez-lui le fichier shared.html, à côté de cette page. Il s’ouvre sans internet.")}</li>'
         f'<li><b>{say("To everybody", "À tout le monde")}</b> {say("Copy the text, then paste it in a Gist of your own GitHub account, a forum or a message. It is yours: you publish it, and you can remove it.", "Copiez le texte, puis collez-le dans un Gist de votre compte GitHub, un forum ou un message. Il est à vous : c’est vous qui le publiez, et vous pouvez le retirer.")}</li></ul>'
         f'<textarea id="text" readonly rows="6" aria-label="{say("Text of the report", "Texte du rapport")}">{html.escape(text)}</textarea>'
@@ -182,6 +230,13 @@ def prepare(case: Case, named: bool = True) -> Path | None:
     place = case.folder / "publish.html"
     write(place, page(public, {"first": first, "foot": foot(public), "script": _COPY}))
     return place
+
+
+def _name(public: Case, named: bool) -> str:
+    if not named or public.kind in _OPEN:
+        return ""
+    return public.say(" The name of the file is shown: if it holds a name that you want to keep, ask Claude to hide it.",
+                      " Le nom du fichier est montré : s’il contient un nom que vous voulez garder pour vous, demandez à Claude de le cacher.")  # fmt: skip
 
 
 def foot(public: Case) -> str:
@@ -202,6 +257,6 @@ def told(case: Case, named: bool = True) -> str:
         f"  {public.name}" + (f", SHA-256 {public.items[0]['sha256']}" if public.items and public.items[0]["sha256"] else ""),
         say(f"  the answer, {len(public.steps)} step(s), {len(public.findings)} finding(s), {len(public.items)} name(s) of files",
             f"  la réponse, {len(public.steps)} étape(s), {len(public.findings)} constat(s), {len(public.items)} nom(s) de fichiers"),
-        say("What stays here: the name of the person, their folders, their antivirus, where the file came from, their earlier checks.",
-            "Ce qui reste ici : le nom de la personne, ses dossiers, son antivirus, la provenance du fichier, ses anciennes vérifications."),
+        say("What stays here: the name of their Windows account, their folders, the names of documents, their antivirus, where the file came from, their earlier checks. --no-name also hides the name of the file.",
+            "Ce qui reste ici : le nom de la session, les dossiers, les noms de documents, l'antivirus, la provenance du fichier, les anciennes vérifications. --no-name cache aussi le nom du fichier."),
     ])  # fmt: skip

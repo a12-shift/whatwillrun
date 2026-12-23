@@ -663,7 +663,7 @@ def anonymous(text: str, hidden: str = "") -> str:
             return f"{parts.scheme}://{host}/(...)"
         return f"{parts.scheme}://{host}{parts.path}" + ("?..." if parts.query else "")
 
-    return re.sub(r"https?://[^\s\"'<>)]+", shorter, text)
+    return re.sub(r"(?i)https?://[^\s\"'<>)]+", shorter, text)
 
 
 # Folders that every PC has: they say where the thing goes, and nothing of the person.

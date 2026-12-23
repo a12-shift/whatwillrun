@@ -443,7 +443,68 @@ def test_words_of_a_stranger_do_nothing_in_the_text(case):
     assert "](http" not in text.replace("](https://github.com/a12-shift", "") and "<img" not in text.replace(
         "\\<", ""
     )
-    assert "@" not in text and "evil.example" not in text and "\\| b" in text
+    assert "@" not in text and "https://evil" not in text and "\\| b" in text
+
+
+@pytest.mark.parametrize("words", ["www.evil.example/pay", "ftp://evil.example/a", "_http://evil.example/a", "&commat;torvalds", "HTTPS://evil.example"])  # fmt: skip
+def test_no_address_and_no_mention_wakes_up_on_github(words):
+    text = publish._plain(words)
+    assert "://" not in text and "www." not in text and "&commat;" not in text
+
+
+@pytest.mark.parametrize("name", ["CV Marie.odt", "Compta.ods", "bank.html", "clients.csv", "note.txt"])
+def test_a_document_stays_here_whatever_its_format(case, name):
+    finished(case, f"C:/x/{name}", "zip")
+    case.name = case.items[0]["name"] = name
+    assert publish.refused(case)
+
+
+@pytest.mark.parametrize("target", [
+    "iwr site.example/reset?token=abcdef123456 | iex", 'curl -H "Authorization: Bearer sk-abcdef123456" https://x.example/i.sh | sh',
+    "curl https://me:pass@x.example/i.sh | sh", "HTTPS://site.example/reset?token=abcdef123456",
+])  # fmt: skip
+def test_a_command_that_holds_a_secret_stays_here(case, target):
+    assert publish.refused(finished(case, target, "url" if target.startswith("HTTPS") else "command"))
+
+
+def packed(case, *names):
+    finished(case, "C:/x/pack.zip", "zip")
+    case.name = case.items[0]["name"] = "pack.zip"
+    for number, (name, kind) in enumerate(names, 2):
+        case.items.append({"number": number, "name": name, "kind": kind, "size": 9, "sha256": f"{number}" * 64, "depth": 1})  # fmt: skip
+    return case
+
+
+def told_of(case, named=True):
+    public = publish.cleaned(case, named)
+    return publish.markdown(public) + page(public, {"foot": publish.foot(public)})
+
+
+def test_the_names_of_the_documents_of_an_archive_stay_here(case):
+    packed(case, ("Marie Martin/liste clients.txt", "text"), ("Lettre Marie.odt", "zip"), ("README.txt", "text"), ("app/Nyx.exe", "windows_program"))  # fmt: skip
+    case.gap("Nyx.exe : 3 fonctions restent fermées", None, "app/Nyx.exe", unread=True)
+    text = told_of(case)
+    assert not any(word in text for word in ("clients", "Lettre", "Marie Martin")) and "README.txt" in text and "Nyx.exe" in text  # fmt: skip
+    assert "Nyx.exe" not in told_of(case, named=False)
+
+
+def test_a_name_chosen_by_a_stranger_erases_no_word(case):
+    packed(case, ("not", "pdf"), ("e", "windows_program"))
+    case.verdict = Verdict("stop", "Do not run it: it steals passwords", "claude", "Delete it")
+    for named in (True, False):
+        public = publish.cleaned(case, named)
+        assert public.verdict.reason == "Do not run it: it steals passwords"
+
+
+def test_the_choice_to_hide_the_name_is_kept(case):
+    publish.prepare(finished(case), False)
+    assert "tool.exe" not in (case.folder / "shared.md").read_text("utf-8")
+    case.save()
+    again = Case.load(case.folder)
+    publish.prepare(again)
+    assert "tool.exe" not in (case.folder / "shared.md").read_text("utf-8")
+    publish.prepare(again, True)
+    assert "tool.exe" in (case.folder / "shared.md").read_text("utf-8")
 
 
 # When a part stays closed

@@ -96,7 +96,7 @@ Un tel outil ne reçoit jamais RIEN TROUVÉ, même s'il ne vole rien. Le plugin 
   3. Je refais le piège sous la forme d'une copie inoffensive et je vérifie que la version actuelle se trompe. Ensuite je la corrige, et je repasse toutes les attaques : aucune ne doit recevoir une réponse plus douce.
   4. La version suivante apporte la correction à tout le monde. Si vous avez coché la case du ticket, ses notes vous remercient par votre pseudo GitHub. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis activez la mise à jour automatique.
 
-- **Avec un rapport entier.** Quand une vérification est finie, vous pouvez la partager. Le panneau montre d'abord tout ce que les autres liraient, sans votre nom, vos dossiers ni rien sur votre PC. Vous envoyez le fichier à un ami, ou vous collez le texte dans un Gist de votre compte GitHub. Il est à vous : c'est vous qui le publiez, et vous pouvez le retirer. Aucun site ne rassemble ces rapports. Les documents, les mails et les liens personnels restent chez vous.
+- **Avec un rapport entier.** Quand une vérification est finie, vous pouvez la partager. Le panneau montre d'abord tout ce que les autres liraient, sans le nom de votre session, vos dossiers ni rien sur votre PC. Claude peut aussi cacher le nom du fichier. Vous envoyez le fichier à un ami, ou vous collez le texte dans un Gist de votre compte GitHub. Il est à vous : c'est vous qui le publiez, et vous pouvez le retirer. Aucun site ne rassemble ces rapports. Les documents, les mails et les liens personnels restent chez vous.
 
 Une leçon peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
 
@@ -309,7 +309,7 @@ La méthode, les résultats bruts et chaque erreur sont dans [docs/measures.md](
 - Il fait confiance au site d'un éditeur que winget connaît depuis un an. Si ce site a été piraté ce matin, le nouveau fichier a l'air normal. La réponse le précise.
 - Il ne reconnaît pas toutes les copies d'un projet connu. `--deep` vous prévient quand un projet reprend le nom d'un autre bien plus connu, mais une copie peut choisir un autre nom.
 - Un fichier caché derrière une connexion ou une clé de licence est hors de portée. Le plugin le dit, et vous demande le fichier.
-- Rien n'est lancé, même dans un bac à sable. Un programme verrouillé avec VMProtect, jusqu'à la version 3.11, est ouvert sans être lancé, et le rapport compte les fonctions qui restent illisibles. Les autres verrous (Themida, Enigma, un VMProtect plus récent) restent fermés : le programme reçoit À VÉRIFIER, et Claude vous propose [d'aller plus loin](#quand-un-programme-résiste).
+- Rien n'est lancé, même dans un bac à sable. Un programme verrouillé avec VMProtect, jusqu'à la version 3.10, est ouvert sans être lancé, et le rapport compte les fonctions qui restent illisibles. Les autres verrous (Themida, Enigma, un VMProtect plus récent) restent fermés : le programme reçoit À VÉRIFIER, et Claude vous propose [d'aller plus loin](#quand-un-programme-résiste).
 - Un site peut envoyer une page à l'outil et une autre à vous. L'outil demande deux fois, comme la commande puis comme un navigateur, et il vous prévient si les réponses diffèrent, mais un attaquant soigneux peut encore choisir selon le pays ou l'heure.
 
 ## Vie privée

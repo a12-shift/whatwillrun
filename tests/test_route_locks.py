@@ -63,13 +63,16 @@ def test_the_code_comes_back_whole_without_running_anything(how):
     opened = locks.vmprotect(locked(**how))
     assert opened and opened.by == "VMProtect" and code(0x10000)[:0x3000] in opened.data
     assert (b"key4.db" in opened.data) == how.get("texts", True)
-    assert (opened.kept, opened.hidden, opened.whole) == (2, 3, False)
+    assert (opened.kept, opened.hidden) == (2, 3)
     told = program.read(opened.data)
     assert not told.broken and [one.size for one in told.sections][:1] == [0x3000]
 
 
-def test_a_program_that_was_only_compressed_is_read_whole():
-    assert locks.vmprotect(locked(enters=0, calls=0)).whole
+def test_a_few_bytes_in_a_big_place_are_a_decoy():
+    held = b"\x01" * 0x100 + SETTINGS + b"\x01" * 11
+    piece = lzma.compress(b"\x90" * 16, lzma.FORMAT_RAW, filters=[HOW])
+    held += piece + b"\x01" * 16 + struct.pack("<3I", 0x10100, 0x10110, 0x1000 ^ 0x1234ABCD)
+    assert locks.vmprotect(pe([(".text", 0x1000, 0x3000, b"", RUNS), (".zz1", 0x10000, 0x4000, held, RUNS)], 0x10000)) is None  # fmt: skip
 
 
 def test_a_damaged_piece_or_another_lock_opens_nothing():
@@ -101,6 +104,42 @@ def test_a_program_made_to_keep_this_busy_is_left(monkeypatch):
 def test_a_piece_never_grows_beyond_its_place():
     bomb = lzma.compress(b"\0" * 50_000_000, lzma.FORMAT_RAW, filters=[HOW])
     assert locks._unfold(bomb, 0, SETTINGS, 0x1000) == b""
+
+
+def test_a_table_outside_of_every_place_opens_nothing():
+    whole = locked()
+    at = whole.rindex(struct.pack("<2I", 0x10110, 0x1000 ^ 0x1234ABCD))
+    moved = whole[:at] + b"\x01" * 24 + whole[at + 24 :] + whole[at - 4 : at + 24]
+    assert locks.vmprotect(moved) is None
+
+
+@pytest.mark.parametrize("piece", [b"\xe9" * 12_000_000, b"\x90" * 12_000_000])
+def test_small_files_that_unfold_a_lot_do_not_keep_this_busy(monkeypatch, piece):
+    monkeypatch.setattr(locks, "PATIENCE", 1)
+    held = (
+        b"\x01" * 0x100
+        + SETTINGS
+        + b"\x01" * 11
+        + lzma.compress(piece, lzma.FORMAT_RAW, filters=[HOW])
+        + b"\x01" * 16
+    )
+    held += struct.pack("<I", 0x2000100) + struct.pack("<4I", 0x2000110, 0x1000, 0x2000120, 0x1000000) * 60
+    rows = [(".text", 0x1000, len(piece), b"", RUNS), (".rdata", 0x1000000, 0x200, b"", READS)]
+    began = time.monotonic()
+    locks.vmprotect(pe([*rows, (".zz1", 0x2000000, 0x4000, held, RUNS)], 0x2000000))
+    assert time.monotonic() - began < 8
+
+
+def test_places_that_show_the_same_bytes_do_not_fill_the_memory(monkeypatch):
+    monkeypatch.setattr(locks, "MOST", 0x9000)
+    assert locks.vmprotect(locked()) is None
+
+
+@pytest.mark.parametrize("name", [".data", ".page1", "INIT", ".text1"])
+def test_the_name_of_a_place_does_not_hide_what_stays_closed(name):
+    opened = locks.vmprotect(locked(name=name))
+    assert opened and (opened.kept, opened.hidden) == (2, 3)
+    assert locks.shaped(pe([(".text", 0x1000, 0x200, b"\x90" * 0x200, RUNS), (name, 0x2000, 0x200, b"\x90" * 0x200, RUNS)]))  # fmt: skip
 
 
 # In the route
@@ -143,6 +182,29 @@ def test_the_part_that_stays_closed_forbids_a_green_answer(route, monkeypatch):
     said = [gap.text for gap in route.case.gaps if gap.unread]
     assert quiet.tone == PLAIN and route.case.verdict.answer == "check"
     assert any("2 functions" in one and "3 calls" in one for one in said) and not any("nobody can read" in one for one in said)  # fmt: skip
+
+
+def test_a_lock_behind_the_lock_is_still_a_lock(route, tmp_path, monkeypatch):
+    import random
+
+    monkeypatch.setattr(files.learning, "recall", lambda *_: None)
+    noise = random.Random(1).randbytes(0x3000)
+    monkeypatch.setitem(locked.__globals__, "code", lambda *_, **__: noise)
+    (tmp_path / "a.exe").write_bytes(locked())
+    route.items = [files.unpack.describe(1, tmp_path / "a.exe", "a.exe")]
+    opened(route)
+    step = route.case.plan("abilities", "read", "?", "pefile")
+    with route.case.working(step):
+        route._abilities(step)
+    route.close()
+    assert any("nobody can read it from outside" in gap.text for gap in route.case.gaps)
+
+
+def test_the_code_of_the_lock_itself_was_never_read(route, tmp_path):
+    """It runs before the program: a decoy could be compressed, and the rest hidden there."""
+    (tmp_path / "a.exe").write_bytes(locked(enters=0, calls=0))
+    route.items = [files.unpack.describe(1, tmp_path / "a.exe", "a.exe")]
+    assert "runs first was not read" in opened(route).result
 
 
 def test_a_lock_that_does_not_open_is_said(route, tmp_path):

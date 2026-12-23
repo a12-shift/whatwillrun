@@ -96,7 +96,7 @@ Such a tool is never NOTHING FOUND, even when it steals nothing. The plugin does
   3. I rebuild the trap as a harmless copy and check that the current version gets it wrong. Then I correct it, and run every attack again: none may get a softer answer.
   4. The next version brings the correction to everybody. If you ticked the box of the ticket, its notes thank you by your GitHub name. To get it without thinking about it: `/plugin`, **Marketplaces**, whatwillrun, **Enable auto-update**.
 
-- **With a whole report.** When a check is over, you can share it. The panel first shows everything that others would read, without your name, your folders or anything about your PC. You send the file to a friend, or you paste the text in a Gist of your own GitHub account. It is yours: you publish it, and you can remove it. No site collects these reports. Documents, mails and personal links stay with you.
+- **With a whole report.** When a check is over, you can share it. The panel first shows everything that others would read, without the name of your Windows account, your folders or anything about your PC. Claude can hide the name of the file too. You send the file to a friend, or you paste the text in a Gist of your own GitHub account. It is yours: you publish it, and you can remove it. No site collects these reports. Documents, mails and personal links stay with you.
 
 A lesson can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that the trap is fine.
 
@@ -309,7 +309,7 @@ The method, the raw results and every mistake are in [docs/measures.md](docs/mea
 - It trusts the site of a publisher that winget has known for a year. If that site was hacked this morning, the new file looks normal. The answer says so.
 - It does not recognise every copy of a known project. `--deep` warns you when a project takes the name of a much better known one, but a copy can choose another name.
 - A file behind a login or a licence key is out of reach. The plugin says so, and asks you for the file.
-- Nothing is run, even in a sandbox. A program locked with VMProtect, up to version 3.11, is opened without running it, and the report counts the functions that stay unreadable. Other locks (Themida, Enigma, a newer VMProtect) stay closed: the program gets CHECK FIRST, and Claude offers [to go further](#when-a-program-resists).
+- Nothing is run, even in a sandbox. A program locked with VMProtect, up to version 3.10, is opened without running it, and the report counts the functions that stay unreadable. Other locks (Themida, Enigma, a newer VMProtect) stay closed: the program gets CHECK FIRST, and Claude offers [to go further](#when-a-program-resists).
 - A site can send one page to the tool and another one to you. The tool asks twice, as the command and as a browser, and tells you when the answers differ, but a careful attacker can still choose by country or by hour.
 
 ## Privacy

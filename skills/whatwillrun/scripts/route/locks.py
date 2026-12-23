@@ -6,7 +6,8 @@ here, in seconds: the pieces are ordinary LZMA streams, and a table says where e
 closed, and this counts it, so that nobody takes what was read for the whole.
 
 The table is described by VMPUnpacker (oureveryday), VMPStaticUnpacker (YuroGod) and VMPStatic (notsnakesilent, MIT).
-From VMProtect 3.12 on, it only exists while the program runs: then nothing is found here, and the route says so.
+It works up to 3.10, according to them. In newer ones it may only exist while the program runs: then nothing is found
+here, and the route says so.
 """
 
 from __future__ import annotations
@@ -21,8 +22,8 @@ from typing import Any
 
 import pefile
 
-PATIENCE = 40  # seconds: a program can be made only to keep this busy
-MOST = 1_000_000_000  # bytes that a program may announce once it is open
+PATIENCE = 40  # seconds, for all of one program: it can be made only to keep this busy
+MOST = 300_000_000  # bytes of a program once it is open: a bigger one is not read whole by the other steps
 _USUAL = b"\x5d\0\0\0\x04"  # the settings of LZMA when the file does not write them
 _CODE, _DATA, _EMPTY, _RUNS = 0x20, 0x40, 0x80, 0x20000000
 _IMPORT, _RESOURCE, _EXCEPTION, _RELOCATION, _IAT = 1, 2, 3, 5, 12
@@ -39,10 +40,7 @@ class Opened:
     kept: int = 0  # functions that stay in the language of the protector
     functions: int = 0  # how many there are in all, when the program tells it
     hidden: int = 0  # calls to Windows whose name the protector hides
-
-    @property
-    def whole(self) -> bool:
-        return not (self.kept or self.hidden)
+    cut: bool = False  # the count was stopped: there are more of them
 
 
 @dataclass
@@ -84,8 +82,8 @@ def shaped(data: bytes) -> bool:
         sections = _sections(pe)
         running = [one for one in sections if one.runs]
         start = pe.OPTIONAL_HEADER.AddressOfEntryPoint  # type: ignore[attr-defined]
-        return any(one.hollow for one in running) or any(not _OWN.match(one.name) for one in running[1:]) or not (
-            running and running[0].start <= start < running[0].start + running[0].size)  # fmt: skip
+        # Names prove nothing: the person who locks a program chooses them.
+        return len(running) != 1 or running[0].hollow or not running[0].start <= start < running[0].start + running[0].size  # fmt: skip
     except (pefile.PEFormatError, AttributeError):
         return True
 
@@ -104,8 +102,9 @@ def vmprotect(data: bytes) -> Opened | None:
             or sum(one.size for one in empty) > MOST
         ):
             return None  # fmt: skip
-        found = next(_tables(data, sections, empty), None)
-        return _rebuild(pe, sections, *found) if found else None
+        until = time.monotonic() + PATIENCE
+        found = next(_tables(data, sections, empty, until), None)
+        return _rebuild(pe, sections, *found, until) if found else None
     except (pefile.PEFormatError, struct.error, AttributeError):
         return None
 
@@ -118,13 +117,16 @@ def _turn(value: int, by: int) -> int:
     return (value << by | value >> (32 - by)) & 0xFFFFFFFF
 
 
-def _tables(data: bytes, sections: list[_Section], empty: list[_Section]) -> Iterator[tuple[int, dict[int, bytes]]]:  # fmt: skip
+def _tables(
+    data: bytes, sections: list[_Section], empty: list[_Section], until: float
+) -> Iterator[tuple[int, dict[int, bytes]]]:
     """Where the table is, and what goes in each empty section.
 
     One row for each of them: where the piece is, then where it goes. Since 3.9.5 the second number is masked by a key
     that turns by 7 bits at each row, and the key is known as soon as one row is guessed. Zero is the old way.
     """
-    until, places = time.monotonic() + PATIENCE, {one.start: one for one in empty}
+    places = {one.start: one for one in empty}
+    failed: set[tuple[int, bytes, int]] = set()  # what was tried once is not tried again
     highest = max(one.start + one.stored for one in sections) >> 24
     row = b"...[\\x00-" + re.escape(bytes([min(highest, 0x7F)])) + b"]...."
     for number, match in enumerate(re.finditer(b"(?!\\0\\0\\0\\0)(?=" + row * len(empty) + b")", data, re.DOTALL)):  # fmt: skip
@@ -143,10 +145,19 @@ def _tables(data: bytes, sections: list[_Section], empty: list[_Section]) -> Ite
             if set(goes) != set(places):
                 continue
             for settings in _settings(data, sections, at):
-                pieces = {}
-                for source, to in zip(sources, goes, strict=True):
-                    body = _unfold(data, source or 0, settings, places[to].size)
-                    if not body:
+                pieces: dict[int, bytes] = {}
+                # The small ones first: a trap costs less.
+                for source, to in sorted(
+                    zip(sources, goes, strict=True), key=lambda one: places[one[1]].size
+                ):
+                    if time.monotonic() > until:
+                        return
+                    tried = (source or 0, settings, to)
+                    body = b"" if tried in failed else _unfold(data, source or 0, settings, places[to].size)
+                    if len(body) < (
+                        places[to].size * 9 // 10 if places[to].runs else 1
+                    ):  # a real code fills its place
+                        failed.add(tried)
                         break
                     pieces[to] = body
                 else:
@@ -186,10 +197,14 @@ def _unfold(data: bytes, at: int, settings: bytes, size: int) -> bytes:
 # Write a program that the other tools can read
 
 
-def _rebuild(pe: Any, sections: list[_Section], at: int, pieces: dict[int, bytes]) -> Opened:
+def _rebuild(
+    pe: Any, sections: list[_Section], at: int, pieces: dict[int, bytes], until: float
+) -> Opened | None:
     """The program without the parts of the protector: they weigh fifty times more, and hold nothing of its author."""
     data, head = pe.__data__, pe.OPTIONAL_HEADER
-    keeper = next(one for one in sections if one.place <= at < one.place + one.stored)
+    keeper = next((one for one in sections if one.place <= at < one.place + one.stored), None)
+    if not keeper or sum(len(pieces.get(one.start, b"")) or one.stored for one in sections) > MOST:
+        return None  # a table outside of every place, or places that all show the same bytes
     first = next(one for one in sections if one.runs)
     theirs = [one for one in sections if one is keeper or (one.runs and one is not first and not _OWN.match(one.name))]  # fmt: skip
     own = {one.start: pieces.get(one.start) or bytes(data[one.place : one.place + one.stored]) for one in sections if one not in theirs}  # fmt: skip
@@ -227,17 +242,33 @@ def _rebuild(pe: Any, sections: list[_Section], at: int, pieces: dict[int, bytes
         struct.pack_into("<2I", header, where + 8 * number, *told)
     header += b"\0" * (place - len(header))
 
-    away = [(one.start, one.start + one.size) for one in theirs]
-    jumps = {target for _, target in _leaving(code, first.start, rb"\xe9", away)}
-    enters = {target for _, target in _leaving(code, first.start, rb"\x68....\xe8", away)}
-    calls = sum(1 for _ in _leaving(code, first.start, rb"\xe8", away))
-    return Opened(bytes(header + body), "VMProtect", sum(map(len, pieces.values())), len(jumps | enters), len(functions),
-                  max(0, calls - len(enters)))  # fmt: skip
+    # Every other place that runs counts as the one of the protector, whatever its name.
+    away = [
+        (one.start, one.start + one.size)
+        for one in sections
+        if one is keeper or (one.runs and one is not first)
+    ]
+    jumps = {target for _, target in _leaving(code, first.start, rb"\xe9", away, until)}
+    enters = {target for _, target in _leaving(code, first.start, rb"\x68....\xe8", away, until)}
+    calls = sum(1 for _ in _leaving(code, first.start, rb"\xe8", away, until))
+    return Opened(
+        bytes(header + body),
+        "VMProtect",
+        sum(map(len, pieces.values())),
+        len(jumps | enters),
+        len(functions),
+        max(0, calls - len(enters)),
+        time.monotonic() > until,
+    )
 
 
-def _leaving(code: bytes, start: int, way: bytes, away: list[tuple[int, int]]) -> Iterator[tuple[int, int]]:
+def _leaving(
+    code: bytes, start: int, way: bytes, away: list[tuple[int, int]], until: float
+) -> Iterator[tuple[int, int]]:
     """The jumps and the calls that go from the program to its protector."""
-    for match in re.finditer(way + rb"(?=(....))", code, re.DOTALL):
+    for number, match in enumerate(re.finditer(way + rb"(?=(....))", code, re.DOTALL)):
+        if number % 65_536 == 65_535 and time.monotonic() > until:
+            return
         target = start + match.end() + 4 + struct.unpack("<i", match[1])[0]
         if any(low <= target < high for low, high in away):
             yield start + match.start(), target

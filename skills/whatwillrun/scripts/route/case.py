@@ -105,6 +105,7 @@ class Case:
     visited: list[str] = field(default_factory=list)  # the sites that were really contacted
     same: str = ""  # what an earlier check of the same thing would carry too (learning.py)
     offer: dict[str, Any] = field(default_factory=dict)  # a ticket already written, that the person may send
+    named: bool = True  # whether a shared report tells the name of what was checked: the person chooses
     happens: list[dict[str, str]] = field(
         default_factory=list
     )  # what will happen if it is run, and how I know it
@@ -288,7 +289,7 @@ class Case:
                 "findings": [asdict(found) for found in self.findings],
                 "gaps": [asdict(missing) for missing in self.gaps],
                 "verdict": asdict(self.verdict) if self.verdict else None, "visited": list(self.visited), "nature": nature.look(self),
-                "offer": dict(self.offer), "happens": [dict(one) for one in self.happens], "malware": behaviour.judge(self),
+                "offer": dict(self.offer), "named": self.named, "happens": [dict(one) for one in self.happens], "malware": behaviour.judge(self),
             }  # fmt: skip
 
     def color(self, step: Step) -> str:
@@ -368,7 +369,11 @@ class Case:
         case.verdict = Verdict(**told["verdict"]) if told["verdict"] else None
         case.started, case.finished, case.session = told["started"], told["finished"], told["session"]
         case.visited = told.get("visited", [])
-        case.same, case.offer = told.get("same", ""), told.get("offer") or {}
+        case.same, case.offer, case.named = (
+            told.get("same", ""),
+            told.get("offer") or {},
+            told.get("named", True),
+        )
         case.happens = told.get("happens") or []
         return case
 
