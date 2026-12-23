@@ -143,16 +143,18 @@ def test_erased_backups_stay_a_sign_of_malware(case):
 
 
 @pytest.mark.parametrize(("texts", "state"), [
-    (["37 of 65 engines report it (gamehack)", "Reported by 23 % of the engines of Team Cymru"], "unsettled"),
-    (["37 of 65 engines report it (redline)", "5 of 16 engines: reported"], "found"), (["40 of 66 engines report it"], "found"),
-    (["37 of 65 engines report it (gamehack)", "Collected as malware (RedLineStealer)"], "found"),
+    (["37 of 65 engines distrust it, without saying what it would do", "23 % of the engines of Team Cymru distrust it"], "unsettled"),
+    (["4 engines, each on its own, say that it is a stealer (RedLine Stealer)", "5 of the 16 engines distrust it"], "found"),
+    (["40 of 66 engines distrust it, without saying what it would do"], "unsettled"),
+    (["37 of 65 engines distrust it", "MalwareBazaar keeps it under the name of a malware: RedLineStealer"], "found"),
 ])  # fmt: skip
 def test_the_name_that_the_engines_give(case, texts, state):
-    """A cheat reported as a cheat is not a stealer for that, and the answer stays STOP."""
+    """A cheat that engines distrust is not a stealer for that. Only a name that tells a harm makes it one."""
     words(case, CHEAT)
+    step = case.plan("virustotal", "known", "?", "VirusTotal")
     for text in texts:
-        case.find(PROOF, "reputation", text)
-    assert rules.decide(case, [], []).answer == "stop"
+        case.find(PROOF if "say that" in text or "under the name" in text else SERIOUS, "reputation", text, step)
+    assert rules.decide(case, [], []).answer == ("stop" if state == "found" else "check")
     assert told(case)["malware"] == state
 
 

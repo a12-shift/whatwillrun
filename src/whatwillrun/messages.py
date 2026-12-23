@@ -160,8 +160,8 @@ RULES = {
         "a été publié par un compte qui n'avait jamais publié de fichier de ce projet",
     ),
     "detected": (
-        "is reported by several antivirus engines, without a precise name",
-        "est signalé par plusieurs antivirus, sans nom précis",
+        "is distrusted by several antivirus engines, which do not say what it does: this is no proof",
+        "éveille la méfiance de plusieurs antivirus, qui ne disent pas ce qu'il fait : ce n'est pas une preuve",
     ),
     "revoked_certificate": (
         "is signed with a certificate that its issuer has taken back",

@@ -161,7 +161,7 @@ def test_without_virustotal_nothing_is_lifted():
         }
     }
     before, report = look(Reputation("no_key"), web_pages)
-    assert (before, report.answer) == ("stop", "stop")
+    assert (before, report.answer) == ("check", "check")
     assert report.findings[0].conclusion == "undecided"
 
 

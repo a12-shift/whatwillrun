@@ -9,6 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from whatwillrun import families
+from whatwillrun.opinions import Opinions, called
+from whatwillrun.reputation import Reputation
+
 from . import behaviour, nature
 from .case import CONTEXT, FAILED, NOTE, PROOF, SERIOUS, UNABLE, Case, Finding, Step, Verdict
 from .program import Program
@@ -143,11 +147,44 @@ def decode(data: bytes) -> str:
         return data.decode("cp1252", "replace")
 
 
+def engines_say(told: Reputation, lang: str) -> tuple[str, str, str]:
+    """What the engines of VirusTotal say of a file: the weight, the sentence and the harm. Their number is never a proof."""
+    french, them = lang == "fr", told.opinions
+    if them.sure:
+        name = behaviour.name(them.harm, lang)
+        known = f" ({them.known})" if them.known else ""
+        text = (f"{them.named} antivirus, chacun de son côté, disent que c'est {name}{known}" if french else
+                f"{them.named} engines, each on its own, say that it is {name}{known}")  # fmt: skip
+        return PROOF, text, them.harm
+    text = (f"{told.malicious} antivirus sur {told.engines} s'en méfient, sans dire ce qu'il ferait" if french else
+            f"{told.malicious} of {told.engines} engines distrust it, without saying what it would do")  # fmt: skip
+    if them.harm:
+        name = behaviour.name(them.harm, lang)
+        text = (f"{told.malicious} antivirus sur {told.engines} s'en méfient. {them.named} seulement parle{'nt' if them.named > 1 else ''} d'{name}" if french else
+                f"{told.malicious} of {told.engines} engines distrust it. Only {them.named} of them speak{'' if them.named > 1 else 's'} of {name}")  # fmt: skip
+    return SERIOUS, text, them.harm
+
+
+def worth(them: Opinions, lang: str) -> str:
+    """Why a number of engines is not what it seems. Empty when there is nothing to add."""
+    french, said = lang == "fr", []
+    if them.told - them.apart >= 2:
+        said.append(f"{them.told} marques, mais environ {them.apart} avis distincts : les autres revendent le même moteur" if french else
+                    f"{them.told} brands, but about {them.apart} separate opinions: the others sell the same engine")  # fmt: skip
+    if them.locked:
+        said.append(f"{them.locked} dise(nt) seulement que son code est verrouillé" if french else f"{them.locked} only say(s) that its code is locked")  # fmt: skip
+    if them.tools > them.locked:
+        number = them.tools - them.locked
+        said.append(f"{number} parle(nt) d'un genre d'outil, pas d'un malware" if french else f"{number} speak(s) of a kind of tool, not of malware")  # fmt: skip
+    return ". ".join(said)
+
+
 def vague_threat(name: str) -> bool:
-    """Names that an antivirus gives when it only finds a new program unusual."""
-    return bool(
-        re.search(r"(?i)!(ml|cl|rfn|mtb)\b|wacatac|sabsik|^(pua|hacktool|riskware|not-a-virus)[:.]", name)
-    )
+    """Names that an antivirus gives when it only finds a new program unusual: they say nothing of what it does."""
+    if families.named(name):
+        return False
+    told = re.search(r"(?i)!(ml|cl|rfn|mtb)\b|wacatac|sabsik|^(pua|hacktool|riskware|not-a-virus|virtool|program)[:.]", name)
+    return bool(told) or not (called(name) or re.match(r"(?i)(virus|worm|ddos)[:.]", name))
 
 
 # Programs
@@ -506,8 +543,9 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     """
     say = case.say
     proofs = [found for found in case.findings if found.weight == PROOF]
+    # The antivirus of the PC is also one of the engines of VirusTotal: together they are one voice, never two signs.
     serious = {
-        found.family: found
+        ("reputation" if found.family == "antivirus" else found.family): found
         for found in case.findings
         if found.weight == SERIOUS and nature.stands(case, found)
     }
@@ -515,7 +553,8 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     aside = (*nature.FAMILIES, nature.ONLY_WORDS, CONTEXT)
     own = {family: found for family, found in serious.items() if family not in aside}
     acts = {family: found for family, found in serious.items() if family != CONTEXT}
-    malware = any(not found.nature for found in own.values())
+    # A driver loader that the engines distrust is one thing said twice, not two signs of malware.
+    malware = any(not found.nature and not behaviour.vague(found) for found in own.values())
     for name in unread:
         case.gap(say(f"{name}: its real code is locked or compressed, nobody can read it from outside",
                      f"{name} : son vrai code est verrouillé ou compressé, illisible de l'extérieur"), None, name, unread=True)  # fmt: skip

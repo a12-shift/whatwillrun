@@ -19,8 +19,8 @@ from typing import Any
 from whatwillrun import __version__
 from whatwillrun.fetch import Fetcher
 from whatwillrun.github import GitHub
-from whatwillrun.labels import COMMON
-from whatwillrun.reputation import _VAGUE, Reputation, VirusTotal
+from whatwillrun.opinions import weigh
+from whatwillrun.reputation import Reputation, VirusTotal, state_of
 
 from .keys import key
 from .run import find, run
@@ -127,18 +127,8 @@ class Engines(VirusTotal):
                 {404: "unknown", 429: "limited", 401: "bad_key", 403: "bad_key"}.get(status, "no_answer")
             )
         bad, count = _count(told)
-        labels = [str(label) for label in told.get("detections") or ()]
-        family = common_name(labels)
-        state = (
-            "malware"
-            if bad >= 5 and (family or bad >= 20)
-            else "detected"
-            if bad >= 3
-            else "doubt"
-            if bad
-            else "clean"
-        )
-        return Reputation(state, bad, count, family)
+        opinions = weigh([str(label) for label in told.get("detections") or ()])
+        return Reputation(state_of(bad, opinions), bad, count, opinions.family, opinions=opinions)
 
     def look_up(self, fingerprint: str) -> Reputation:
         if not self.ready:
@@ -196,17 +186,6 @@ class Engines(VirusTotal):
         bad, count = _count(told)
         labels = tuple(str(one) for one in told.get("detections") or ())[:5]
         return Opinion("found", bad, count, labels, str(told.get("report_url") or link))
-
-
-def common_name(labels: list[str]) -> str:
-    """The name of a malware that at least two different labels give."""
-    words: dict[str, int] = {}
-    for label in {label.lower() for label in labels}:
-        for word in set(re.findall(r"[a-z][a-z0-9]{3,}", label)):
-            if word not in COMMON and not _VAGUE.match(word):
-                words[word] = words.get(word, 0) + 1
-    best = max(words, key=lambda word: words[word], default="")
-    return best if words.get(best, 0) >= 2 else ""
 
 
 def _count(told: dict[str, Any]) -> tuple[int, int]:

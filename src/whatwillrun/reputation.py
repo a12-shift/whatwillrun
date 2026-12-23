@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .fetch import Fetched
-from .labels import COMMON
+from .opinions import Opinions, weigh
 
 
 class Web(Protocol):
@@ -18,45 +18,23 @@ class Web(Protocol):
 
 @dataclass(frozen=True)
 class Reputation:
-    state: str  # malware, detected, doubt, clean, unknown, no_key, limited, bad_key, offline or no_answer
+    state: str  # malware: they say what it does. detected: they only distrust it. doubt, clean, unknown, no_key, limited, bad_key, offline or no_answer
     malicious: int = 0
     engines: int = 0
     family: str = ""
     names: tuple[str, ...] = ()
     sources: int = 0  # how many different people sent this file
     major: int = 0  # how many of the big engines report it
+    opinions: Opinions = Opinions()  # what the names that they give are worth
     sandboxes: int = 0  # how many sandboxes call it malicious after running it
     closed: bool = False  # an archive, and VirusTotal saw nothing inside
     revoked: bool = False  # the certificate that signs it was taken back by its issuer
 
 
-# Labels that engines give when they only find something unusual.
-_VAGUE = re.compile(
-    r"(?i)^(|generic\w*|agent\w*|msil|heur\w*|malware|trojan|gen\d*|variant|win32|win64|artemis|wacatac|unsafe|"
-    r"suspicious|packed|obfus\w*|injector|hacktool|riskware|tool|dropper|downloader|python|nodejs|golang|rust|"
-    r"autoit|script|powershell|kryptik|tedy|zusy|lazy|barys|marte|fragtor|ulise|convagent|sabsik|bulz|jaik|"
-    r"usbl\w{4})$"
-)
 # Chosen before looking at any result. The others often repeat what these say.
 _MAJOR = {
     "Avast", "BitDefender", "CrowdStrike", "ESET-NOD32", "Fortinet", "Kaspersky", "Malwarebytes", "Microsoft",
     "Sophos", "Symantec", "TrendMicro",
-}  # fmt: skip
-# Engines of one company, or that use the same engine: together, they are one opinion.
-_SAME = {
-    engine: group[0]
-    for group in (
-        ("Alibaba", "alibabacloud"),
-        ("Avast", "AVG"),
-        ("Avira", "F-Secure", "WithSecure"),
-        ("BitDefender", "ALYac", "Ad-Aware", "Arcabit", "CTX", "Emsisoft", "FireEye", "GData",
-         "MicroWorld-eScan", "Trellix", "VIPRE"),
-        ("K7AntiVirus", "K7GW"),
-        ("McAfee", "McAfeeD", "Skyhigh", "TrellixENS"),
-        ("Sophos", "ZoneAlarm"),
-        ("TrendMicro", "TrendMicro-HouseCall"),
-    )
-    for engine in group
 }  # fmt: skip
 
 
@@ -118,6 +96,14 @@ class MalwareBazaar:
         return Sample("no_answer")
 
 
+def state_of(malicious: int, opinions: Opinions) -> str:
+    """How many engines report a file proves nothing: an official tool that opens tunnels was reported by 36 of them."""
+    if opinions.sure:
+        return "malware"
+    apart = opinions.apart if opinions.told else malicious
+    return "detected" if apart >= 3 else "doubt" if malicious else "clean"
+
+
 class VirusTotal:
     def __init__(self, web: Web, key: str = ""):
         self.web = web
@@ -152,20 +138,17 @@ class VirusTotal:
         malicious = int(stats.get("malicious", 0))
         engines = malicious + sum(int(stats.get(k, 0)) for k in ("undetected", "harmless", "suspicious"))
         said = {
-            engine: str(result.get("result") or "").lower()
+            engine: str(result.get("result") or "")
             for engine, result in (found.get("last_analysis_results") or {}).items()
             if result.get("category") == "malicious"
         }
-        family = cls._family(found, said)
-        major = len(_MAJOR & said.keys())
-        if malicious >= 5 and (major >= 5 or (major >= 3 and family)):
-            state = "malware"
-        else:
-            state = "detected" if malicious >= 3 else "doubt" if malicious else "clean"
+        classes = found.get("popular_threat_classification") or {}
+        opinions = weigh(said, [str(one.get("value", "")) for one in classes.get("popular_threat_name") or ()])
         return Reputation(
-            state, malicious, engines, family, tuple(found.get("names") or ())[:3],
+            state_of(malicious, opinions), malicious, engines, opinions.family, tuple(found.get("names") or ())[:3],
             sources=int(found.get("unique_sources") or 0),
-            major=major,
+            major=len(_MAJOR & said.keys()),
+            opinions=opinions,
             sandboxes=sum(
                 verdict.get("category") == "malicious" for verdict in (found.get("sandbox_verdicts") or {}).values()
             ),
@@ -173,19 +156,3 @@ class VirusTotal:
             and not any(str(tag).startswith("contains-") for tag in found.get("tags") or ()),
             revoked="revoked" in str((found.get("signature_info") or {}).get("verified", "")),
         )  # fmt: skip
-
-    @staticmethod
-    def _family(found: dict, said: dict[str, str]) -> str:
-        """The name on which the most companies agree, two at least."""
-        classes = found.get("popular_threat_classification") or {}
-        names = [str(entry.get("value", "")).lower() for entry in classes.get("popular_threat_name") or ()]
-        labels: dict[str, str] = {}  # engines that write exactly the same thing copy each other
-        for engine, result in said.items():
-            labels.setdefault(result.removesuffix(" (b)").removeprefix("malware."), _SAME.get(engine, engine))
-        agree = {
-            name: len({company for label, company in labels.items() if name in label})
-            for name in names
-            if len(name) > 2 and name not in COMMON and not _VAGUE.match(name)
-        }
-        best = max(agree, key=agree.__getitem__, default="")
-        return best if agree.get(best, 0) >= 2 else ""

@@ -227,9 +227,10 @@ def without_virustotal(share, state="no_key"):
 
 @pytest.mark.parametrize("state", ["no_key", "limited", "bad_key", "no_answer", "unknown"])
 def test_a_second_opinion_when_virustotal_does_not_answer(state):
+    """A share of engines, without any name, worries and proves nothing."""
     report = without_virustotal(47, state)
-    assert report.answer == "stop"
-    assert [(s.rule, s.evidence) for s in report.reasons] == [("known_malware", "47 % (Team Cymru)")]
+    assert report.answer == "check"
+    assert [(s.rule, s.evidence) for s in report.reasons] == [("detected", "47 % (Team Cymru)")]
 
 
 def test_a_small_share_of_engines_does_not_stop():

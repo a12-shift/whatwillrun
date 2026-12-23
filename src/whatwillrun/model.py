@@ -9,7 +9,7 @@ from .github import Project
 from .reputation import Reputation, Sample
 
 STOP, CHECK, NOTHING = "stop", "check", "nothing_found"
-SHARE_MALWARE, SHARE_DETECTED = 40, 20  # engines out of 100, for the register of Team Cymru
+SHARE_DETECTED = 20  # engines out of 100, for the register of Team Cymru
 SOURCES = 10  # people who sent a file to VirusTotal, for its silence to mean something
 
 

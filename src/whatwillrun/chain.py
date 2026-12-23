@@ -15,7 +15,7 @@ from . import languages
 from .catalog import Listing, Winget
 from .fetch import Fetched, decode
 from .github import Asset, GitHub, Project
-from .model import SHARE_DETECTED, SHARE_MALWARE, SOURCES, Gap, Report, Signal, Step
+from .model import SHARE_DETECTED, SOURCES, Gap, Report, Signal, Step
 from .normalize import clean
 from .pages import copied_commands, lure
 from .reputation import MalwareBazaar, Reputation, VirusTotal, Web, registry_share
@@ -553,9 +553,8 @@ class Chain:
             step.sample = self.bazaar.look_up(step.sha256)
         if not step.confirmed and found.state not in ("malware", "detected", "doubt", "clean"):
             step.registry = registry_share(self.web, step.sha256) or 0
-            rule = "known_malware" if step.registry >= SHARE_MALWARE else "detected"
-            if step.registry >= SHARE_DETECTED:
-                self._signal(rule, step, 0, f"{step.registry} % (Team Cymru)")
+            if step.registry >= SHARE_DETECTED:  # a share without any name can worry, and never prove
+                self._signal("detected", step, 0, f"{step.registry} % (Team Cymru)")
         self._catalog(step)
         if step.confirmed and step.sample:
             # The collection also has official programs, sent there by mistake or because an attacker used them.

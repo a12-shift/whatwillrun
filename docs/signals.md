@@ -60,7 +60,7 @@ Some honest installers do one of these. Few do two of different kinds.
 | `file_drop` | comes from a site where anyone can drop a file | origin |
 | `owner_without_history` | the GitHub account behind it has no followers and no other project | origin |
 | `new_hand` | was published by an account that had never published a file of this project | origin |
-| `detected` | is reported by several antivirus engines, without a precise name | reputation |
+| `detected` | is distrusted by several antivirus engines, which do not say what it does: this is no proof | reputation |
 | `disputed_sample` | is in the malware collection of MalwareBazaar, but it is also the very file that winget, the catalogue of Microsoft, distributes: a mistake, or an honest tool that an attacker used | reputation |
 | `revoked_certificate` | is signed with a certificate that its issuer has taken back | reputation |
 | `mines_coins` | mines cryptocurrency | abuse |

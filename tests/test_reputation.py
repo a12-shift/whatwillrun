@@ -43,7 +43,7 @@ def test_a_clean_file():
 
 def test_a_named_malware():
     found, _ = ask(answer(malicious=40, family="lumma"))
-    assert (found.state, found.family) == ("malware", "lumma")
+    assert (found.state, found.family, found.opinions.harm) == ("malware", "Lumma Stealer", "steals")
 
 
 @pytest.mark.parametrize(
@@ -57,8 +57,6 @@ def test_a_named_malware():
         "gen2",
         "upx",
         "vmprotect",
-        "miner",
-        "keylogger",
         "malicious",
     ],
 )
@@ -90,11 +88,22 @@ def test_small_engines_alone_are_not_a_proof():
     assert ask(answer(7, family="lumma", found_by=two))[0].state == "detected"
 
 
-def test_five_big_engines_need_no_common_name():
-    """New malware is often recognised by all the big ones, each with its own word."""
+def test_a_number_of_engines_is_never_a_proof():
+    """Two official tools of GitHub are reported by 28 and by 47 engines, and none of these says that they harm anybody."""
     said = {engine: f"{engine[:4]}.Generic" for engine in MAJOR}
-    assert ask(answer(26, found_by=said))[0].state == "malware"
-    assert ask(answer(26, found_by=dict(list(said.items())[:4])))[0].state == "detected"
+    assert ask(answer(26, found_by=said))[0].state == "detected"
+    many = {f"Engine{number}": f"Trojan.Generic.{chr(97 + number)}" for number in range(26)}
+    assert ask(answer(47, found_by=said | many))[0].state == "detected"
+
+
+@pytest.mark.parametrize(("word", "harm"), [("Miner", "mines"), ("Keylogger", "spies"), ("Stealer", "steals"), ("TrojanDownloader", "brings")])
+def test_engines_that_say_what_it_does_are_a_proof(word, harm):
+    """No common name is needed: each says it in its own words. Two of them are not enough."""
+    said = {engine: f"{engine[:4]}.{word}.{number}" for number, engine in enumerate(MAJOR)}
+    found, _ = ask(answer(27, found_by=said))
+    assert (found.state, found.opinions.harm) == ("malware", harm)
+    two = dict(list(said.items())[:2]) | {engine: f"{engine[:4]}.Generic" for engine in MAJOR[2:]}
+    assert ask(answer(27, found_by=two))[0].state == "detected"
 
 
 def test_one_or_two_detections_are_only_doubts():

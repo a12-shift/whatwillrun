@@ -246,7 +246,7 @@ def test_the_identity_answers_for_files_and_sites(site, tmp_path, monkeypatch):
     sources.place().write_text("Authorization: Bearer vtai_abc123\n")
     stats = {
         "last_analysis_stats": {"malicious": 30, "undetected": 40},
-        "detections": ["Trojan.Kepavll", "Win32/Kepavll"],
+        "detections": ["Trojan.Kepavll", "Win32/Kepavll", "Trojan.Generic.x", "Unsafe", "MALICIOUS"],
     }
     server = site(
         {
@@ -256,7 +256,7 @@ def test_the_identity_answers_for_files_and_sites(site, tmp_path, monkeypatch):
     )
     engine = sources.Engines(FakeWeb(), server.url.rstrip("/"))
     told = engine.look_up("aa")
-    assert (told.state, told.malicious, told.engines, told.family) == ("malware", 30, 70, "kepavll")
+    assert (told.state, told.malicious, told.engines) == ("detected", 30, 70)  # none says what it does
     assert engine.site("bad.example").malicious == 30
     assert engine.site("other.example").state == "unknown"
 
@@ -299,7 +299,7 @@ def ask_linked(follow, monkeypatch, answer, url="https://garden.example/", page=
 
 
 def test_a_known_malware_that_names_the_site_is_a_serious_sign(follow, monkeypatch):
-    answer = linked(("setup.exe", 30, dict.fromkeys(BIG, "Trojan.Lumma")), ("notes.txt", 0, {}))
+    answer = linked(("setup.exe", 30, {engine: f"{engine[:4]}.Lumma" for engine in BIG}), ("notes.txt", 0, {}))
     case, _ = ask_linked(follow, monkeypatch, answer)
     assert case.step("linked").result.startswith("setup.exe: 30/70")
     # Anybody can write the name of a site in a malware: it is never a proof against the site.

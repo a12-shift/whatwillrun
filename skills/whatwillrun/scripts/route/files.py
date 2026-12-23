@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pefile
 
+from whatwillrun import families
 from whatwillrun.catalog import Listing, Winget
 from whatwillrun.fetch import Fetcher
 from whatwillrun.languages import READERS
@@ -1047,8 +1048,14 @@ class FileRoute:
         if state == "found":
             sure = [name for name in names if not rules.vague_threat(name)]
             step.result = ", ".join(names[:SHOWN]) or say("a threat", "une menace")
-            self.case.find(PROOF if sure else SERIOUS, "antivirus", say(f"{step.by} reports it: {step.result}",
-                           f"{step.by} le signale : {step.result}"), step)  # fmt: skip
+            if sure:
+                self.case.find(PROOF, "antivirus", say(f"{step.by} recognises it: {', '.join(sure[:SHOWN])}",
+                               f"{step.by} le reconnaît : {', '.join(sure[:SHOWN])}"), step)  # fmt: skip
+            else:
+                step.result += say(", a name that does not say what it does", ", un nom qui ne dit pas ce qu'il fait")
+                self.case.find(SERIOUS, "antivirus", say(
+                    f"{step.by} distrusts it, without saying what it does ({', '.join(names[:SHOWN])})",
+                    f"{step.by} s'en méfie, sans dire ce qu'il fait ({', '.join(names[:SHOWN])})"), step)  # fmt: skip
         elif state == "clean":
             step.result = say("no threat known", "aucune menace connue")
             guard = system.guard() if system.defender() else None
@@ -1125,9 +1132,10 @@ class FileRoute:
                               f"Team Cymru n'a pas répondu pour {silent} fichier(s)"), step)  # fmt: skip
         known = [(item, share) for item, share in zip(asked, shares, strict=True) if share]
         for item, share in known:
-            weight = PROOF if share >= 40 else SERIOUS if share >= 20 else NOTE
-            self.case.find(weight, "reputation", say(f"Reported by {share} % of the engines of Team Cymru",
-                           f"Signalé par {share} % des antivirus de Team Cymru"), step, item.name)  # fmt: skip
+            # This register gives a share and no name: it can worry, and never prove.
+            self.case.find(SERIOUS if share >= 20 else NOTE, "reputation", say(
+                f"{share} % of the engines of Team Cymru distrust it, and it does not say why",
+                f"{share} % des antivirus de Team Cymru s'en méfient, sans dire pourquoi"), step, item.name)  # fmt: skip
         step.result = ", ".join(
             f"{Path(item.name).name} : {share} %" for item, share in known[:SHOWN]
         ) or self._absent(len(asked))
@@ -1185,11 +1193,10 @@ class FileRoute:
             bad, count, when = told
             rows.append((item, bad, count, when))
             if bad:
-                weight = (
-                    PROOF if bad >= 8 else SERIOUS if bad >= 3 else NOTE
-                )  # one engine alone is only a hint
-                self.case.find(weight, "reputation", say(f"{bad} of {count} engines: reported",
-                               f"{bad} antivirus sur {count} le signale(nt)"), step, item.name)  # fmt: skip
+                # One engine alone is only a hint, and several without a name are no proof.
+                self.case.find(SERIOUS if bad >= 3 else NOTE, "reputation", say(
+                    f"{bad} of the {count} engines of Filescan.io distrust(s) it, without saying why",
+                    f"{bad} antivirus sur {count} s'en méfie(nt) chez Filescan.io, sans dire pourquoi"), step, item.name)  # fmt: skip
                 self.case.worsen(step, ODD)
         silent += max(0, len(self.runnable) - len(asked))
         step.result = self._votes("Filescan.io", rows, unknown, silent)
@@ -1212,6 +1219,7 @@ class FileRoute:
         ]
         rows: list[tuple[Item, int, int, str]] = []
         unknown: list[Item] = []
+        worth: dict[int, str] = {}  # what the number of engines hides
         clean: set[int] = set()
         for item in asked:
             told = engine.look_up(item.sha256)
@@ -1231,10 +1239,9 @@ class FileRoute:
             item.notes["virustotal"] = f"{told.malicious}/{told.engines}"
             rows.append((item, told.malicious, told.engines, ""))
             if told.state in ("malware", "detected"):
-                family = f" ({told.family})" if told.family else ""
-                self.case.find(PROOF if told.state == "malware" else SERIOUS, "reputation", say(
-                    f"{told.malicious} of {told.engines} engines report it{family}",
-                    f"{told.malicious} antivirus sur {told.engines} le signalent{family}"), step, item.name)  # fmt: skip
+                weight, text, harm = rules.engines_say(told, self.case.lang)
+                self.case.find(weight, "reputation", text, step, item.name, kind=harm)
+                worth[item.number] = rules.worth(told.opinions, self.case.lang)
             elif told.state == "doubt":  # one or two engines: no proof, and worth a look
                 self.case.worsen(step, ODD)
             elif told.state == "clean" and not told.closed:
@@ -1251,6 +1258,8 @@ class FileRoute:
                 )
         everything = len({item.number for item in [main, *self.runnable]})
         step.result = self._votes("VirusTotal", rows, unknown, everything - len(rows) - len(unknown))
+        why = worth.get(main.number) or next(filter(None, worth.values()), "")
+        step.result += f" · {why}" if why else ""
         if main.number in clean or len(clean) == len({one.number for one in [main, *self.runnable]}):
             self.case.good(step)
 
@@ -1267,9 +1276,12 @@ class FileRoute:
         with ThreadPoolExecutor(4) as pool:
             answers = list(pool.map(lambda item: source.look_up(item.sha256), asked))
         known = [(item, told) for item, told in zip(asked, answers, strict=True) if told.state == "malware"]
-        for item, told in known:
-            self.case.find(PROOF, "reputation", say(f"Collected as malware ({told.family or '?'})",
-                           f"Collecté comme malware ({told.family or '?'})"), step, item.name)  # fmt: skip
+        for item, told in known:  # people send there what they distrust: only a name says that somebody looked at it
+            met = families.named(told.family) if told.family else None
+            self.case.find(PROOF if told.family else SERIOUS, "reputation", say(
+                f"MalwareBazaar keeps it under the name of a malware: {told.family}" if told.family else "Somebody sent it to MalwareBazaar, a collection of malware, without giving it a name",
+                f"MalwareBazaar le garde sous le nom d'un malware : {told.family}" if told.family else "Quelqu'un l'a envoyé à MalwareBazaar, une collection de malwares, sans lui donner de nom"),
+                step, item.name, kind=met.harm if met else "")  # fmt: skip
         if all(told.state in ("bad_key", "no_answer", "offline") for told in answers):
             self.case.fail(step, say("no answer", "pas de réponse"))
         else:

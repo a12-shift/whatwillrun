@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from whatwillrun.opinions import called
+
 from .case import CONTEXT, DONE, FAILED, GOOD, NOTE, PROOF, SERIOUS, SKIPPED, UNABLE
 
 if TYPE_CHECKING:
@@ -79,19 +81,6 @@ _OF_FAMILY = {
     "remote": "brings", "smuggling": "brings", "active": "brings", "disguise": "tricks", "deceives": "tricks", "lure": "tricks", "sender": "tricks",
     "hidden": "hides", "hides": "hides", "guards": "disarms", "evasion": "disarms", "stays": "stays", "persistence": "stays",
 }  # fmt: skip
-# What the antivirus engines and the authors of rules call it. "Trojan" alone says nothing.
-_CALLED = (
-    ("destroys", r"ransom|filecoder|\bcryptolock|\bwiper|killmbr|killdisk|lockbit|blackcat|\bconti\b|\bakira\b|\bphobos\b|wannacry"),
-    ("steals", r"steal|infosteal|\bpws\b|\bpsw\b|passw|grabber|trojan-?spy|banker|\bspy\.|redline|lumma|vidar|stealc|raccoon|rhadamanthys|agent ?tesla"
-               r"|formbook|xloader|lokibot|\baurora\b|amos\b|atomic ?mac|meduza|risepro|mystic|azorult|predator|discord.?token|cookie|clipbanker|clipper|\bacr\b"),
-    ("controls", r"\brats?\b|\w+rat\b|backdoor|remote ?(admin|access)|bladabindi|remcos|quasar|xworm|nanocore|cobalt|meterpreter|metasploit|darkcomet|gh0st"
-                 r"|netwire|sliver|havoc|botnet|\bbot\b|mirai|reverse ?shell|webshell"),
-    ("mines", r"coin ?min|\bminer\b|xmrig|cryptomin|\bmonero"),
-    ("spies", r"key ?log|spyware|snake ?key|screen ?(captur|spy)|webcam"),
-    ("phishes", r"phish"),
-    ("brings", r"download|dropp|\bloader|smokeload|amadey|gootload|bumblebee|hijackloader|\bdldr"),
-)  # fmt: skip
-_CALLED_AS = [(harm, re.compile(pattern, re.IGNORECASE)) for harm, pattern in _CALLED]
 _SPEAK = ("reputation", "yara", "learned", "antivirus")  # their text holds a name that somebody gave
 
 SAID = {
@@ -102,8 +91,10 @@ SAID = {
     "one": ("maybe: one clue points to {name}, which is not enough to be sure", "peut-être : un indice va vers {name}, ce qui ne suffit pas pour l'affirmer"),
     "some": ("maybe: serious clues, which do not tell of which kind", "peut-être : des indices sérieux, qui ne disent pas de quel type"),
     "unread": ("nobody can say yet: a part could not be read", "impossible à dire pour l'instant : une partie n'a pas pu être lue"),
-    "called": ("nobody can say yet: the engines report it under the name of a cheat tool, which says nothing of a theft",
-               "impossible à dire pour l'instant : les antivirus le signalent sous un nom d'outil de triche, ce qui ne dit rien d'un vol"),
+    "distrusted": ("nobody can say yet: antivirus engines distrust it, and none says what it would do. That is no proof",
+                   "impossible à dire pour l'instant : des antivirus s'en méfient, sans dire ce qu'il ferait. Ce n'est pas une preuve"),
+    "closed": ("nobody can say yet: antivirus engines distrust it without saying why, and a part of it could not be read",
+               "impossible à dire pour l'instant : des antivirus s'en méfient sans dire pourquoi, et une partie n'a pas pu être lue"),
     "unsettled": ("nothing points to it, and some points are not checked", "rien ne le montre, mais des points restent à vérifier"),
     "none": ("nothing points to it in what was read", "rien ne le montre dans ce qui a été lu"),
 }  # fmt: skip
@@ -117,12 +108,8 @@ STATES = {
     "usual": ("not looked for in its code: many people already have it, without any alarm", "pas cherché dans son code : beaucoup de gens l'ont déjà, sans aucune alerte"), "no": ("nothing found", "rien trouvé"),
 }  # fmt: skip
 
-# Names that engines give to a cheat or to a driver loader. They tell what it is, not whether it also steals.
-_CHEAT = re.compile(
-    r"\((game ?hack\w*|game ?cheat\w*|cheat\w*|hack ?tool\w*|kdmapper|vuln?(erable)?driver\w*|driver(load|map)\w*|\w*spoofer)\)$",
-    re.IGNORECASE,
-)
-_NAMED = re.compile(r"\([^()]+\)$")
+# Steps that only repeat what engines say. Without a harm in their words, they tell a distrust and nothing else.
+_COUNTED = ("virustotal", "cymru", "filescan", "antivirus")
 
 # Which harms are looked for in each kind of target, and the steps that would see them.
 _CODE = ("steals", "controls", "destroys", "spies", "mines", "brings", "tricks", "hides", "disarms", "stays")
@@ -142,11 +129,6 @@ _KNOW = ("yara", "virustotal")
 # The steps whose good answer speaks for the thing, the most telling first.
 _SPEAKS_FOR = ("project", "winget", "signed", "claims", "reading", "virustotal", "maker", "released", "listed", "bazaar", "yara", "cymru", "filescan", "antivirus",
                "engines", "filters", "lists", "age", "popular", "carried", "traces", "guards", "habits", "sends", "covert")  # fmt: skip
-
-
-def called(text: str) -> str:
-    """The harm that a name of malware tells, or nothing."""
-    return next((harm for harm, pattern in _CALLED_AS if pattern.search(text.replace("_", " "))), "")
 
 
 def harm(found: Finding) -> str:
@@ -172,17 +154,16 @@ def signs(case: Case) -> list[Finding]:
         and one.family not in ("memory", CONTEXT, nature.ONLY_WORDS)
         and nature.stands(case, one)
     ]
-    cheat = next((one for one in rows if one.family == "reputation" and _CHEAT.search(one.text)), None)
-    if cheat and nature.established(case):  # the engines that only count say the same thing, without a name
-        rows = [one for one in rows if one.family != "reputation" or (_NAMED.search(one.text) and not _CHEAT.search(one.text))]  # fmt: skip
-    return sorted(rows, key=lambda one: one.weight != PROOF)
+    return sorted((one for one in rows if not vague(one)), key=lambda one: one.weight != PROOF)
 
 
-def _cheat(case: Case) -> Finding | None:
-    from . import nature
+def vague(found: Finding) -> bool:
+    """Engines that distrust a file without saying what it does. A tool that is new, locked or risky gets the same."""
+    return found.weight != PROOF and found.step in _COUNTED and not harm(found)
 
-    rows = (one for one in case.findings if one.family == "reputation" and one.weight != NOTE)
-    return next((one for one in rows if _CHEAT.search(one.text)), None) if nature.established(case) else None
+
+def _distrust(case: Case) -> list[Finding]:
+    return [one for one in case.findings if one.weight == SERIOUS and vague(one)]
 
 
 def kind_of(rows: list[Finding]) -> str:
@@ -199,7 +180,7 @@ def judge(case: Case) -> dict[str, Any] | None:
     if any(step.stage == "install" for step in case.steps):  # the first route, which checks nothing
         return None
     french = case.lang == "fr"
-    rows, cheat = signs(case), _cheat(case)
+    rows, distrust = signs(case), _distrust(case)
     gaps = [one for one in case.gaps if nature.stands(case, one)]
     gap = min(gaps, key=lambda one: not one.unread, default=None)
     kind, families = kind_of(rows), {one.family for one in rows}
@@ -209,18 +190,16 @@ def judge(case: Case) -> dict[str, Any] | None:
     elif rows:
         state = "signs"
         said = ("many" if len(families) > 1 else "one") if kind else "some"
-    elif cheat or gap:
-        state = "unsettled"
-        said = "unread" if gap and gap.unread else "called" if cheat else "unsettled"
+    elif distrust or gap:
+        state, closed = "unsettled", bool(gap and gap.unread)
+        said = ("closed" if closed else "distrusted") if distrust else "unread" if closed else "unsettled"
     else:
         state = said = "none"
-    first: Finding | Gap | None = rows[0] if rows else cheat or gap
-    if state == "unsettled" and gap and gap.unread:
-        first = gap
+    first: Finding | Gap | None = next(iter([*rows, *distrust]), gap)
     return {
         "state": state, "kind": kind, "said": SAID[said][french].format(name=name(kind, case.lang), count=len(families)),
         "risk": HARMS[kind].risk[french] if kind and rows else "", "why": first.text if first else "",
-        "for": _arguments(case, rows), "against": _against(case), "context": _context(case),
+        "for": _arguments(case, [*rows, *distrust]), "against": _against(case), "context": _context(case),
         "unseen": list(dict.fromkeys([*(one.text for one in gaps), *_blind(case, gaps)]))[:8], "harms": _harms(case),
     }  # fmt: skip
 
