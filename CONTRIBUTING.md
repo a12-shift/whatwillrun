@@ -4,6 +4,8 @@
 
 Send me a command, a file or a link that got the wrong answer. If you use the plugin, tell Claude that the answer was wrong: the ticket is written for you, and you only press the button. If it is a real attack, change the address to something ending in `.example` and remove the program: the way it hides is what I need.
 
+Tick the box of the ticket if you want to be thanked: the notes of the version that corrects it then say "Found by" and your GitHub name.
+
 ## Set up
 
 ```sh
@@ -18,6 +20,18 @@ uv run python bench/run.py attacks
 The tests need no network. If you change a sentence or a signal, run `uv run python docs/build.py` to rebuild the pictures of the README and the list of signals. The first picture tells a real check, recorded with `docs/trap.py`.
 
 To try the plugin from your copy: `claude --plugin-dir .`, then `/whatwillrun:setup`.
+
+## Try it on the files of the week
+
+The lists of `bench/run.py` never change, so I end up knowing them. `bench/weekly.py` draws new files each time: installers that winget received in the last seven days, and what MalwareBazaar received. It checks each one as a person without any key would, erases it, and says where the tool was wrong.
+
+```sh
+uv run python bench/weekly.py draw honest --count 20 --to honest.json
+uv run python bench/weekly.py check honest.json --quick --work work --to results.json
+uv run python bench/weekly.py report results.json --to report.md
+```
+
+Malware is only downloaded inside GitHub Actions. On your computer, the script refuses.
 
 ## How it works
 

@@ -94,7 +94,7 @@ Un tel outil ne reçoit jamais RIEN TROUVÉ, même s'il ne vole rien. Le plugin 
   1. Quand ça vaut la peine, et une seule fois par leçon, le panneau montre un bouton : un ticket est déjà écrit, sans votre nom, vos dossiers ni vos adresses privées.
   2. Vous appuyez dessus, ou vous dites oui à Claude. Le ticket s'ouvre sur GitHub, et vous appuyez sur **Create**. Il n'y a rien à écrire. Il est public, et rien ne part sans vous.
   3. Je refais le piège sous la forme d'une copie inoffensive et je vérifie que la version actuelle se trompe. Ensuite je la corrige, et je repasse toutes les attaques : aucune ne doit recevoir une réponse plus douce.
-  4. La version suivante apporte la correction à tout le monde. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis activez la mise à jour automatique.
+  4. La version suivante apporte la correction à tout le monde. Si vous avez coché la case du ticket, ses notes vous remercient par votre pseudo GitHub. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis activez la mise à jour automatique.
 
 Une leçon peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
 

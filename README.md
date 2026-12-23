@@ -94,7 +94,7 @@ Such a tool is never NOTHING FOUND, even when it steals nothing. The plugin does
   1. When it is worth it, and once for each lesson, the panel shows a button: a ticket is already written, without your name, your folders or your private addresses.
   2. You press it, or say yes to Claude. The ticket opens on GitHub, and you press **Create**. There is nothing to write. It is public, and nothing leaves without you.
   3. I rebuild the trap as a harmless copy and check that the current version gets it wrong. Then I correct it, and run every attack again: none may get a softer answer.
-  4. The next version brings the correction to everybody. To get it without thinking about it: `/plugin`, **Marketplaces**, whatwillrun, **Enable auto-update**.
+  4. The next version brings the correction to everybody. If you ticked the box of the ticket, its notes thank you by your GitHub name. To get it without thinking about it: `/plugin`, **Marketplaces**, whatwillrun, **Enable auto-update**.
 
 A lesson can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that the trap is fine.
 

@@ -384,9 +384,11 @@ def test_an_issue_says_nothing_of_the_person(tmp_path):
 
 def test_the_fields_of_the_issue_exist_and_a_long_one_is_cut(tmp_path):
     form = (Path(__file__).parent.parent / ".github/ISSUE_TEMPLATE/lesson.yml").read_text("utf-8")
+    ticket, thanks = form.split("  - type: checkboxes")
     assert (
-        form.count("id: ") == 1 and "render: text" in form
+        ticket.count("id: ") == 1 and "render: text" in ticket
     )  # what a stranger wrote is shown as it is, without links
+    assert "required" not in thanks  # being thanked is a choice, and the ticket leaves without it
     script = tmp_path / "a.ps1"
     script.write_text(SCRIPT)
     case = opened(target=str(script))

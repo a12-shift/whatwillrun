@@ -1,5 +1,27 @@
 # Changelog
 
+## Next
+
+**Measured every week on new files**
+
+- `bench/weekly.py` draws files that came out this week, installers and malware, checks them, and says where the tool was wrong. Nobody chooses them, and the list is written before the first answer.
+
+**Thanked by name, if you want**
+
+- The ticket has a box to tick. The notes of the version that corrects the mistake then thank you by your GitHub name.
+
+**Fewer alarms for nothing**
+
+- Programs that colour code hold the list of PowerShell words, where `iex` is close to `irm`. It was taken for a command that runs a script of the web at once. Together with one other sign it gave STOP to honest installers: two out of the first 72 that I drew.
+- "Its code is able to film with the webcam" was said of honest installers because of their NSIS uninstaller: two out of the 24 that I checked with capa. It sees a webcam in one number, which means something else for most windows. The library that a webcam needs must now be there too.
+- `UAC.dll`, a module of NSIS that honest installers carry, counted as a sign of malware because a public rule recognises it. It is now told without any weight.
+
+**Also**
+
+- `check.py` ended with the code of STOP when it was called in a wrong way, and with the code of CHECK FIRST when it crashed. It now ends with 3 in both cases, and accepts its options before the name of the file.
+- Two checks that started in the same second, on files of the same name, wrote in the same folder. Each one now has its own.
+- An empty variable, such as `VT_API_KEY=`, switches this source off, even when Windows keeps a key.
+
 ## 0.4.2
 
 **Risky without being malware**

@@ -44,9 +44,10 @@ import os
 import shutil
 import sys
 import time
+import traceback
 import webbrowser
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 # Windows looks for programs in the current folder first, which may be the one that is checked.
 os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
@@ -63,10 +64,15 @@ from whatwillrun.messages import INFECTED, Speaker  # noqa: E402
 MARKS = {"good": "+", "plain": " ", "odd": "?", "bad": "!"}
 
 
+class Reader(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        """argparse ends with 2, which is the code of STOP here."""
+        self.print_usage(sys.stderr)
+        self.exit(3, f"check.py: {message}\n")
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    parser = Reader(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "action",
         choices=(
@@ -108,7 +114,7 @@ def main() -> int:
     parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
     parser.add_argument("--name", action="store_true", help="say in the ticket what was checked")
     parser.add_argument("--open", action="store_true", help="open the ticket in the browser of the person")
-    options = parser.parse_args()
+    options = parser.parse_intermixed_args()  # the file may come after the options
     return globals()[f"_{options.action}"](options)
 
 
@@ -493,4 +499,8 @@ if __name__ == "__main__":
     # Windows reads what is piped in its own old alphabet, and its old PowerShell adds a mark at the start.
     for stream, alphabet in ((sys.stdin, "utf-8-sig"), (sys.stdout, "utf-8"), (sys.stderr, "utf-8")):
         stream.reconfigure(encoding=alphabet, errors="replace")  # type: ignore[union-attr]
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:  # Python would end with 1, which is the code of CHECK FIRST
+        traceback.print_exc()
+        sys.exit(3)

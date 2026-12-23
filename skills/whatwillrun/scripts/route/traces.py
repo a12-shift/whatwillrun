@@ -13,6 +13,9 @@ from dataclasses import dataclass
 _NOT_ON = (
     r"(?!.{0,60}(/d|-value|=|dword:)\s*\"?(0x)?0*1\b)"  # the same setting, put back to 1, protects again
 )
+# Every program that colours code holds the words of PowerShell in alphabetical order: "iex ihy ii ipal ... irm".
+# As a command, these words one after the other are an error, so a trap cannot hide behind them.
+_NOT_A_LIST = r"(?![ |,'\"]+((ihy[ |,'\"]+)?ii[ |,'\"]+ipal|(invoke-gpupdate[ |,'\"]+)?invoke-history[ |,'\"]+invoke-)\b)"
 _IDS = r"\b(machineguid|hwprofileguid|computerhardwareids?|digitalproductid\d?|\\hardwareconfig)\b"
 _GUARDIANS = r"anti[ _-]?cheats?|battl?eye|easy ?anti ?cheat|eac|vanguard|ricochet|faceit|vac"
 
@@ -67,7 +70,7 @@ TRACES: dict[str, dict[str, str]] = {
     # Commands that bring or start something else.
     "brings": {
         "hidden PowerShell": r"powershell(\.exe)?.{0,80}(-enc(odedcommand)?\b|-e\s+[a-z0-9+/=]{20}|-w(indowstyle)?\s+hid)",
-        "web script run at once": r"\b(iex|invoke-expression)\b.{0,80}(irm|iwr|downloadstring|invoke-)|"
+        "web script run at once": rf"\b(iex|invoke-expression)\b{_NOT_A_LIST}.{{0,80}}(irm|iwr|downloadstring|invoke-)|"
         r"(irm|iwr|downloadstring).{0,120}\|\s*(iex|invoke-expression)\b",
         "system tool used to download": r"certutil(\.exe)?.{0,40}-urlcache|bitsadmin(\.exe)?.{0,20}/transfer|\bmshta(\.exe)?\s+http",
         "address hidden in a paste": r"\b(pastebin\.com/raw|rentry\.(co|org)/[\w-]+/raw|hastebin\.com/raw|controlc\.com)\b",

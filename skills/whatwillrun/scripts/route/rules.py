@@ -262,6 +262,13 @@ _CAPA: tuple[tuple[str, str, str, str, str], ...] = (
 )  # fmt: skip
 
 
+# capa sees a webcam in one number sent to a window. The same number means something else for any other window, and
+# the uninstaller of some NSIS installers sends it. To film this way, a program needs avicap32.
+_WEBCAM = re.compile(
+    rb"(?i)avicap32|capcreatecapturewindow|" + b"\0".join(b"[%c]" % one for one in b"avicap32")
+)
+
+
 def judge_capa(case: Case, step: Step, item: Item, told: dict[str, Any]) -> str:
     rules = told.get("rules") or {}
     names: dict[str, list[str]] = {}
@@ -274,6 +281,10 @@ def judge_capa(case: Case, step: Step, item: Item, told: dict[str, Any]) -> str:
         if not matched:
             continue
         words = case.say(english, french)
+        if start == "collection/webcam" and not _WEBCAM.search(item.data):
+            case.find(NOTE, "", case.say(f"capa sees a webcam in its code ({matched[0]}), but the library that this needs is not there",
+                      f"capa voit une webcam dans son code ({matched[0]}), mais la bibliothèque qu'il faut pour cela n'y est pas"), step, item.name)  # fmt: skip
+            continue
         said.append(words)
         if family:
             text = case.say(f"Its code is able to {english}", f"Son code sait {french}")
@@ -284,6 +295,10 @@ def judge_capa(case: Case, step: Step, item: Item, told: dict[str, Any]) -> str:
 
 
 # YARA
+
+# Rules that recognise a part which honest installers carry too, and nothing of what it is used for. They are told,
+# they do not weigh. UAC.dll is the module that lets an installer of NSIS ask for administrator rights.
+ORDINARY_PARTS = {"DITEKSHEN_INDICATOR_TOOL_UAC_NSISUAC"}
 
 
 def yara(

@@ -330,8 +330,13 @@ class Case:
     def open(cls, target: str, kind: str, name: str, lang: str) -> Case:
         now = datetime.now()
         slug = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-")[:40].lower() or "check"
-        folder = home() / "cases" / f"{now:%Y-%m-%d-%H%M%S}-{slug}"
-        folder.mkdir(parents=True, exist_ok=True)
+        first = folder = home() / "cases" / f"{now:%Y-%m-%d-%H%M%S}-{slug}"
+        for number in range(2, 1_000):  # two conversations can start in the same second
+            try:
+                folder.mkdir(parents=True)
+                break
+            except FileExistsError:
+                folder = first.with_name(f"{first.name}-{number}")
         case = cls(folder, target, kind, lang, plain(name), started=now.timestamp())
         case.session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
         case.save()

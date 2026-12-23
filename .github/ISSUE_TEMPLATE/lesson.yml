@@ -17,3 +17,9 @@ body:
       render: text
     validations:
       required: true
+  - type: checkboxes
+    id: thanks
+    attributes:
+      label: Thanks, if you like / Merci, si vous voulez
+      options:
+        - label: You may thank me by my GitHub name in the notes of the version that corrects it. It will stay there. / Vous pouvez me remercier par mon pseudo GitHub dans les notes de la version qui corrige. Il y restera.

@@ -25,3 +25,9 @@ body:
     attributes:
       label: Version
       description: whatwillrun --version
+  - type: checkboxes
+    id: thanks
+    attributes:
+      label: Thanks, if you like
+      options:
+        - label: You may thank me by my GitHub name in the notes of the version that corrects it. It will stay there.

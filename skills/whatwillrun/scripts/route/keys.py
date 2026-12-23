@@ -16,7 +16,8 @@ NAMES = {
 
 def key(source: str) -> str:
     for name in NAMES[source]:
-        found = os.environ.get(name) or _registry(name)
+        told = os.environ.get(name)
+        found = _registry(name) if told is None else told  # an empty variable switches the source off
         if found:
             return found
     return ""

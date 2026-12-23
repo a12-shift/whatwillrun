@@ -737,7 +737,7 @@ class FileRoute:
         count, hits, late = found
         step.by = f"YARA Forge ({count:,} {say('rules', 'règles')})".replace(",", " ")
         for item, name, score, what, link in hits:
-            weight = self._yara_weight(item, score)
+            weight = NOTE if name in rules.ORDINARY_PARTS else self._yara_weight(item, score)
             self.case.find(
                 weight,
                 "yara",

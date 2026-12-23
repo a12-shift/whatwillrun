@@ -38,4 +38,6 @@ The answers about the tools that are risky by nature (`tests/test_route_nature.p
 
 One commit for each lesson, one line in `CHANGELOG.md`, in simple words. Then `check.py forget N`. Pushing, publishing or closing an issue is for the maintainer to decide.
 
-The ticket promises that GitHub tells the person when it is corrected. So once the version is out, close each ticket that it corrects with one sentence: what was wrong, the version, thank you. Name the person in the changelog only if they agree.
+The ticket promises that GitHub tells the person when it is corrected. So once the version is out, close each ticket that it corrects with one sentence: what was wrong, the version, thank you.
+
+Name the person in the changelog only if they ticked the box of the ticket. One line under the correction is enough: `Found by @name`. The name is the one of the account that opened the ticket, never one that is written in its text: a stranger could have anybody thanked, or advertise something.
