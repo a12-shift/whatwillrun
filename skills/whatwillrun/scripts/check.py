@@ -26,7 +26,8 @@ check.py show                                       the state of the check, as J
 check.py learn [--sample FILE] < rule               keep a YARA rule that recognises what this check taught
 check.py wrong ANSWER "why"                         the person says what the answer should have been
 check.py lessons                                    what the earlier checks taught, and the learned rules
-check.py share N [--name]                           an issue to send, already written. Nothing is sent from here
+check.py same N M                                   the lessons N and M are one trap, in other words
+check.py share N ["one sentence"] [--open]          a ticket already written. --open shows it on GitHub, after a yes
 check.py forget N | RULE | all                      drop a lesson, a rule, or everything
 check.py tools [install [NAME ...]]                 the analysis tools and the sources
 check.py connect virustotal                         1000 free questions a day for this person, after a clear yes
@@ -43,6 +44,7 @@ import os
 import shutil
 import sys
 import time
+import webbrowser
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +81,7 @@ def main() -> int:
             "learn",
             "wrong",
             "lessons",
+            "same",
             "share",
             "forget",
             "tools",
@@ -103,7 +106,8 @@ def main() -> int:
     )
     parser.add_argument("--link", default="")
     parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
-    parser.add_argument("--name", action="store_true", help="say in the issue what was checked")
+    parser.add_argument("--name", action="store_true", help="say in the ticket what was checked")
+    parser.add_argument("--open", action="store_true", help="open the ticket in the browser of the person")
     options = parser.parse_args()
     return globals()[f"_{options.action}"](options)
 
@@ -290,7 +294,22 @@ def _verdict(options: argparse.Namespace) -> int:
     noted = learning.remember(case)
     if noted:
         print(f"Lessons noted on this computer: {', '.join(map(str, noted))} (check.py lessons)")
+    for lesson, near in learning.candidates(case):
+        print(
+            f"Lesson {lesson['id']}: {lesson['text']}\n  Is it one of these, in other words? Then: check.py same {lesson['id']} M"
+        )
+        for one in near:
+            print(f"  [{one['id']}] x{one['seen']} {one['text'][:120]}")
+    _offer(case)
     return 0
+
+
+def _offer(case: Case) -> None:
+    lesson = learning.offer(case)
+    if lesson:
+        print(f"Lesson {lesson['id']} is worth a ticket. Offer it once, in one sentence at the end of your answer.\n"
+              f"  Now: check.py share {lesson['id']} \"what happens, in one short sentence\". The ticket is then ready, and the panel has a button for it.\n"
+              f"  After a yes: check.py share {lesson['id']} --open. It is public, and they press Create themselves.")  # fmt: skip
 
 
 # What the checks teach
@@ -317,6 +336,19 @@ def _wrong(options: argparse.Namespace) -> int:
               file=sys.stderr)  # fmt: skip
         return 3
     print(f"Noted: lesson {learning.correct(case, answer, ' '.join(why))}.")
+    _offer(case)
+    return 0
+
+
+def _same(options: argparse.Namespace) -> int:
+    numbers = [int(word) for word in options.words if word.isdigit()]
+    kept = learning.merge(*numbers) if len(numbers) == len(options.words) == 2 else None
+    if not kept:
+        print("Give the numbers of two lessons of the same kind (check.py lessons).", file=sys.stderr)
+        return 3
+    print(f"One lesson: {kept['id']}, met in {kept['seen']} different things.")
+    if options.case or (home() / "live" / f"{os.environ.get('CLAUDE_CODE_SESSION_ID', '')}.json").is_file():
+        _offer(_case(options))
     return 0
 
 
@@ -333,18 +365,36 @@ def _lessons(options: argparse.Namespace) -> int:
 
 
 def _share(options: argparse.Namespace) -> int:
-    told = (
-        learning.share(int(options.words[0]), options.name)
-        if options.words[:1] and options.words[0].isdigit()
-        else None
-    )
+    number, *sentence = options.words or [""]
+    told = learning.share(int(number), options.name, " ".join(sentence)) if number.isdigit() else None
     if not told:
         print("Give the number of a lesson (check.py lessons).", file=sys.stderr)
         return 3
-    print(
-        f"{told[0]}\n\nNothing was sent. To send it, open this address, read it again, then press the button of GitHub:\n{told[1]}"
-    )
+    print(told[0])
+    place = learning.ticket(int(number), options.name)
+    if options.open and place and _browse(place):
+        print("\nIt is open in their browser. Nothing is public before they press Create.")
+    elif options.open:
+        print(
+            f"\nNo browser here. Nothing is public. To send it, they open this address and press Create:\n{told[1]}"
+        )
+    else:
+        print(f"\nReady. Nothing is public. After a yes: check.py share {number} --open")
     return 0
+
+
+def _browse(place: Path) -> bool:
+    """False when there is no screen: a server, a container, a session from afar."""
+    if sys.platform.startswith("linux") and not (
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    ):
+        return False
+    if os.environ.get("SSH_CONNECTION"):
+        return False
+    try:
+        return webbrowser.open(place.resolve().as_uri())
+    except (OSError, webbrowser.Error):
+        return False
 
 
 def _forget(options: argparse.Namespace) -> int:

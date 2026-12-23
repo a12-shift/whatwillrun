@@ -91,8 +91,8 @@ Such a tool is never NOTHING FOUND, even when it steals nothing. The plugin does
 - **On your computer.** What was judged STOP is STOP again, and "it was fine last time" never counts. When Claude finds something that no step had seen, it can write a rule for the next checks. The rule must recognise the trap, and is refused if it also rings on ordinary files of your computer.
 - **From you.** Say that an answer was wrong and why. The next check of the same thing takes it into account.
 - **For everybody, if you want.** This is what happens:
-  1. Claude writes the text of a GitHub issue from what was learned, without your name, your folders or your private addresses.
-  2. You read it, open the link and press the button yourself. Nothing leaves without you.
+  1. When it is worth it, and once for each lesson, the panel shows a button: a ticket is already written, without your name, your folders or your private addresses.
+  2. You press it, or say yes to Claude. The ticket opens on GitHub, and you press **Create**. There is nothing to write. It is public, and nothing leaves without you.
   3. I rebuild the trap as a harmless copy and check that the current version gets it wrong. Then I correct it, and run every attack again: none may get a softer answer.
   4. The next version brings the correction to everybody. To get it without thinking about it: `/plugin`, **Marketplaces**, whatwillrun, **Enable auto-update**.
 
@@ -340,7 +340,7 @@ These look at something else:
 
 ## Contributing
 
-A wrong answer is the most useful thing you can send me: [open an issue](https://github.com/a12-shift/whatwillrun/issues/new/choose) with the command. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project and how the code is organised. If you found a way to fool the tool, read [SECURITY.md](SECURITY.md) first.
+A wrong answer is the most useful thing you can send me. With the plugin, tell Claude that the answer was wrong: the ticket is written for you. Otherwise, [open an issue](https://github.com/a12-shift/whatwillrun/issues/new/choose) with the command. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project and how the code is organised. If you found a way to fool the tool, read [SECURITY.md](SECURITY.md) first.
 
 ## License
 

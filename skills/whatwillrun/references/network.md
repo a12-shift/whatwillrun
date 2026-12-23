@@ -31,6 +31,7 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 | `cdn.winget.microsoft.com` | The catalogue of winget |
 | `raw.githubusercontent.com` | Known vulnerable drivers (LOLDrivers), extensions removed by their store |
 | `github.com` and the other addresses of [tools.json](tools.json) | The analysis tools, after a yes |
+| `github.com` | The text of a ticket, in the browser of the person, after their yes or their press on the button |
 
 ## Only shown as links
 

@@ -54,7 +54,7 @@ def closed(answer="nothing_found", **more):
 
 
 def given(case, *words, **more):
-    base = {"link": "", "weight": None, "family": "reading", "sample": None, "name": False}
+    base = {"link": "", "weight": None, "family": "reading", "sample": None, "name": False, "open": False}
     return argparse.Namespace(words=list(words), case=case.folder if case else None, **(base | more))
 
 
@@ -159,6 +159,139 @@ def test_what_is_remembered_cannot_speak_to_claude_in_its_own_lines():
     assert all(len(one["text"]) <= 200 and "\n" not in one["text"] for one in learning.lessons())
 
 
+# The same trap in other words
+
+
+def met(text, sha, family="behaviour", lang="fr", **more):
+    """A check where Claude finds something that no step had seen."""
+    case = opened(sha=sha * 64, **more)
+    case.lang = lang
+    case.plan("reading", "judge", "?", "Claude").state = "done"
+    case.find(SERIOUS, family, text, case.step("reading"))
+    case.save()
+    return case
+
+
+def conclude(case, capsys, answer="stop"):
+    capsys.readouterr()
+    assert check._verdict(given(case, answer, "why", "")) == 0
+    return capsys.readouterr().out
+
+
+SAME = [
+    "Envoie les cookies de Chrome vers un salon Discord",
+    "Les cookies de Chrome partent vers un salon Discord caché dans le script",
+    "Vole la session du navigateur et la poste sur un webhook",
+]
+
+
+def test_the_same_trap_written_almost_alike_is_one_lesson(capsys):
+    conclude(met(SAME[0], "a", "secrets"), capsys)
+    conclude(met(SAME[1], "b", "drops"), capsys)
+    (one,) = learning.lessons()
+    assert one["seen"] == 2 and one["text"] == SAME[0] and one["also"] == [SAME[1]]
+
+
+@pytest.mark.parametrize(("one", "two"), [
+    ("Envoie les cookies de Chrome vers un salon Discord", "Coupe l'antivirus puis lance un programme caché"),
+    ("Le programme demande de brancher ses comptes", "Le programme demande les droits d'administrateur"),
+    ("It reads the passwords of Firefox", "It reads the clipboard of the computer"),
+    ("Le site copie la page de La Poste", "Le site copie la page des impôts et demande la carte"),
+])  # fmt: skip
+def test_two_different_traps_are_two_lessons(one, two, capsys):
+    conclude(met(one, "a"), capsys)
+    conclude(met(two, "b"), capsys)
+    assert len(learning.lessons()) == 2
+
+
+def test_claude_recognises_the_same_trap_in_other_words_and_the_third_one_is_offered(capsys):
+    conclude(met(SAME[0], "a"), capsys)
+    said = conclude(met(SAME[2], "b"), capsys)
+    assert len(learning.lessons()) == 2  # no word in common: only Claude can tell
+    assert SAME[0] in said and "check.py same 2" in said and "Offer" not in said
+    assert check._same(given(None, "2", "1")) == 0
+    (one,) = learning.lessons()
+    assert one["id"] == 1 and one["seen"] == 2 and SAME[2] in one["also"]
+    third = met("Le navigateur : sa session est volée, puis postée sur un webhook", "c")
+    said = conclude(third, capsys)  # close to the second wording, which was kept
+    assert [one["seen"] for one in learning.lessons()] == [3] and "share 1 --open" in said
+    assert Case.load(third.folder).offer["title"]
+
+
+def test_the_lesson_can_be_offered_when_claude_puts_two_together(capsys):
+    for number, text in enumerate(SAME[:2]):
+        conclude(met(text, "ab"[number]), capsys)
+    last = met(SAME[2], "c")
+    assert "Offer" not in conclude(last, capsys)
+    assert check._same(given(last, "2", "1")) == 0
+    assert "share 1 --open" in capsys.readouterr().out and Case.load(last.folder).offer
+
+
+def test_the_same_file_three_times_is_one_trap(capsys):
+    for _ in range(3):
+        conclude(met(SAME[0], "a"), capsys)
+    assert [one["seen"] for one in learning.lessons()] == [1]
+
+
+def test_a_step_that_fails_counts_each_time(capsys):
+    for _ in range(3):
+        case = opened()
+        case.plan("capa", "read", "?", "capa").state = "failed"
+        case.save()
+        said = conclude(case, capsys, "check")
+    assert [(one["type"], one["seen"]) for one in learning.lessons()] == [("broken", 3)] and "share 1" in said
+
+
+def test_only_lessons_of_one_kind_go_together(capsys):
+    case = met(SAME[0], "a")
+    conclude(case, capsys)
+    learning.correct(case, "check", "trop sévère")
+    for words in (("1", "2"), ("1", "1"), ("1", "9"), ("1",), ("x", "1")):
+        assert check._same(given(None, *words)) == 3
+    assert len(learning.lessons()) == 2
+
+
+def test_a_lesson_of_the_last_version_still_counts():
+    learning.folder().mkdir(parents=True)
+    old = {"id": 1, "key": "missed/x/y", "type": "missed", "about": "x", "text": SAME[0], "why": "", "seen": 2,
+           "first": "2026-12-23", "from": ["C:/one", "C:/two"], "last": "2026-12-23", "kind": "script"}  # fmt: skip
+    (learning.folder() / "lessons.json").write_text(json.dumps([old]), "utf-8")
+    case = met(SAME[1], "c")
+    case.close(Verdict("stop", "why", "claude"))
+    assert learning.remember(case) == [1] and learning.lessons()[0]["seen"] == 3
+    assert learning.share(1)
+
+
+# The offer: once, for what helps the others
+
+
+def test_a_corrected_answer_is_offered_at_once_and_only_once(capsys):
+    case = closed("stop")
+    capsys.readouterr()
+    assert check._wrong(given(case, "nothing_found", "c'est mon script")) == 0
+    assert "share 1 --open" in capsys.readouterr().out
+    offer = json.loads((learning.home() / "live" / "talk.json").read_text("utf-8"))["offer"]
+    assert "déjà écrit" in offer["text"] and "public" in offer["text"] and Path(offer["page"]).is_file()
+    again = opened()
+    again.close(Verdict("stop", "why", "claude"))
+    assert check._wrong(given(again, "nothing_found", "c'est mon script")) == 0
+    assert "share" not in capsys.readouterr().out and not Case.load(again.folder).offer
+
+
+def test_a_learned_rule_is_offered(tmp_path, capsys):
+    script = tmp_path / "a.ps1"
+    script.write_text(SCRIPT)
+    case = opened(target=str(script))
+    assert learning.learn(case, RULE)[1] == ""
+    assert "share 1 --open" in conclude(case, capsys)
+    assert "zz-purple-otter" in learning.share(1)[0]
+
+
+def test_an_ordinary_check_offers_nothing(capsys):
+    assert "share" not in conclude(opened(), capsys, "nothing_found")
+    assert "share" not in conclude(met(SAME[0], "a"), capsys)
+
+
 # The rules
 
 
@@ -243,13 +376,17 @@ def test_an_issue_says_nothing_of_the_person(tmp_path):
         )
         assert name.lower() not in told.lower()
     asked = parse_qs(urlsplit(address).query)
-    assert asked["template"] == ["wrong-answer.yml"] and "evil.example/a" in asked["answer"][0]
+    assert asked["template"] == ["lesson.yml"] and "evil.example/a" in asked["ticket"][0]
+    assert set(asked) == {"template", "title", "ticket"}  # one text to read, nothing to fill in
     assert "facture.docx" in learning.share(number, named=True)[0]
     assert learning.share(99) is None
 
 
 def test_the_fields_of_the_issue_exist_and_a_long_one_is_cut(tmp_path):
-    form = (Path(__file__).parent.parent / ".github/ISSUE_TEMPLATE/wrong-answer.yml").read_text("utf-8")
+    form = (Path(__file__).parent.parent / ".github/ISSUE_TEMPLATE/lesson.yml").read_text("utf-8")
+    assert (
+        form.count("id: ") == 1 and "render: text" in form
+    )  # what a stranger wrote is shown as it is, without links
     script = tmp_path / "a.ps1"
     script.write_text(SCRIPT)
     case = opened(target=str(script))
@@ -263,13 +400,47 @@ def test_the_fields_of_the_issue_exist_and_a_long_one_is_cut(tmp_path):
         assert f"id: {field}\n" in form
 
 
+def test_the_ticket_is_short_and_in_the_language_of_the_person(capsys):
+    conclude(
+        met("facture.docx envoie les cookies vers un salon Discord", "a", name="facture.docx", kind="ooxml"),
+        capsys,
+    )
+    text, _ = learning.share(1)
+    assert (
+        "facture" not in text
+        and "Réponse après lecture par Claude : STOP" in text
+        and len(text.splitlines()) < 14
+    )
+    conclude(met("It sends the cookies away", "b", lang="en"), capsys)
+    text, _ = learning.share(2, sentence="It empties the browser")
+    assert (
+        text.startswith("The tool missed this trap: It empties the browser")
+        and "Answer once Claude had read it: STOP" in text
+    )
+
+
+def test_the_ticket_opens_in_the_browser_only_when_asked(monkeypatch, capsys):
+    seen = []
+    monkeypatch.setattr(check, "_browse", lambda place: seen.append(place) or True)
+    case = closed("stop")
+    check._wrong(given(case, "check", "<script>alert(1)</script>"))
+    assert not seen
+    assert check._share(given(None, "1", open=True)) == 0
+    page = seen[0].read_text("utf-8")
+    assert 'http-equiv="refresh" content="0;url=https://github.com/a12-shift/whatwillrun/issues/new?' in page
+    assert "<script" not in page and "Create" in capsys.readouterr().out
+    monkeypatch.setattr(check, "_browse", lambda place: False)
+    assert check._share(given(None, "1", open=True)) == 0 and "issues/new?" in capsys.readouterr().out
+    assert check._forget(given(None, "1")) == 0 and not seen[0].exists()
+
+
 def test_the_commands(tmp_path, capsys):
     case = closed("stop")
     assert check._wrong(given(case, "check", "trop", "sévère")) == 0
     assert check._lessons(given(None)) == 0
     assert "1 checks remembered, 1 answers corrected" in capsys.readouterr().out
     assert check._share(given(None, "1")) == 0 and check._share(given(None)) == 3
-    assert "Nothing was sent" in capsys.readouterr().out
+    assert "Nothing is public" in capsys.readouterr().out
     assert check._forget(given(None, "1")) == 0 and check._forget(given(None, "1")) == 3
     assert check._forget(given(None, "../../x")) == 3 and check._forget(given(None, "all")) == 0
     assert json.loads(json.dumps(learning.checks())) == []

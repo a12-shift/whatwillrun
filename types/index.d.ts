@@ -28,6 +28,8 @@ export type Check = {
     effects: { id: string; text: string }[]
     warning: string
   } | null
+  /** A ticket already written, that the person may send: one lesson is offered once. `page` leads to GitHub. */
+  offer?: { title?: string; text?: string; page?: string }
   verdict: { answer: 'stop' | 'check' | 'nothing_found' | 'ready' | 'incomplete'; reason: string; by: string; advice: string } | null
 }
 

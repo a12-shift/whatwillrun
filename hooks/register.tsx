@@ -188,13 +188,13 @@ export const register: Register = on => {
     const doing = isLeft && told.isWorking && !told.isEarlier ? told.steps.find(step => step.state === 'yours') : undefined
     // Nothing is green before the end: a first "nothing found" is not an answer yet.
     const color = isLeft && told.verdict?.answer === 'nothing_found' ? undefined : answer?.color
-    const show = () =>
+    const show = (page: string) =>
       void (async () => {
-        const report = `${told.folder}/report.html`
         const { sysname } = await $.session.machine()
         const windows = /windows/i.test(sysname)
-        await $.process.run(windows ? ['explorer.exe', report.replaceAll('/', '\\')] : [/darwin/i.test(sysname) ? 'open' : 'xdg-open', report])
-      })().catch(() => $.ui.toast(told.folder))
+        await $.process.run(windows ? ['explorer.exe', page.replaceAll('/', '\\')] : [/darwin/i.test(sysname) ? 'open' : 'xdg-open', page])
+      })().catch(() => $.ui.toast(page))
+    const ticket = told.offer?.page
 
     /** What a step answers, then who says it. */
     const lines = (step: Step, as: Look): { said: string[]; from: string } => {
@@ -307,9 +307,17 @@ export const register: Register = on => {
           })}
         </Box>
 
+        {ticket && !now ? (
+          <Box flexDirection="column">
+            <Text weight="semibold">{told.offer?.title}</Text>
+            <Text dimColor size="footnote">{told.offer?.text}</Text>
+            <Button key="ticket" label={say('Report it: nothing to write', 'Le signaler : rien à écrire')} onPress={() => show(ticket)} />
+          </Box>
+        ) : null}
+
         <Box flexDirection="row" gap={1}>
           <Button key="whole" label={isWhole ? say('Show less', 'Réduire') : say('Show every step', 'Voir toutes les étapes')} onPress={() => update($, whole, is => !is)} />
-          <Button key="report" label={say('Open the full report', 'Ouvrir le rapport complet')} onPress={show} />
+          <Button key="report" label={say('Open the full report', 'Ouvrir le rapport complet')} onPress={() => show(`${told.folder}/report.html`)} />
         </Box>
       </Box>
     )

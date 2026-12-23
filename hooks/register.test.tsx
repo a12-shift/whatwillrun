@@ -175,6 +175,33 @@ test('a terminal too narrow for the pane says where the check is, then leaves th
   expect(said.at(-1)).toBeUndefined()
 })
 
+test('a lesson that is worth a ticket has its button, and nothing is opened before the press', async ($, on) => {
+  const clock = mock.clock(on)
+  const ran: string[][] = []
+  const offer = { id: 4, title: "L'outil a encore raté ce piège", text: 'Le ticket est déjà écrit. Il sera public.', page: 'C:/me/.whatwillrun/learned/ticket-4.html' }
+  const file = { now: OVER as Check | null, size: 1 }
+  engine(on, file)
+  on('session.machine', () => ({ value: { sysname: 'Windows_NT' } }))
+  on('process.run', (_: any, e: any) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await ui.find({ type: 'Button', text: /signaler/ })).toBeUndefined()
+  file.now = { ...OVER, offer }
+  file.size = 2
+  await clock.advance(1000)
+  expect(await ui.find({ type: 'Text', text: /encore raté/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /sera public/ })).toBeDefined()
+  expect(ran.length).toBe(0)
+  await ui.press({ key: 'ticket' })
+  await clock.advance(10)
+  expect(ran).toEqual([['explorer.exe', 'C:\\me\\.whatwillrun\\learned\\ticket-4.html']])
+  await ui.unmount()
+})
+
 test('the first route is drawn like a check', async ($, on) => {
   const clock = mock.clock(on)
   const steps = [step('system', 'computer', 'done'), step('tool-7z', 'install', 'done', { result: 'prêt' }), step('try', 'ready', 'done', { result: 'STOP' })]

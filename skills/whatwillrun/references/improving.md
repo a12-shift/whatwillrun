@@ -1,6 +1,6 @@
 # Turn the lessons into a better tool
 
-For somebody who has a clone of the project and asks to improve it. Without a clone, `check.py share N` is enough: the correction comes back with an update.
+For somebody who has a clone of the project and asks to improve it. Without a clone, `check.py share N --open` is enough: the correction comes back with an update.
 
 ## 1. Collect
 
@@ -37,3 +37,5 @@ The answers about the tools that are risky by nature (`tests/test_route_nature.p
 ## 6. Hand over
 
 One commit for each lesson, one line in `CHANGELOG.md`, in simple words. Then `check.py forget N`. Pushing, publishing or closing an issue is for the maintainer to decide.
+
+The ticket promises that GitHub tells the person when it is corrected. So once the version is out, close each ticket that it corrects with one sentence: what was wrong, the version, thank you. Name the person in the changelog only if they agree.

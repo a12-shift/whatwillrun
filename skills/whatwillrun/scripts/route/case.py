@@ -96,6 +96,7 @@ class Case:
     session: str = ""
     visited: list[str] = field(default_factory=list)  # the sites that were really contacted
     same: str = ""  # what an earlier check of the same thing would carry too (learning.py)
+    offer: dict[str, Any] = field(default_factory=dict)  # a ticket already written, that the person may send
 
     def __post_init__(self) -> None:
         self._lock = threading.RLock()
@@ -252,6 +253,7 @@ class Case:
                 "gaps": [asdict(missing) for missing in self.gaps],
                 "items": [dict(item) for item in self.items],
                 "verdict": asdict(self.verdict) if self.verdict else None, "visited": list(self.visited), "nature": nature.look(self),
+                "offer": dict(self.offer),
             }  # fmt: skip
 
     def color(self, step: Step) -> str:
@@ -289,7 +291,7 @@ class Case:
         ]
         heavy.sort(key=lambda found: found["weight"] != PROOF)
         kept = ("id", "stage", "title", "by", "state", "result")
-        return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict", "nature")} | {
+        return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict", "nature", "offer")} | {
             "steps": [{name: getattr(step, name)[:300] for name in kept} | {"tone": self.color(step), "why": _first(self.reasons(step), 2, self.lang)}
                       for step in list(self.steps)],
             "found": [{"weight": weight, "text": text} for weight, text in
@@ -321,7 +323,7 @@ class Case:
         case.verdict = Verdict(**told["verdict"]) if told["verdict"] else None
         case.started, case.finished, case.session = told["started"], told["finished"], told["session"]
         case.visited = told.get("visited", [])
-        case.same = told.get("same", "")
+        case.same, case.offer = told.get("same", ""), told.get("offer") or {}
         return case
 
     @classmethod

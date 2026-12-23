@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import getpass
 import hashlib
+import html
 import json
 import platform
 import re
 import sys
 import sysconfig
+import textwrap
+import unicodedata
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -35,6 +38,8 @@ ISSUE = "https://github.com/a12-shift/whatwillrun/issues/new"
 LONGEST = 20_000  # characters of a rule
 ORDINARY = (400, 1_500)  # programs and scripts of this computer that a new rule must leave alone
 ADDRESS = 7_000  # GitHub refuses a longer one
+OFTEN = 3  # different things that taught the same lesson, before it is worth a ticket
+WORDINGS = 8  # other ways to say one lesson, which help to recognise the next one
 MEMORY = 5_000  # checks that are remembered
 
 
@@ -161,21 +166,111 @@ def lessons() -> list[dict[str, Any]]:
 
 
 def _note(case: Case, type: str, about: str, text: str, why: str = "") -> int:
-    """The same lesson met again counts once more: what comes back often is what deserves to be corrected."""
+    """The same lesson met again counts once more: what comes back often is what deserves to be corrected.
+
+    It counts the things that taught it. The same file checked three times is one thing, a step that fails is not.
+    """
     known = lessons()
     key = f"{type}/{about}/{re.sub(r'[0-9]+', '0', clean(text, 80)).lower()}"
     found = next((one for one in known if one.get("key") == key), None)
+    if not found and type == "missed":  # Claude wrote it, and never writes a sentence twice in the same way
+        found = next((one for one in known if one["type"] == type and closeness(one, text) >= 0.5), None)
+        if found:
+            _also(found, clean(text))
     if not found:
         found = {"id": max((one["id"] for one in known), default=0) + 1, "key": key, "type": type, "about": about,
                  "text": clean(text), "why": clean(why), "seen": 0, "first": date.today().isoformat(), "from": []}  # fmt: skip
         known.append(found)
     place = str(case.folder)
     if place not in found["from"]:
-        found["seen"] += 1
+        found["things"] = list(
+            dict.fromkeys([*_things(found), _thing(case.same if type != "broken" and case.same else place)])
+        )
         found["from"] = [*found["from"], place][-10:]
-    found |= {"last": date.today().isoformat(), "kind": case.kind, "why": clean(why) or found.get("why", "")}
-    write(folder() / "lessons.json", json.dumps(known, ensure_ascii=False, indent=1))
+        found["seen"] = len(found["things"])
+    found |= {
+        "last": date.today().isoformat(),
+        "kind": case.kind,
+        "lang": case.lang,
+        "why": clean(why) or found.get("why", ""),
+    }
+    _keep(known)
     return int(found["id"])
+
+
+def _keep(known: list[dict[str, Any]]) -> None:
+    write(folder() / "lessons.json", json.dumps(known, ensure_ascii=False, indent=1))
+
+
+def _thing(name: str) -> str:
+    return hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()[:12]
+
+
+def _things(lesson: dict[str, Any]) -> list[str]:
+    """Version 0.4.1 only kept the folders."""
+    return lesson.get("things") or [_thing(place) for place in lesson.get("from", ())]
+
+
+def _also(lesson: dict[str, Any], *texts: str) -> None:
+    kept = dict.fromkeys([*lesson.get("also", ()), *texts])
+    lesson["also"] = [text for text in kept if text != lesson["text"]][-WORDINGS:]
+
+
+# The same lesson in other words
+
+_EMPTY = frozenset(re.findall(r"\w+", "avec avant apres aussi autre cette comme dans depuis elle entre leur leurs mais meme pour puis quand sans "
+                   "sont sous tout tous toute vers votre vous also another before from have into that them then there these this "
+                   "were when which with your"))  # fmt: skip
+_NOT = re.compile(r"\b(aucune?|pas|jamais|rien|sans|no|not|never|nothing|without|cannot)\b")
+
+
+def _roots(text: str) -> frozenset[str]:
+    """The words that carry the meaning, without accents and without their endings."""
+    bare = "".join(
+        one for one in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(one)
+    )
+    return frozenset(word[:4] for word in re.findall(r"[a-z0-9]{4,}", bare) if word not in _EMPTY)
+
+
+def closeness(lesson: dict[str, Any], text: str) -> float:
+    """From 0 to 1, with the closest of the ways in which this lesson was already said."""
+    mine, best = _roots(text), 0.0
+    for said in (lesson["text"], *lesson.get("also", ())):
+        his = _roots(said)
+        if len(mine & his) >= 3 and bool(_NOT.search(text.lower())) == bool(_NOT.search(said.lower())):
+            best = max(best, len(mine & his) / len(mine | his))
+    return best
+
+
+def candidates(case: Case, most: int = 5) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
+    """What Claude found in this check, with the earlier lessons that may be the same trap in other words."""
+    place, known = str(case.folder), [one for one in lessons() if one["type"] == "missed"]
+    earlier = [one for one in known if place not in one["from"]]
+    told = []
+    for lesson in known:
+        if lesson["from"] == [place]:
+            near = sorted(
+                earlier, key=lambda one: (-closeness(one, lesson["text"]), -one["seen"], -one["id"])
+            )
+            told.append((lesson, near[:most]))
+    return [one for one in told if one[1]]
+
+
+def merge(number: int, into: int) -> dict[str, Any] | None:
+    """Two lessons are one: the oldest stays, with both ways to say it. Nothing when they cannot go together."""
+    known = lessons()
+    pair = sorted((one for one in known if one["id"] in (number, into)), key=lambda one: one["id"])
+    if len(pair) != 2 or pair[0]["type"] != pair[1]["type"] or pair[0]["type"] == "rule":
+        return None
+    kept, gone = pair
+    _also(kept, gone["text"], *gone.get("also", ()))
+    kept["things"] = list(dict.fromkeys([*_things(kept), *_things(gone)]))
+    kept["from"] = list(dict.fromkeys([*kept["from"], *gone["from"]]))[-10:]
+    kept |= {"seen": len(kept["things"]), "last": max(str(kept.get("last", "")), str(gone.get("last", ""))),
+             "why": kept.get("why") or gone.get("why", ""), "offered": kept.get("offered") or gone.get("offered", "")}  # fmt: skip
+    known.remove(gone)
+    _keep(known)
+    return kept
 
 
 def remember(case: Case) -> list[int]:
@@ -226,13 +321,15 @@ def forget(what: str) -> bool:
             folder() / "checks.jsonl",
             folder() / "lessons.json",
             *(folder() / "rules").glob("*.yar"),
+            *folder().glob("ticket-*.html"),
         ):
             place.unlink(missing_ok=True)
         return True
     if what.isdigit():
         known = lessons()
         left = [one for one in known if one["id"] != int(what)]
-        write(folder() / "lessons.json", json.dumps(left, ensure_ascii=False, indent=1))
+        _keep(left)
+        _page(int(what)).unlink(missing_ok=True)
         return len(left) < len(known)
     place = folder() / "rules" / f"{what}.yar"
     if not re.fullmatch(r"\w+", what) or not place.is_file():
@@ -388,47 +485,131 @@ def _read(place: Path) -> bytes:
 
 # What the person may send
 
+# Why it is worth a ticket: for the panel, then the first line of the ticket. The first ones are the most useful.
+_WORTH = {
+    "wrong": (("You corrected this answer", "Vous avez corrigé cette réponse"),
+              ("The tool gave a wrong answer", "L'outil a donné une mauvaise réponse")),
+    "rule": (("This trap was not known yet", "Ce piège n'était pas encore connu"),
+             ("A rule that recognises a new trap", "Une règle qui reconnaît un nouveau piège")),
+    "missed": (("The tool missed this trap again", "L'outil a encore raté ce piège"),
+               ("The tool missed this trap", "L'outil n'a pas vu ce piège")),
+    "noise": (("The same false alarm came back", "La même fausse alerte est revenue"),
+              ("A false alarm", "Une fausse alerte")),
+    "broken": (("The same step failed again", "La même étape est encore tombée en panne"),
+               ("A step that fails", "Une étape en panne")),
+}  # fmt: skip
+_OFFER = (
+    "The ticket is already written, without your name or your folders. You read it on GitHub, where it will be public, and press Create. "
+    "The next version then protects everybody.",
+    "Le ticket est déjà écrit, sans votre nom ni vos dossiers. Vous le relisez sur GitHub, où il sera public, et vous appuyez sur Create. "
+    "La version suivante protège alors tout le monde.",
+)
+_ANSWERS = {"stop": ("STOP", "STOP"), "check": ("CHECK FIRST", "À VÉRIFIER"), "nothing_found": ("NOTHING FOUND", "RIEN TROUVÉ")}  # fmt: skip
 
-def share(number: int, named: bool = False) -> tuple[str, str] | None:
-    """The text of an issue and the address that opens it, already filled in. Nothing is sent from here."""
-    lesson = next((one for one in lessons() if one["id"] == number), None)
+
+def offer(case: Case) -> dict[str, Any] | None:
+    """The one lesson of this check that is worth a ticket. Each lesson is offered once, whatever the person says."""
+    known, order = lessons(), list(_WORTH)
+    worth = [one for one in known if str(case.folder) in one["from"] and one["type"] in _WORTH and not one.get("offered")
+             and (one["type"] in ("wrong", "rule") or one["seen"] >= OFTEN)]  # fmt: skip
+    if not worth or case.offer:
+        return None
+    best = min(worth, key=lambda one: (order.index(one["type"]), -one["seen"]))
+    best["offered"] = date.today().isoformat()
+    _keep(known)
+    page = ticket(best["id"])
+    title = case.say(*_WORTH[best["type"]][0])
+    case.offer = {"id": best["id"], "title": title, "text": case.say(*_OFFER), "page": str(page)}
+    case.save()
+    return best
+
+
+def share(number: int, named: bool = False, sentence: str = "") -> tuple[str, str] | None:
+    """The text of the ticket and the address that opens it, already filled in. Nothing is sent from here."""
+    from .rules import kind_name
+
+    known = lessons()
+    lesson = next((one for one in known if one["id"] == number), None)
     if not lesson:
         return None
+    if sentence:  # kept for the button of the panel, and for the next time
+        lesson["short"] = clean(sentence)
+        _keep(known)
     last = next((told for told in reversed(checks()) if told["folder"] in lesson.get("from", ())), {})
-    key = str(last.get("same", ""))
-    public = last.get("kind") in ("package", "repository")
-    target = (
-        f"{last.get('name', '?')} ({key})" if named or public else f"not told ({lesson.get('kind') or '?'})"
-    )
-    what = {
-        "missed": "A serious sign that no step saw", "noise": "A sign that rings on something honest",
-        "broken": "A step that failed", "wrong": "A wrong answer", "rule": "A rule learned after a check",
-    }.get(lesson["type"], lesson["type"])  # fmt: skip
+    lang = lesson.get("lang", "en")
+    french = lang == "fr"
+
+    def say(english: str, french_words: str) -> str:
+        return french_words if french else english
+
+    key, kind = str(last.get("same", "")), str(last.get("kind") or lesson.get("kind") or "")
+    if named or kind in ("package", "repository"):
+        target = f"{last.get('name', '?')} ({key})"
+    else:
+        target = f"{kind_name(kind, lang)} {say('(name kept private)', '(nom non communiqué)')}"
     given, _, wanted = (
-        lesson["about"].partition(">") if lesson["type"] == "wrong" else (last.get("answer", "?"), "", "")
+        lesson["about"].partition(">") if lesson["type"] == "wrong" else (last.get("answer", ""), "", "")
     )
     kept = rules().get(lesson["about"]) if lesson["type"] == "rule" else None
-    rule = kept.read_text("utf-8") if kept else ""
-    fields = {
-        "command": target,
-        "answer": f"{str(given).upper()}\n{what}: {lesson['text']}",
-        "expected": "\n".join(filter(None, [wanted.upper(), lesson.get("why", ""), rule])),
-        "version": f"{last.get('version', __version__)}, {platform.system()}, plugin",
-        "lesson": f"{lesson['type']} / {lesson['about']} / seen {lesson['seen']} time(s) since {lesson.get('first', '?')}",
-    }
-    fields = {name: _anonymous(value) for name, value in fields.items()}
-    title = _anonymous(f"{what}: {clean(lesson['text'], 60)}")
-    text = "\n\n".join([title, *(f"{name}\n{value}" for name, value in fields.items() if value)])
+    colon = say(": ", " : ")
+    head = say(*_WORTH.get(lesson["type"], _WORTH["missed"])[1])
+    what = lesson.get("short") or lesson["text"]
+    seen = say(f"{lesson['seen']} different things", f"{lesson['seen']} choses différentes")
+    rows = [
+        (say("Checked", "Vérifié"), target),
+        (
+            say("Answer given", "Réponse donnée")
+            if wanted
+            else say("Answer once Claude had read it", "Réponse après lecture par Claude"),
+            _named(given, french),
+        ),
+        (say("Expected answer", "Réponse attendue"), _named(wanted, french)),
+        (say("Why", "Pourquoi"), lesson.get("why", "") if lesson.get("why") != what else ""),
+        (say("Met in", "Rencontré dans"), seen if lesson["seen"] > 1 else ""),
+        (say("Rule", "Règle"), f"\n{kept.read_text('utf-8').strip()}" if kept else ""),
+    ]
+    about = f"whatwillrun {last.get('version', __version__)}, {platform.system()}, {lesson['type']}/{lesson['about']}"
+    text = "\n".join(
+        [f"{head}{colon}{what}", "", *(f"{name}{colon}{told}" for name, told in rows if told), "", about]
+    )
+    hidden = "" if named or kind in ("package", "repository", "url", "command") else str(last.get("name", ""))
+    text = _anonymous(text, hidden)
+    title = textwrap.shorten(text.splitlines()[0], 90, placeholder="…")
     while True:
-        address = f"{ISSUE}?{urlencode({'template': 'wrong-answer.yml', 'title': title} | {k: v for k, v in fields.items() if v})}"
+        address = f"{ISSUE}?{urlencode({'template': 'lesson.yml', 'title': title, 'ticket': text})}"
         if len(address) <= ADDRESS:
             return text, address
-        longest = max(fields, key=lambda name: len(fields[name]))
-        fields[longest] = fields[longest][: len(fields[longest]) * 2 // 3] + " (...)"
+        text = f"{text[: len(text) * 2 // 3]} (...)\n\n{about}"
 
 
-def _anonymous(text: str) -> str:
-    """Without the name of the person, their folders and the private part of an address."""
+def _named(answer: str, french: bool) -> str:
+    return _ANSWERS[answer][french] if answer in _ANSWERS else ""
+
+
+def _page(number: int) -> Path:
+    return folder() / f"ticket-{number}.html"
+
+
+def ticket(number: int, named: bool = False, sentence: str = "") -> Path | None:
+    """A page that leads to GitHub: the address is too long for the systems that open one, or to be copied."""
+    told = share(number, named, sentence)
+    if not told:
+        return None
+    text, address = html.escape(told[0]), html.escape(told[1])
+    write(
+        _page(number),
+        '<!doctype html>\n<html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
+        f'<meta http-equiv="refresh" content="0;url={address}"><title>whatwillrun</title></head>'
+        f'<body><p><a href="{address}">GitHub</a></p><pre>{text}</pre></body></html>\n',
+    )
+    return _page(number)
+
+
+def _anonymous(text: str, hidden: str = "") -> str:
+    """Without the name of the person, their folders, the name of their file and the private part of an address."""
+    if len(hidden) > 3:
+        text = re.sub(re.escape(hidden), "(...)", text, flags=re.IGNORECASE)
     for place in {str(Path.home()), str(Path.home()).replace("\\", "/")}:
         text = re.sub(re.escape(place), "~", text, flags=re.IGNORECASE)
     text = re.sub(r"(?i)([a-z]:[\\/]+users[\\/]+|/home/|/users/)[^\\/\s\"']+", r"\1someone", text)

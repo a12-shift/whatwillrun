@@ -2,7 +2,7 @@
 
 ## The most useful thing
 
-Send me a command, a file or a link that got the wrong answer. If you use the plugin, tell Claude that the answer was wrong: it writes the issue, and you send it. If it is a real attack, change the address to something ending in `.example` and remove the program: the way it hides is what I need.
+Send me a command, a file or a link that got the wrong answer. If you use the plugin, tell Claude that the answer was wrong: the ticket is written for you, and you only press the button. If it is a real attack, change the address to something ending in `.example` and remove the program: the way it hides is what I need.
 
 ## Set up
 

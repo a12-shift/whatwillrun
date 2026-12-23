@@ -8,6 +8,18 @@
 - Words are not acts. A program that replaces words was presented as a game cheat, because its table held the word "aimbot". When only words point to such a tool, the answer now says "to be confirmed".
 - Claude can say, after reading the place, that these words are there for another reason. The label goes away, the answer stays the same, and the plugin notes a lesson so that the rule gets better.
 
+**Report a mistake without writing anything**
+
+- When a lesson is worth sending, the panel shows a button, and Claude says it in one sentence. The ticket is already written, short, and in your language. You read it on GitHub and press Create. It was a long text to read, a long link to copy and a form of five boxes.
+- Each lesson is offered once, and one at most for each check.
+- The name of the checked file is taken out of the ticket.
+- The form for those who do not use the plugin only requires one box.
+
+**The same trap counts once, in any words**
+
+- Two descriptions of the same trap made two lessons, so that none ever came back three times. Close sentences are now recognised, and Claude is shown the earlier lessons to put together those that say the same thing in other words.
+- A lesson counts the different things that taught it. The same file checked three times is one.
+
 ## 0.4.1
 
 **A panel that is quick to read**

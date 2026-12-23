@@ -91,8 +91,8 @@ Un tel outil ne reçoit jamais RIEN TROUVÉ, même s'il ne vole rien. Le plugin 
 - **Sur votre ordinateur.** Ce qui a été jugé STOP le reste, et « la dernière fois, ça allait » ne compte jamais. Quand Claude trouve ce qu'aucune étape n'avait vu, il peut écrire une règle pour les vérifications suivantes. La règle doit reconnaître le piège, et elle est refusée si elle sonne aussi sur des fichiers ordinaires de votre ordinateur.
 - **Avec vous.** Dites qu'une réponse était fausse, et pourquoi. La prochaine vérification de la même chose en tient compte.
 - **Pour tout le monde, si vous voulez.** Voici ce qui se passe :
-  1. Claude écrit le texte d'un ticket GitHub à partir de ce qui a été appris, sans votre nom, vos dossiers ni vos adresses privées.
-  2. Vous le lisez, vous ouvrez le lien et vous appuyez vous-même sur le bouton. Rien ne part sans vous.
+  1. Quand ça vaut la peine, et une seule fois par leçon, le panneau montre un bouton : un ticket est déjà écrit, sans votre nom, vos dossiers ni vos adresses privées.
+  2. Vous appuyez dessus, ou vous dites oui à Claude. Le ticket s'ouvre sur GitHub, et vous appuyez sur **Create**. Il n'y a rien à écrire. Il est public, et rien ne part sans vous.
   3. Je refais le piège sous la forme d'une copie inoffensive et je vérifie que la version actuelle se trompe. Ensuite je la corrige, et je repasse toutes les attaques : aucune ne doit recevoir une réponse plus douce.
   4. La version suivante apporte la correction à tout le monde. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis activez la mise à jour automatique.
 
@@ -340,7 +340,7 @@ Ceux-ci regardent autre chose :
 
 ## Contribuer
 
-Une réponse fausse est ce que vous pouvez m'envoyer de plus utile : [ouvrez un ticket](https://github.com/a12-shift/whatwillrun/issues/new/choose) avec la commande. [CONTRIBUTING.md](CONTRIBUTING.md) explique comment préparer le projet et comment le code est rangé. Si vous avez trouvé une façon de tromper l'outil, lisez d'abord [SECURITY.md](SECURITY.md).
+Une réponse fausse est ce que vous pouvez m'envoyer de plus utile. Avec le plugin, dites à Claude que la réponse était fausse : le ticket est écrit pour vous. Sinon, [ouvrez un ticket](https://github.com/a12-shift/whatwillrun/issues/new/choose) avec la commande. [CONTRIBUTING.md](CONTRIBUTING.md) explique comment préparer le projet et comment le code est rangé. Si vous avez trouvé une façon de tromper l'outil, lisez d'abord [SECURITY.md](SECURITY.md).
 
 ## Licence
 

@@ -6,29 +6,22 @@ body:
     id: command
     attributes:
       label: The command, address or project
-      description: For a real attack, please break the address (hxxps://…) and do not attach the program.
-      render: text
-    validations:
-      required: true
-  - type: textarea
-    id: answer
-    attributes:
-      label: What the tool said
-      description: Paste the whole answer. Remove what you want to keep private.
+      description: The only thing that I need. For a real attack, please break the address (hxxps://…) and do not attach the program.
       render: text
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: What it should have said
+      label: What is wrong, in a few words
+  - type: textarea
+    id: answer
+    attributes:
+      label: What the tool said
+      description: If you still have it. Remove what you want to keep private.
+      render: text
   - type: input
     id: version
     attributes:
       label: Version
       description: whatwillrun --version
-  - type: input
-    id: lesson
-    attributes:
-      label: Lesson
-      description: Filled in by the plugin (check.py share). Leave it empty otherwise.

@@ -1,0 +1,19 @@
+name: Something the plugin learned
+description: Written by the plugin. There is nothing to fill in, only a button to press
+labels: [answer]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything is filled in.** Read it, change what you want, then press **Create**. That is all.
+        **Tout est rempli.** Relisez, changez ce que vous voulez, puis appuyez sur **Create**. C'est tout.
+
+        It is public, under your GitHub name. The next version protects everybody, and GitHub tells you when it is corrected.
+        C'est public, sous votre nom GitHub. La version suivante protège tout le monde, et GitHub vous prévient quand c'est corrigé.
+  - type: textarea
+    id: ticket
+    attributes:
+      label: What the plugin learned
+      render: text
+    validations:
+      required: true
