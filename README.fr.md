@@ -123,6 +123,7 @@ Il ne faut pas croire un outil de sécurité sur parole. Voici comment contrôle
 - **Lisez ce qu'il a le droit de faire.** `claude plugin validate`, sur une copie de ce dépôt, dresse la liste de ce que fait le panneau avant toute installation. Le panneau tient dans un fichier, [register.tsx](hooks/register.tsx).
 - **Vérifiez d'où viennent les fichiers.** Les versions sont fabriquées par GitHub Actions à partir du code public, jamais sur mon ordinateur, et signées : `gh attestation verify whatwillrun-*.whl -R a12-shift/whatwillrun`. [PyPI](https://pypi.org/project/whatwillrun/#files) montre la même preuve.
 - **Rien ne change dans votre dos.** Les bibliothèques, les outils d'analyse et les actions GitHub sont fixés à une version exacte, avec une empreinte.
+- **Lisez l'avis d'un autre outil.** Celui de Cisco relit les skills après chaque changement, et [ses constats sont expliqués un par un](SECURITY.md#what-another-scanner-says) (en anglais).
 - **Regardez les contrôles automatiques** : plus de 1 200 tests sous Windows, macOS et Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), et un contrôle qui refuse une version dont les réponses sur les cheats et les pilotes seraient devenues plus douces.
 
 Ce qu'il lance, ce qu'il écrit et ce que je considère comme une faille sont dans [SECURITY.md](SECURITY.md) (en anglais).

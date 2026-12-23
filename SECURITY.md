@@ -43,6 +43,19 @@ gh attestation verify whatwillrun-0.4.0-py3-none-any.whl -R a12-shift/whatwillru
 
 To see what the panel does before you install the plugin, clone the project and run `claude plugin validate whatwillrun`. It lists each thing that the panel asks Claude Code for.
 
+## What another scanner says
+
+The [skill scanner of Cisco](https://github.com/cisco-ai-defense/skill-scanner) reads the two skills after each change, and its [reports are public](https://github.com/a12-shift/whatwillrun/actions/workflows/scan.yml). For 0.4.0, it finds nothing in `setup`, and 14 things in `whatwillrun`, which it marks as critical. Here is what they are, so that you can check them:
+
+| Finding | Number | What it is |
+|---|--:|---|
+| Direct socket connection | 1 | The question to a WHOIS server, which gives the age of a site. `sites.py`, `_whois` |
+| Network requests | 10 | The downloads and the questions of [network.md](skills/whatwillrun/references/network.md) |
+| Hidden Unicode letters | 2 | The code that looks for these letters in what it checks |
+| Password in the code | 1 | `VelvetSweatshop`, the public password that Excel tries by itself. Malicious documents use it to hide |
+
+A scanner that reads the traces of malware looks a little like malware. I do not hide these findings from the report.
+
 ## Versions
 
 Only the latest version is corrected.

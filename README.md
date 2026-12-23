@@ -123,6 +123,7 @@ You should not trust a security tool because it says so. Here is how to check th
 - **Read what it is allowed to do.** `claude plugin validate` on a copy of this repository lists what the panel does before anything is installed. The panel is one file, [register.tsx](hooks/register.tsx).
 - **Check where the files come from.** The releases are built by GitHub Actions from the public code, never on my computer, and signed: `gh attestation verify whatwillrun-*.whl -R a12-shift/whatwillrun`. [PyPI](https://pypi.org/project/whatwillrun/#files) shows the same proof.
 - **Nothing changes in your back.** The libraries, the analysis tools and the GitHub Actions are pinned to an exact version, with a fingerprint.
+- **Read what another scanner says.** The one of Cisco reads the skills after each change, and [its findings are explained one by one](SECURITY.md#what-another-scanner-says).
 - **Look at the automatic checks**: more than 1,200 tests on Windows, macOS and Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), and a job that refuses a version whose answers about cheats and drivers became softer.
 
 What it starts, what it writes and what I count as a flaw are in [SECURITY.md](SECURITY.md).
