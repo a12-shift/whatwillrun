@@ -39,7 +39,8 @@ $all = foreach ($path in [IO.File]::ReadAllLines($env:WWR_LIST)) {
   $s = Get-AuthenticodeSignature -LiteralPath $path
   $c = $s.SignerCertificate
   @{ path = $path; status = "$($s.Status)"; kind = "$($s.SignatureType)"; subject = "$($c.Subject)"; issuer = "$($c.Issuer)";
-     since = "$(if ($c) { $c.NotBefore.ToString('yyyy-MM-dd') })"; stamped = [bool]$s.TimeStamperCertificate }
+     chain = "$(if ($c -and $s.Status -ne 'Valid') { $x = [Security.Cryptography.X509Certificates.X509Chain]::new(); $x.ChainPolicy.RevocationMode = 'Offline'; [void]$x.Build($c); $x.ChainStatus.Status -join ' ' })";
+     since = "$(if ($c) { $c.NotBefore.ToString('yyyy-MM-dd') })"; stamped = [bool]$s.TimeStamperCertificate; message = "$($s.StatusMessage)" }
 }
 ConvertTo-Json -Compress -InputObject @($all)
 """

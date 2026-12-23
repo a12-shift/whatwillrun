@@ -218,7 +218,7 @@ def test_a_private_link_is_not_visited_nor_told(follow):
     url = "https://parcel.example/t/8f3KZ92hds71hdsa8812x"
     case, web = follow(url, "<html>")
     assert not any("8f3KZ" in asked for asked, _ in web.asked)
-    assert case.step("page").state == "skipped" and case.verdict.answer == "check"
+    assert case.step("page").state == "unable" and case.verdict.answer == "check"
 
 
 def test_a_page_that_only_shows_a_robot_test_is_a_gap(follow):
@@ -323,13 +323,13 @@ def test_any_program_can_name_a_well_known_site(follow, monkeypatch):
 
 def test_without_a_personal_key_the_step_says_why_it_was_not_done(follow):
     case, _ = follow("https://garden.example/", FLOWERS)
-    assert case.step("linked").state == "skipped" and "key" in case.step("linked").result
+    assert case.step("linked").state == "unable" and "key" in case.step("linked").result
     assert case.verdict.answer == "nothing_found"
 
 
 def test_no_answer_about_the_linked_programs_is_not_a_good_answer(follow, monkeypatch):
     case, _ = ask_linked(follow, monkeypatch, Exception("http_429"))
-    assert case.step("linked").state == "skipped" and not case.findings
+    assert case.step("linked").state == "unable" and not case.findings
 
 
 # A link that promises a file and gives a page

@@ -19,10 +19,16 @@ from urllib.parse import urlsplit
 # The order of the route. The four last ones are the first route, which prepares the computer (setup.py).
 STAGES = ("identify", "open", "known", "read", "origin", "judge", "computer", "install", "sources", "ready")
 WAITING, RUNNING, DONE, SKIPPED, FAILED, YOURS = "waiting", "running", "done", "skipped", "failed", "yours"
+UNABLE = (
+    "unable"  # it should have looked and could not, which says nothing. Skipped: there was nothing to look at
+)
 # The color of an answer. "good" means one thing: this step looked for something bad and met none. Never "safe".
 GOOD, PLAIN, ODD, BAD = "good", "plain", "odd", "bad"
 _WORSE = (GOOD, PLAIN, ODD, BAD)
 PROOF, SERIOUS, NOTE = "proof", "serious", "note"
+# What surrounds the thing: a site of some days, a name just bought. It asks for care and shows no harm, so it never
+# adds up with a sign to give STOP.
+CONTEXT = "context"
 
 
 def home() -> Path:
@@ -56,6 +62,7 @@ class Finding:
     explained: str = ""  # why it is normal here, once Claude has read the place. Never for a proof
     nature: str = ""  # what the tool does to the computer, which is not a sign of malware (nature.py)
     words: bool = False  # known only from words kept inside, which may be there for another reason
+    kind: str = ""  # the harm that it points to (behaviour.py). Empty: the one of its family
 
 
 @dataclass
@@ -75,6 +82,7 @@ class Verdict:
     reason: str = ""
     by: str = "rules"  # rules, then claude once the reading is over
     advice: str = ""  # what to do now
+    kind: str = ""  # for STOP, the harm that it does (behaviour.py)
 
 
 @dataclass
@@ -97,6 +105,9 @@ class Case:
     visited: list[str] = field(default_factory=list)  # the sites that were really contacted
     same: str = ""  # what an earlier check of the same thing would carry too (learning.py)
     offer: dict[str, Any] = field(default_factory=dict)  # a ticket already written, that the person may send
+    happens: list[dict[str, str]] = field(
+        default_factory=list
+    )  # what will happen if it is run, and how I know it
 
     def __post_init__(self) -> None:
         self._lock = threading.RLock()
@@ -143,6 +154,11 @@ class Case:
         step.result = why
         self._set(step, SKIPPED)
 
+    def unable(self, step: Step, why: str) -> None:
+        """This step had something to look at and could not. A person must not read it as "nothing found"."""
+        step.result = why
+        self._set(step, UNABLE)
+
     def fail(self, step: Step, why: str, missing: str = "", matters: bool = True) -> None:
         """No answer is not a good answer: `missing`, or the name of the source, joins what was not looked at.
 
@@ -169,7 +185,12 @@ class Case:
 
     def for_claude(self, id: str, stage: str, title: str) -> Step:
         """A step that only Claude can do. It waits in the route until the script is over."""
-        return self.plan(id, stage, title, "Claude")
+        step = self.plan(id, stage, title, "Claude")
+        ids = [one.id for one in self.steps]
+        later = [ids.index(one) for one in ("claims", "happens") if one in ids]
+        if id == "reading" and later and min(later) < ids.index(id):  # what is read says what will happen
+            self.steps.insert(min(later), self.steps.pop(ids.index(id)))
+        return step
 
     def _set(self, step: Step, state: str) -> None:
         with self._lock:
@@ -190,6 +211,7 @@ class Case:
         link: str = "",
         nature: str = "",
         words: bool = False,
+        kind: str = "",
     ) -> None:
         with self._lock:
             found = Finding(
@@ -201,6 +223,7 @@ class Case:
                 link,
                 nature=nature,
                 words=words,
+                kind=kind,
             )
             if found not in self.findings:
                 self.findings.append(found)
@@ -218,6 +241,13 @@ class Case:
                 self.gaps.append(missing)
         self.worsen(step, ODD)
 
+    def expect(self, text: str, how: str, by: str = "code") -> None:
+        """One thing that will happen if it is run. `how`: where I saw it. `by`: code, sandbox or claude."""
+        with self._lock:
+            row = {"text": plain(tidy(text, self.lang)), "how": plain(tidy(how, self.lang)), "by": by}
+            if row["text"] not in [one["text"] for one in self.happens]:
+                self.happens.append(row)
+
     def keep(self, name: str, data: str | bytes) -> str:
         """Write a raw answer in the folder of the case, so that anybody can check what a step said."""
         place = self.folder / "evidence" / re.sub(r"[^\w.-]+", "_", name)[:120]
@@ -227,9 +257,10 @@ class Case:
 
     def contacted(self, web: Any) -> None:
         """Keep the names of the sites that `web` asked, with the ones where they led."""
+        from .learning import KNOWN
         from .sites import LISTS  # the same lists for everybody: they say nothing of what is checked
 
-        lists = {one.url for one in LISTS}
+        lists = {one.url for one in LISTS} | {KNOWN}
         pages = [page for page in list(getattr(web, "seen", {}).values()) if page.url not in lists]
         with self._lock:
             met = {urlsplit(link).hostname or "" for page in pages for link in page.hops}
@@ -248,7 +279,7 @@ class Case:
 
     def _state(self) -> dict[str, Any]:
         """Everything but the files that were met: an installer holds thousands of them."""
-        from . import nature
+        from . import behaviour, nature
 
         with self._lock:
             return {
@@ -258,7 +289,7 @@ class Case:
                 "findings": [asdict(found) for found in self.findings],
                 "gaps": [asdict(missing) for missing in self.gaps],
                 "verdict": asdict(self.verdict) if self.verdict else None, "visited": list(self.visited), "nature": nature.look(self),
-                "offer": dict(self.offer),
+                "offer": dict(self.offer), "happens": [dict(one) for one in self.happens], "malware": behaviour.judge(self),
             }  # fmt: skip
 
     def color(self, step: Step) -> str:
@@ -296,7 +327,8 @@ class Case:
         ]
         heavy.sort(key=lambda found: found["weight"] != PROOF)
         kept = ("id", "stage", "title", "by", "state", "result")
-        return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict", "nature", "offer")} | {
+        return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict", "nature", "offer", "malware")} | {
+            "happens": told["happens"][:6], "publish": str(self.folder / "publish.html") if (self.folder / "publish.html").is_file() else "",
             "steps": [{name: getattr(step, name)[:300] for name in kept} | {"tone": self.color(step), "why": _first(self.reasons(step), 2, self.lang)}
                       for step in list(self.steps)],
             "found": [{"weight": weight, "text": text} for weight, text in
@@ -333,6 +365,7 @@ class Case:
         case.started, case.finished, case.session = told["started"], told["finished"], told["session"]
         case.visited = told.get("visited", [])
         case.same, case.offer = told.get("same", ""), told.get("offer") or {}
+        case.happens = told.get("happens") or []
         return case
 
     @classmethod
@@ -372,6 +405,16 @@ def tidy(text: str, lang: str) -> str:
         return match[2] if number > 1 or (number == 0 and lang != "fr") else ""
 
     return re.sub(r"(?<!sur )(?<!of )(?<![\d.,/-])(\d[\d \u202f]*)(?![\d.,/-])|\((s|nt)\)", one, text)
+
+
+def ago(days: int, lang: str) -> str:
+    """ "3 days ago", and never "0 days ago" or "il y a 1 jours"."""
+    french = lang == "fr"
+    if days <= 1:
+        return ("aujourd'hui" if french else "today") if days < 1 else ("hier" if french else "yesterday")
+    if days < 730:
+        return f"il y a {days} jours" if french else f"{days} days ago"
+    return f"il y a {days // 365} ans" if french else f"{days // 365} years ago"
 
 
 def plain(text: str) -> str:

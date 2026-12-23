@@ -102,22 +102,25 @@ class ProjectRoute(FileRoute):
         alone = plan("starts", "read", say("What starts without being asked?", "Qu'est-ce qui démarre sans qu'on le demande ?"),
                      say("Its settings", "Ses réglages"))  # fmt: skip
         secret = plan("hidden", "read", say("Is there a text hidden for an AI?", "Y a-t-il un texte caché pour une IA ?"),
-                      say("My list of traps", "Ma liste de pièges"))  # fmt: skip
+                      say("The list of traps of whatwillrun", "La liste de pièges de whatwillrun"))  # fmt: skip
         code = plan(
             "code",
             "read",
             say("Which places of the code must be read?", "Quels passages du code faut-il lire ?"),
             "GuardDog",
         )
-        words = plan("traces", "read", say("Does it look for passwords or accounts?", "Cherche-t-il des mots de passe ou des comptes ?"),
-                     say("My list of traces", "Ma liste de traces"))  # fmt: skip
+        self._plan_traces()
+        words, others = (
+            self.case.step("traces"),
+            [self.case.step(id) for id in ("guards", "habits", "nature")],
+        )
 
         self._plan_claude()
         with self.case.working(got):
             self._copy(got, target)
         if not self.items:
-            for step in (what, carried, local, yara, alone, secret, code, words):
-                self.case.skip(step, say("no copy to look at", "pas de copie à regarder"))
+            for step in (what, carried, local, yara, alone, secret, code, words, *others):
+                self.case.unable(step, say("no copy to look at", "pas de copie à regarder"))  # type: ignore[arg-type]
             self._do(maker, self._maker)
             self._do(listed, self._listed)
             return
@@ -228,6 +231,11 @@ class ProjectRoute(FileRoute):
                     "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
                 ),
             ),
+            ask(
+                "happens",
+                "judge",
+                say("What will happen if you install it?", "Que se passera-t-il si vous l'installez ?"),
+            ),
         ]
 
     def finish(self) -> None:
@@ -247,7 +255,7 @@ class ProjectRoute(FileRoute):
             item for item in self.runnable if item.number not in self.vouched and not item.notes.get("signed")
         ]
         self._doubt(unknown, [])
-        learning.recall(self.case, self.items)
+        learning.recall(self.case, self.items, web=self.web)
         self.case.verdict = rules.decide(self.case, [item.name for item in unknown], [])
         self.case.save()
 
@@ -509,8 +517,8 @@ class ProjectRoute(FileRoute):
                     self.case.find(NOTE, "origin", say(f"The repository that it announces now belongs to {login}",
                                    f"Le dépôt qu'il annonce appartient maintenant à {login}"), step)  # fmt: skip
                 person, _ = self.github._json(f"/users/{login}")
-                lines.append(say(f"{login}, account since {str(person.get('created_at', ''))[:4]}, {person.get('public_repos', '?')} projects",
-                                 f"{login}, compte depuis {str(person.get('created_at', ''))[:4]}, {person.get('public_repos', '?')} projets"))  # fmt: skip
+                lines.append(say(f"{login}, account since {str(person.get('created_at', ''))[:4]}, {person.get('public_repos', '?')} project(s)",
+                                 f"{login}, compte depuis {str(person.get('created_at', ''))[:4]}, {person.get('public_repos', '?')} projet(s)"))  # fmt: skip
                 lines.append(say(f"repository since {told['created_at'][:10]}, last change {told['pushed_at'][:10]}",
                                  f"dépôt depuis le {_day(told['created_at'])}, dernier changement le {_day(told['pushed_at'])}"))  # fmt: skip
                 if not step.link:
@@ -555,8 +563,8 @@ class ProjectRoute(FileRoute):
                 say(f"Registered as malicious ({one})", f"Enregistré comme malveillant ({one})"),
                 step,
             )
-        step.result = ", ".join(bad) or (say(f"no malware, {len(ids)} known hole(s)", f"pas de malware, {len(ids)} faille(s) connue(s)") if ids
-                                         else say("not reported", "pas signalé"))  # fmt: skip
+        step.result = ", ".join(bad) or (say(f"not as malware. {len(ids)} known hole(s)", f"pas comme malware. {len(ids)} faille(s) connue(s)") if ids
+                                         else say("no: this version is in no report", "non : cette version ne figure dans aucun signalement"))  # fmt: skip
         if ids and not bad:
             self.case.worsen(step, ODD)
         self.case.good(step)
@@ -582,7 +590,7 @@ class ProjectRoute(FileRoute):
         ]
         if silent:
             self.case.gap(say(f"{len(silent)} package(s) that it brings could not be checked: {', '.join(silent[:3])}",
-                              f"{len(silent)} paquet(s) qu'il amène n'ont pas pu être contrôlé(s) : {', '.join(silent[:3])}"), step)  # fmt: skip
+                              f"Pas de réponse sur {len(silent)} paquet(s) qu'il amène : {', '.join(silent[:3])}"), step)  # fmt: skip
         for name in missing[:5]:
             self.case.find(
                 NOTE,
@@ -683,8 +691,12 @@ class ProjectRoute(FileRoute):
         for one in self.starts:
             groups[one.when] = groups.get(one.when, 0) + 1
         step.result = ", ".join(f"{count} {when[name]}" for name, count in groups.items()) or say(
-            "nothing", "rien"
+            "nothing: no file runs by itself", "rien : aucun fichier ne se lance tout seul"
         )
+        for one in self.starts[:4]:
+            if one.command != "setup.py" and one.when != "build":
+                self.case.expect(say(f"It runs a command {when[one.when]}: {one.command[:120]}", f"Il lance une commande {when[one.when]} : {one.command[:120]}"),
+                                 say(f"written in {one.place}", f"écrit dans {one.place}"))  # fmt: skip
         if not groups:
             self.case.good(step)
 
@@ -743,7 +755,7 @@ class ProjectRoute(FileRoute):
         """These rules also ring on honest packages (pip, npm, Pylance): alone, they only say where to read."""
         say, path = self.case.say, self.tools["guarddog"].path()
         if not path:
-            self.case.skip(step, say("rules not installed", "règles non installées"))
+            self.case.unable(step, say("the rules are not installed", "les règles ne sont pas installées"))
             return
         found, late = rules.guarddog(
             path,
@@ -756,17 +768,21 @@ class ProjectRoute(FileRoute):
         for name in late:
             self.case.gap(say(f"{name}: too slow to compare", f"{name} : comparaison trop lente"), step)
         for name, rule, what, sure in found:
+            harm, said = rules.guarddog_says(rule, what, self.case.lang)
             if sure or name in self.first:
-                self._read_later(name, f"GuardDog {rule} : {what}")
+                self._read_later(name, f"GuardDog {rule} : {said}")
             if sure and name in self.first and rule != "threat_npm_preinstall_script":
-                self.case.find(SERIOUS, "starts", say(f"In a file that runs during the installation: {what}",
-                               f"Dans un fichier lancé à l'installation : {what}"), step, name)  # fmt: skip
+                self.case.find(SERIOUS, "starts", say(f"A file that runs during the installation {said}",
+                               f"Un fichier lancé à l'installation {said}"), step, name, kind=harm)  # fmt: skip
         self.case.keep("guarddog.json", json.dumps(found, ensure_ascii=False, indent=1))
         places = len({name for name, _, _, sure in found if sure or name in self.first})
         step.result = (
-            say(f"{places} file(s) to read", f"{places} fichier(s) à lire")
+            say(f"{places} file(s) that Claude has to read", f"{places} fichier(s) que Claude doit lire")
             if places
-            else say("none stands out", "aucun ne ressort")
+            else say(
+                "none: no passage looks like the ones of known traps",
+                "aucun : aucun passage ne ressemble à ceux des pièges connus",
+            )
         )
         if not places:
             self.case.good(step)
@@ -795,10 +811,8 @@ class ProjectRoute(FileRoute):
         self.links += sorted(links)[:400]
         self.case.keep("traces.json", json.dumps(everything, ensure_ascii=False, indent=1))
         source = frozenset(set(self.texts) - self.first)
-        step.result = rules.judge_traces(self.case, step, everything, source=source) or say(
-            "no known trace", "aucune trace connue"
-        )
-        self.case.good(step)
+        told = rules.judge_traces(self.case, step, everything, source=source)
+        self._tell_traces(step, told, say("its code", "son code"))
 
     def _yara_weight(self, item: Item, score: int) -> str:
         """A text that can be read is not condemned by a rule alone: security projects are full of samples."""
@@ -829,14 +843,15 @@ class ProjectRoute(FileRoute):
         commands = [one for one in report.steps if one.kind in ("command", "script") and not one.elsewhere]
         programs = [one for one in report.steps if one.kind in ("program", "archive") and not one.elsewhere]
         good = sum(one.verified for one in programs)
-        step.result = self.case.say(f"{len(commands)} command(s) and script(s), {len(programs)} program(s) of which {good} recognised",
-                                    f"{len(commands)} commande(s) et script(s), {len(programs)} programme(s) dont {good} reconnu(s)")  # fmt: skip
+        known = self.case.say(f", {good} of them recognised", f", dont {good} reconnu(s)") if programs else ""
+        step.result = self.case.say(f"{len(commands)} command(s) or script(s) to run, {len(programs)} program(s) to download",
+                                    f"{len(commands)} commande(s) ou script(s) à lancer, {len(programs)} programme(s) à télécharger") + known  # fmt: skip
 
     def _history(self, step: Step) -> None:
         say = self.case.say
         ask, problem = history.reader(Path(self.items[0].path), self.case.folder / "files" / "history.git")
         if not ask:
-            self.case.skip(step, say("not read", "pas lu"))
+            self.case.unable(step, say("I could not read it", "je n'ai pas pu le lire"))
             self.case.gap(say(f"Its history was not read ({problem})", f"Son historique n'a pas été lu ({problem})"), step)  # fmt: skip
             return
         dates = ask(["--format=%as"], 30).text.split()
@@ -863,6 +878,9 @@ class ProjectRoute(FileRoute):
             if dates
             else []
         )
+        if not programs and not gone and dates:
+            parts = [say(f"no program and no sensitive line, in {len(dates)} change(s) since {dates[-1]}",
+                         f"aucun programme ni ligne sensible, en {len(dates)} changement(s) depuis le {_day(dates[-1])}")]  # fmt: skip
         if programs:
             parts.append(
                 say(

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 import shutil
+import struct
 import sys
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -12,14 +14,30 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 
+import pefile
+
 from whatwillrun.catalog import Listing, Winget
 from whatwillrun.fetch import Fetcher
 from whatwillrun.languages import READERS
 from whatwillrun.reputation import MalwareBazaar, registry_share
 from whatwillrun.sniff import script_language
 
-from . import kinds, learning, program, rules, system, traces, unpack
-from .case import DONE, NOTE, ODD, PLAIN, PROOF, SERIOUS, YOURS, Case, Step, plain
+from . import (
+    behaviour,
+    inno,
+    kinds,
+    leads,
+    learning,
+    observed,
+    program,
+    reverse,
+    rules,
+    sites,
+    system,
+    traces,
+    unpack,
+)
+from .case import CONTEXT, DONE, GOOD, NOTE, ODD, PLAIN, PROOF, SERIOUS, YOURS, Case, Step, plain
 from .commands import read_script
 from .documents import attachments, look_document
 from .keys import key
@@ -30,9 +48,23 @@ from .unpack import Item
 
 _FREE = ("traces", "document", "script")  # the steps that wait for no other one
 # What a program holds in its code is read by tools that take minutes: they start as soon as the programs to read are known.
-_AFTER = {"dotnet": ("abilities",), "capa": ("abilities", "dotnet"), "floss": ("abilities", "dotnet", "capa")}
-ASKED = 4  # files asked to VirusTotal: a free key allows four questions a minute
+_AFTER = {
+    "dotnet": ("abilities",),
+    "capa": ("abilities", "dotnet"),
+    "floss": ("abilities", "dotnet", "capa"),
+    "reverse": ("traces", "capa"),
+    "leads": ("document",),
+}
+ASKED = 3  # files asked to VirusTotal: a free key allows four questions a minute, and the sandboxes take one
+# Makers whose name a home-made certificate borrows: drivers, launchers, tools that everybody installs.
+_MAKERS = (
+    "nvidia", "intel", "amd", "advanced micro devices", "realtek", "logitech", "razer", "corsair", "asus", "asustek", "msi", "micro-star", "gigabyte", "hp", "dell", "lenovo",
+    "samsung", "sony", "canon", "epson", "valve", "riot games", "epic games", "electronic arts", "ubisoft", "blizzard", "rockstar games", "mojang", "oracle", "zoom",
+    "adobe", "mozilla", "google", "apple", "microsoft", "vmware", "cisco", "citrix", "teamviewer", "anydesk", "kaspersky", "eset", "bitdefender", "avast", "avg", "malwarebytes",
+    "norton", "mcafee", "jetbrains", "autodesk", "videolan", "win.rar", "python software foundation", "github", "openai", "anthropic", "discord", "spotify", "telegram",
+)  # fmt: skip
 SHOWN = 3
+READ_BY_CAPA, READ_BY_FLOSS = 15_000_000, 5_000_000  # bytes: beyond, they give no answer in time
 MOST_FRAMES = 2_000  # compressed files taken out of the data of one program
 ALONE, CONTENT = 420, 150  # seconds that capa gets: for what was given, and for what an installer carries
 SMALL = 50_000_000  # bytes that an archive may hold to be opened before its turn
@@ -51,11 +83,16 @@ class FileRoute:
         self.known: dict[int, program.Program] = {}  # the same, as soon as one step has read them
         self.vouched: dict[int, str] = {}  # files that somebody I can name guarantees
         self.unread: set[int] = set()  # programs whose real code could not be read
+        self.late: set[int] = set()  # the ones among them that are only too long to read, and not locked
+        self.refused: set[int] = set()  # the ones among them that capa could not even begin
         self.ahead: dict[int, Future[tuple[str, list[unpack.Listed], unpack.Out | None]]] = {}
         self.links: list[str] = []  # web addresses found on the way
+        self.leads: list[tuple[str, str]] = []  # a document, and an address on which its reader can press
+        self.blind: list[str] = []  # the documents that could not be read whole
         self.to_read: dict[str, list[str]] = {}  # what Claude has to read, and why
         self.room = unpack.MOST_BYTES  # how much may still be written on the disk
         self.left: list[tuple[int, str]] = []  # what stayed closed in a file, said if nobody guarantees it
+        self.marks: dict[str, list[str]] = {}  # the texts of each file that my list of traces recognised
 
     # The route itself
 
@@ -98,9 +135,10 @@ class FileRoute:
             say("Has it been collected as malware?", "A-t-il été collecté comme malware ?"),
             "MalwareBazaar",
         )
-        catalog = plan(
-            "winget", "known", say("Is it the official file?", "Est-ce le fichier officiel ?"), "winget"
-        )
+        catalog = plan("winget", "known", say("Is it the official file?", "Est-ce le fichier officiel ?"),
+                       say("winget, the software catalogue of Microsoft", "winget, le catalogue de logiciels de Microsoft"))  # fmt: skip
+        elsewhere = plan("observed", "read", say("What did it do when it was run elsewhere, in a sandbox?", "Qu'a-t-il fait quand on l'a lancé ailleurs, dans un bac à sable ?"),
+                         say("The sandboxes of VirusTotal", "Les bacs à sable de VirusTotal"))  # fmt: skip
 
         self._plan_claude()
         watch = system.plan_guard(self.case)
@@ -121,21 +159,25 @@ class FileRoute:
             pool.submit(self._do, opened, self._open).result()
             self._plan_reading()
             sure = pool.submit(self._do, signed, self._signed)
+            counted = pool.submit(self._do, many, self._virustotal)
             jobs += [
                 sure,
+                counted,
+                pool.submit(self._after, [sure, counted], elsewhere, self._observed),
                 pool.submit(self._do, yara, self._yara),
                 pool.submit(self._do, cymru, self._cymru),
                 pool.submit(self._do, second, self._filescan),
-                pool.submit(self._do, many, self._virustotal),
                 pool.submit(self._do, bazaar, self._bazaar),
                 pool.submit(self._do, catalog, self._winget),
             ]
             made: dict[str, Future[None]] = {}
             for id, work in (("abilities", self._abilities), ("traces", self._traces), ("document", self._documents),
-                             ("script", self._scripts), ("dotnet", self._dotnet), ("capa", self._capa), ("floss", self._floss)):  # fmt: skip
+                             ("script", self._scripts), ("dotnet", self._dotnet), ("capa", self._capa), ("floss", self._floss), ("reverse", self._reverse), ("leads", self._leads)):  # fmt: skip
                 step = self.case.step(id)
                 if step:  # what a program is able to do is weighed with its signature, and its code is read after both
-                    before = [sure] + [made[one] for one in _AFTER.get(id, ()) if one in made]
+                    before = [sure, *([counted] if id in ("capa", "floss", "reverse") else [])] + [
+                        made[one] for one in _AFTER.get(id, ()) if one in made
+                    ]
                     made[id] = pool.submit(self._after, before if id not in _FREE else [], step, work)
             jobs += made.values()
             for job in jobs:
@@ -212,6 +254,11 @@ class FileRoute:
                     "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
                 ),
             ),
+            ask(
+                "happens",
+                "judge",
+                say("What will happen if you open it?", "Que se passera-t-il si vous l'ouvrez ?"),
+            ),
         ]
 
     def close(self) -> None:
@@ -224,9 +271,15 @@ class FileRoute:
         for item in self.items:
             if item.parent in covered:
                 covered.add(item.number)  # a file that comes from a guaranteed one
+        if self.items[0].notes.get(
+            "catalogue"
+        ):  # the same bytes as in the catalogue: its home-made certificate adds nothing
+            for found in self.case.findings:
+                if found.family == CONTEXT and found.step == "signed" and not found.explained:
+                    found.explained = say("this file is the one of the catalogue of Microsoft, byte for byte", "ce fichier est celui du catalogue de Microsoft, à l'octet près")  # fmt: skip
         for number, text in self.left:
             if number not in covered:
-                self.case.gap(text, None, unread=True)
+                self.case.gap(text, None, next((one.name for one in self.items if one.number == number), ""), unread=True)  # fmt: skip
         own = [
             item
             for item in self.runnable
@@ -234,8 +287,19 @@ class FileRoute:
         ]
         if self.items[0].runs:
             own = [item for item in own if item.number == 1]  # the rest comes with it
-        unread = [item for item in own if item.number in self.unread]
+        unread = [item for item in own if item.number in self.unread - self.late]
+        carried = []
+        if (
+            self.items[0].runs and 1 not in covered
+        ):  # a locked program inside an installer is said, and by its name
+            carried = [item for item in self._doubtful() if item.number != 1 and item.number not in covered and item.number in self.unread - self.late
+                       and self._sealed(item)]  # fmt: skip
         self._doubt(own, unread)
+        for item in own:
+            if item.number in self.late:
+                why = say("its code could not be read by capa", "capa n'a pas su lire son code") if item.number in self.refused else say(
+                    "its code is too long to be read to the end", "son code est trop long pour être lu jusqu'au bout")  # fmt: skip
+                self.case.gap(say(f"{item.name}: {why}, only some places of it were", f"{item.name} : {why}, seuls certains endroits l'ont été"), None, item.name, unread=True)  # fmt: skip
         self.case.keep("links.txt", "\n".join(dict.fromkeys(self.links)))
         if self.to_read:
             self.case.for_claude(
@@ -244,11 +308,16 @@ class FileRoute:
                 say("Read the places that the route points at", "Lire les passages que la route désigne"),
             ).state = YOURS
         self._keep_reading()
-        learning.recall(self.case, self.items)
+        learning.recall(self.case, self.items, web=self.web)
         self.case.verdict = rules.decide(
-            self.case, [item.name for item in own], [item.name for item in unread][:5]
+            self.case, [item.name for item in own], [item.name for item in [*unread, *carried]][:5]
         )
         self.case.save()
+
+    def _sealed(self, item: Item) -> bool:
+        """Small libraries that only point at others import nothing, and hide nothing."""
+        packed = self.programs[item.number].packed if item.number in self.programs else ()
+        return bool(item.notes.get("protector")) or bool({"random_code", "empty_code"} & set(packed)) or item.size > unpack.READ  # fmt: skip
 
     def _doubt(self, own: list[Item], unread: list[Item]) -> None:
         """`own`: files that nobody guarantees. The steps that could have done it show it, and so explain the answer."""
@@ -258,7 +327,13 @@ class FileRoute:
         if any(item.notes.get("virustotal") == "unknown" for item in own):
             self._warn(step("virustotal"))
         if unread:  # finding no trace in a code that nobody can read says nothing
-            self.case.worsen(step("traces"), PLAIN)
+            for id in ("traces", "sends", "guards", "habits", "covert", "nature"):
+                place = step(id)
+                if place and place.tone == GOOD:
+                    place.tone = PLAIN
+                    self.case.unable(place, self.case.say(
+                        "nothing in the part that can be read, but its real code is locked: this proves nothing",
+                        "rien dans la partie lisible, mais son vrai code est verrouillé : cela ne prouve rien"))  # fmt: skip
 
     def _warn(self, step: Step | None) -> None:
         if step and step.state == DONE:
@@ -306,8 +381,7 @@ class FileRoute:
             "unknown",
             "jar",
         }:
-            plan("traces", "read", say("Does it look for passwords or accounts?", "Cherche-t-il des mots de passe ou des comptes ?"),
-                 say("My list of traces", "Ma liste de traces"))  # fmt: skip
+            self._plan_traces()
         if "script" in found:
             plan(
                 "script",
@@ -320,6 +394,10 @@ class FileRoute:
             for item in self.items[:200]
         ):
             plan("dotnet", "read", say("Can its code be read again?", "Peut-on relire son code ?"), "ILSpy")
+        # The pages of help of an installer lead to its site. A document that somebody sends in a ZIP is the thing itself.
+        if self.items[0].kind in leads.LEADS or (not self.items[0].runs and found & set(leads.LEADS)):
+            plan("leads", "read", say("Where do its links lead?", "Où mènent ses liens ?"),
+                 say("filters and public registers", "filtres et registres publics"))  # fmt: skip
         if found & set(DOCUMENTS):
             plan(
                 "document",
@@ -340,6 +418,43 @@ class FileRoute:
                 say("What does it hide in its code?", "Que cache-t-il dans son code ?"),
                 "FLOSS",
             )
+        if "windows_program" in found and not self.quick:
+            plan("reverse", "read", say("What does its code do at the places that matter?", "Que fait son code aux endroits qui comptent ?"),
+                 say("Its instructions, read with capstone", "Ses instructions, lues avec capstone"))  # fmt: skip
+
+    def _plan_traces(self) -> None:
+        """One reading, and four questions: each gets its own answer."""
+        say, plan = self.case.say, self.case.plan
+        mine = say("The list of traces of whatwillrun", "La liste de traces de whatwillrun")
+        plan("traces", "read", say("Does it look for passwords or accounts?", "Cherche-t-il des mots de passe ou des comptes ?"), mine)  # fmt: skip
+        plan("sends", "read", say("Does it send something to somebody, or let them in?", "Envoie-t-il quelque chose à quelqu'un, ou le laisse-t-il entrer ?"), mine)  # fmt: skip
+        plan("guards", "read", say("Does it touch the protections of the PC?", "Touche-t-il aux protections du PC ?"), mine)  # fmt: skip
+        plan("habits", "read", say("Does it settle in the PC, or bring something else?", "S'installe-t-il pour rester, ou va-t-il chercher autre chose ?"), mine)  # fmt: skip
+        plan("covert", "read", say("Does it hide, lie, or use the PC for itself?", "Se cache-t-il, ment-il, ou se sert-il du PC pour lui ?"), mine)  # fmt: skip
+        plan("nature", "read", say("Is it a tool for cheating, or one that reaches the heart of Windows?", "Est-ce un outil de triche, ou qui touche au cœur de Windows ?"), mine)  # fmt: skip
+
+    def _tell_traces(self, step: Step, told: dict[str, str], where: str) -> None:
+        """Each question of the traces gets its answer, in the same words as the question."""
+        say = self.case.say
+        nothing = {
+            "traces": say(f"no: {where} names no place where passwords or accounts are kept", f"non : {where} ne cite aucun endroit où sont rangés des mots de passe ou des comptes"),
+            "guards": say(f"no: {where} holds no command that cuts a protection", f"non : {where} ne contient aucune commande qui coupe une protection"),
+            "sends": say(f"no: {where} names no hidden channel, and no program that drives a PC from afar", f"non : {where} ne cite aucun salon ou dépôt anonyme, ni programme qui pilote un PC à distance"),
+            "habits": say(f"no: no sign of it in {where}", f"non : aucun signe dans {where}"),
+            "covert": say(f"no: no sign of it in {where}", f"non : aucun signe dans {where}"),
+            "nature": say(f"no: nothing of that kind in {where}", f"non : rien de ce genre dans {where}"),
+        }  # fmt: skip
+        for id, quiet in nothing.items():
+            place = self.case.step(id)
+            if not place:
+                continue
+            if place is step:
+                step.result = told.get(id, "") or quiet
+                self.case.good(step)
+            else:
+                with self.case.working(place):
+                    place.result = told.get(id, "") or quiet
+                    self.case.good(place)
 
     def _place(self) -> str:
         return "Windows" if system.defender() else self.case.say("The system", "Le système")
@@ -407,6 +522,11 @@ class FileRoute:
         locks = [
             str(v["name"]) for v in values if str(v["type"]).lower().strip("~() ") in ("protector", "cryptor")
         ]
+        if item.kind == "windows_program" and item.size < unpack.READ and not self._program(item).dotnet:
+            locks = [
+                one for one in locks if not one.startswith(".NET")
+            ]  # they lock .NET programs only: here it is a mistake
+            values = [v for v in values if not (str(v["name"]).startswith(".NET") and str(v["type"]).lower().strip("~() ") in ("protector", "cryptor"))]  # fmt: skip
         if locks:
             item.notes["protector"] = locks[0]
         return list(dict.fromkeys(f"{v['name']} {v.get('version') or ''}".strip() for v in values))
@@ -419,50 +539,100 @@ class FileRoute:
             step.result = say(f"downloaded from {_site(address)}", f"téléchargé depuis {_site(address)}")
             self.links += [value for value in told.values() if value.startswith("http")]
         elif told.get("ZoneId") == "3":
-            step.result = say("from the internet, address not kept", "d'internet, sans l'adresse")
+            step.result = say(
+                "from the internet: Windows did not keep the address",
+                "d'internet : Windows n'a pas gardé l'adresse",
+            )
         else:
-            step.result = say("no trace of its origin", "aucune trace de son origine")
+            step.result = say(
+                "Windows kept no note of where it came from", "Windows n'a gardé aucune note de sa provenance"
+            )
 
     def _signed(self, step: Step) -> None:
         say, main = self.case.say, self.items[0]
-        targets = [item for item in self.runnable if item.kind in ("windows_program", "msi")][:40]
+        targets = [item for item in self.runnable if item.kind in ("windows_program", "msi")][:200]
         if main.kind not in ("windows_program", "msi") and not targets:
             self.case.skip(
-                step, say("this kind of file is not signed", "ce genre de fichier ne se signe pas")
+                step,
+                say(
+                    "not looked at: I only read the signature of Windows programs",
+                    "pas regardé : je ne lis que la signature des programmes Windows",
+                ),
             )
             return
         if sys.platform != "win32":
-            self.case.skip(step, say("only Windows can check it", "seul Windows sait la vérifier"))
+            self.case.unable(
+                step, say("only Windows can check a signature", "seul Windows sait vérifier une signature")
+            )
             return
         answers = system.signatures([Path(item.path) for item in targets], self.case.folder)
         if not answers:
             self.case.fail(step, say("Windows did not answer", "Windows n'a pas répondu"))
             return
-        lines = []
+        own, inside = "", []  # the thing itself, then the files that it carries
         for item in targets:
             told = answers.get(str(Path(item.path)), {})
             state = told.get("status", "")
             who = re.search(r"(?:^|, )(?:O|CN)=\"?([^,\"]+)", told.get("subject", ""))
-            name = who[1] if who else "?"
+            line = name = who[1] if who else "?"
             item.notes["signed"] = name if state == "Valid" else ""
-            if state == "Valid":
-                lines.append(name)
-            elif state in ("HashMismatch", "NotTrusted", "UnknownError") and told.get("subject"):
-                self.case.find(SERIOUS, "signature", say(
-                    f"The signature of {name} is not valid: the file was changed or the certificate is not recognised",
-                    f"La signature de {name} n'est pas valable : fichier modifié ou certificat non reconnu"), step, item.name)  # fmt: skip
-                lines.append(say(f"broken signature ({name})", f"signature cassée ({name})"))
-        unsigned = sum(not item.notes.get("signed") for item in targets)
-        if not lines:
-            step.result = say("nobody", "personne")
-        else:
-            step.result = ", ".join(dict.fromkeys(lines)) + (
-                say(f", {unsigned} file(s) not signed", f", {unsigned} fichier(s) sans signature")
-                if unsigned
-                else ""
+            if state in ("HashMismatch", "NotTrusted", "UnknownError") and told.get("subject"):
+                line = self._bad_signature(step, item, name, state, told.get("message", ""), told.get("chain", ""))  # fmt: skip
+            elif state != "Valid":
+                line = ""
+            if item is main:
+                own = line
+            elif line and line not in inside:
+                inside.append(line)
+        inside = [line for line in inside if line != own]
+        bare = sum(not item.notes.get("signed") for item in targets if item is not main)
+        if inside and bare:
+            inside = [*inside[:4], say(f"{bare} file(s) not signed", f"{bare} fichier(s) sans signature")]
+        carried = ", ".join(inside[:5])
+        if main in targets and (own or inside):
+            step.result = own or say(
+                f"nobody signed {self.case.name}", f"personne n'a signé {self.case.name}"
             )
-            if main.notes.get("signed") or not unsigned:
-                self.case.good(step)
+            step.result += say(f". What it carries: {carried}", f". Ce qu'il contient : {carried}") if carried else ""  # fmt: skip
+        else:
+            step.result = carried or say("nobody: no publisher puts its name to it. Many small honest programs are in this case",
+                                         "personne : aucun éditeur n'y met son nom. Beaucoup de petits programmes honnêtes sont dans ce cas")  # fmt: skip
+        if main.notes.get("signed") or (main not in targets and not bare):
+            self.case.good(step)
+
+    def _bad_signature(
+        self, step: Step, item: Item, name: str, state: str, message: str, chain: str = ""
+    ) -> str:
+        """Three different things: a file changed after its signature, a certificate taken back, and one that anybody can make."""
+        say, find = self.case.say, self.case.find
+        if state == "HashMismatch":
+            find(SERIOUS, "signature", say(f"The file was changed after {name} signed it", f"Le fichier a été modifié après la signature de {name}"), step, item.name, kind="tricks")  # fmt: skip
+            return say(
+                f"the file was changed after {name} signed it",
+                f"le fichier a été modifié après la signature de {name}",
+            )
+        if state == "NotTrusted" or re.search(r"\b(ExplicitDistrust|Revoked)\b", chain) or re.search(r"(?i)revok|révoqu|distrust|approuv\w+ explicitement", message):  # fmt: skip
+            find(SERIOUS, "signature", say(f"The certificate of {name} was taken back or is refused by Windows", f"Le certificat de {name} a été retiré, ou Windows le refuse"), step, item.name)  # fmt: skip
+            return say(f"certificate refused ({name})", f"certificat refusé ({name})")
+        brand = next((one for one in (*(one for one in sites.BRANDS if len(one) >= 5), *_MAKERS) if re.search(rf"(?i)(?<!\w){re.escape(one)}(?!\w)", name)), "")  # fmt: skip
+        if re.search(r"\bNotTimeValid\b", chain) and not re.search(
+            r"\b(UntrustedRoot|PartialChain)\b", chain
+        ):
+            find(SERIOUS, CONTEXT, say(f"The certificate of {name} was over before the signature was dated: Windows no longer recognises it",
+                 f"Le certificat de {name} est périmé et la signature n'est pas datée : Windows ne la reconnaît plus"), step, item.name)  # fmt: skip
+            return say(
+                f"{name}, with a certificate that is out of date", f"{name}, avec un certificat périmé"
+            )
+        if brand:
+            find(SERIOUS, "signature", say(f"It is signed in the name of {name}, with a certificate that Windows does not recognise: anybody can make such a one",
+                 f"Il est signé au nom de {name}, avec un certificat que Windows ne reconnaît pas : n'importe qui peut en fabriquer un"), step, item.name, kind="tricks")  # fmt: skip
+        else:
+            find(SERIOUS, CONTEXT, say(f"It is signed by {name}, with a certificate that nobody guarantees: this is worth no more than no signature",
+                 f"Il est signé par {name}, avec un certificat que personne ne garantit : cela ne vaut pas mieux que pas de signature"), step, item.name)  # fmt: skip
+        return say(
+            f"{name}, with a certificate that nobody guarantees",
+            f"{name}, avec un certificat que personne ne garantit",
+        )
 
     # Open
 
@@ -507,7 +677,10 @@ class FileRoute:
         self._show_items()
         inside = self.items[1:]
         if not inside:
-            step.result = say("nothing to open", "rien à ouvrir")
+            step.result = say(
+                "a single file: I found no other one inside",
+                "un seul fichier : je n'en ai trouvé aucun autre à l'intérieur",
+            )
             return
         running = sum(item.runs for item in inside)
         step.result = say(
@@ -558,8 +731,10 @@ class FileRoute:
             if item.notes.get("made_with"):
                 return "PyInstaller"
             told = self._program(item, data)
-            self._keep_all(item, folder, told.inside)
+            self._keep_all(item, folder, [*told.inside, *_carried(item, data, told.inside)])
             told.inside = [(name, b"") for name, _ in told.inside]  # they are on the disk now
+            if inno.made_with_it(data):
+                return self._inno(item, folder, step)
             carried = "zstd" if self._unfold(item, data, folder, seven, step) else ""
         if item.kind == "mail":
             self._keep_all(item, folder, attachments(item.data))
@@ -671,8 +846,34 @@ class FileRoute:
             count = len(places) - opened
             self.left.append((item.number, self.case.say(
                 f"{item.name}: {count} compressed piece(s) of its data could not be opened",
-                f"{item.name} : {count} morceau(x) compressé(s) de ses données n'ont pas pu être ouverts")))  # fmt: skip
+                f"{item.name} : une partie de ses données compressées n'a pas pu être ouverte ({count} fois)")))  # fmt: skip
         return opened
+
+    def _inno(self, item: Item, folder: Path, step: Step) -> str:
+        """7-Zip does not open the installers made with Inno Setup: one honest installer out of six is one of them."""
+        say, path = self.case.say, self.tools["innounp"].path()
+        if not path:
+            self.case.gap(say(f"{item.name} is an installer made with Inno Setup, and the tool that opens them is missing",
+                              f"{item.name} est un installateur fait avec Inno Setup, et l'outil qui les ouvre n'est pas là"), step, unread=True)  # fmt: skip
+            return ""
+        out, taken = inno.extract(str(path), item.path, folder / "inno", self.password, self.room)
+        self.room -= self._adopt(item, taken)
+        if out.script:
+            self.case.keep(f"setup-{item.number}.txt", out.script)
+        if out.wrong_password:
+            self._closed(item, step, say("a password is needed: give it with --password", "il faut un mot de passe : donnez-le avec --password"))  # fmt: skip
+        elif not taken or out.too_much or not out.whole:
+            self._closed(
+                item, step, say("it becomes too big", "il devient trop gros") if out.too_much else ""
+            )
+        if item.number == 1 or self.items[0].kind == "zip":
+            for text, how in inno.plans(out, self.case.lang):
+                self.case.expect(text, how)
+        if (
+            taken and out.whole
+        ):  # its own code is the same in every installer of this kind: what it carries is read
+            item.notes["made_with"] = "Inno Setup"
+        return "Inno Setup" if taken else ""
 
     def _program(self, item: Item, data: bytes | None = None) -> program.Program:
         """Four steps ask for the same one, and a big one takes seconds."""
@@ -689,6 +890,7 @@ class FileRoute:
                 f"{item.name} n'a pas pu être ouvert en entier{reason}",
             ),
             step,
+            item.name,
             unread=True,
         )
 
@@ -716,21 +918,21 @@ class FileRoute:
         Several at once: Windows scans each file when it is opened, and an installer holds thousands of them.
         """
 
-        def one(told: tuple[Path, str]) -> Item | OSError | None:
+        def one(place: int, told: tuple[Path, str]) -> Item | OSError | None:
             path, name = told
             try:
                 if path.is_symlink() or not path.is_file():
                     return None
-                safe = path if path.suffix == ".part" else path.with_name(path.name + ".part")
-                if safe != path:
-                    path.rename(safe)
+                # Not made from its own name: setup.bat.part beside setup.bat would keep the second one out of the check.
+                safe = path.with_name(f"{parent.number}-{place}.{secrets.token_hex(4)}.part")
+                path.rename(safe)
                 return unpack.describe(0, safe, name, parent.number, parent.depth + 1)
             except OSError as error:
                 return error
 
         size = 0
         with ThreadPoolExecutor(8) as pool:
-            for (_, name), item in zip(taken, pool.map(one, taken), strict=True):
+            for (_, name), item in zip(taken, pool.map(one, range(len(taken)), taken), strict=True):
                 if isinstance(item, Item):
                     item.number = len(self.items) + 1
                     self.items.append(item)
@@ -743,7 +945,7 @@ class FileRoute:
                         "The antivirus of this PC removed this file when it was taken out",
                         "L'antivirus de ce PC a retiré ce fichier dès sa sortie"), None, name)  # fmt: skip
                 elif item:
-                    self.case.gap(self.case.say(f"{name} could not be read", f"{name} n'a pas pu être lu"))
+                    self.case.gap(self.case.say(f"{name} could not be read", f"{name} n'a pas pu être lu"), None, name, unread=True)  # fmt: skip
         return size
 
     # Known
@@ -759,15 +961,15 @@ class FileRoute:
             self.case.find(PROOF if sure else SERIOUS, "antivirus", say(f"{step.by} reports it: {step.result}",
                            f"{step.by} le signale : {step.result}"), step)  # fmt: skip
         elif state == "clean":
-            step.result = say("no threat", "aucune menace")
+            step.result = say("no threat known", "aucune menace connue")
             guard = system.guard() if system.defender() else None
             if guard and guard.age > system.STALE:
                 step.tone = ODD
                 step.result += say(f", but its lists are {guard.age} days old", f", mais ses listes ont {guard.age} jours")  # fmt: skip
             self.case.good(step)
         elif state == "none":
-            self.case.skip(step, say(f"{step.by} is switched off: the other steps do the work",
-                                     f"{step.by} est coupé : les autres étapes font le travail")
+            self.case.unable(step, say(f"{step.by} is switched off: the other steps do the work",
+                                       f"{step.by} est coupé : les autres étapes font le travail")
                            if system.defender() else say("no antivirus to ask", "pas d'antivirus à interroger"))  # fmt: skip
         else:
             self.case.fail(step, say("it did not answer", "il n'a pas répondu"))
@@ -776,7 +978,7 @@ class FileRoute:
         say = self.case.say
         found = rules.yara(self.tools["yara-forge"], self.items)
         if found is None:
-            self.case.skip(step, say("rules not installed", "règles non installées"))
+            self.case.unable(step, say("the rules are not installed", "les règles ne sont pas installées"))
             self.case.gap(say("The YARA rules are missing", "Il manque les règles YARA"), step)
             return
         count, hits, late = found
@@ -791,10 +993,20 @@ class FileRoute:
                 item.name,
                 link,
             )
-        step.result = ", ".join(dict.fromkeys(name for _, name, *_ in hits[:SHOWN])) or say(
-            f"no known family in {len(self.items)} file(s)",
-            f"aucune famille connue dans {len(self.items)} fichier(s)",
+        heavy = [name for item, name, score, *_ in hits if name not in rules.ORDINARY_PARTS and self._yara_weight(item, score) != NOTE]  # fmt: skip
+        light = [name for _, name, *_ in hits if name not in heavy]
+        step.result = (
+            (say("yes: ", "oui : ") + ", ".join(list(dict.fromkeys(heavy))[:SHOWN]))
+            if heavy
+            else say(
+                f"no: no family of malware is recognised in {len(self.items)} file(s)",
+                f"non : aucune famille de malware n'est reconnue dans {len(self.items)} fichier(s)",
+            )
         )
+        if light and not heavy:
+            step.result += say(
+                f". Told without any weight: {light[0]}", f". Signalé sans que cela pèse : {light[0]}"
+            )
         for item in late:
             self.case.gap(
                 say(f"{item.name}: too slow to compare", f"{item.name} : comparaison trop lente"), step
@@ -803,6 +1015,12 @@ class FileRoute:
 
     def _yara_weight(self, item: Item, score: int) -> str:
         return PROOF if score >= 85 else SERIOUS if score >= 70 else NOTE
+
+    def _absent(self, count: int) -> str:
+        say = self.case.say
+        if count == 1:
+            return say("no: its fingerprint is not there", "non : son empreinte n'y est pas")
+        return say(f"no: none of the {count} fingerprints asked is there", f"non : aucune des {count} empreintes demandées n'y est")  # fmt: skip
 
     def _cymru(self, step: Step) -> None:
         say = self.case.say
@@ -823,8 +1041,39 @@ class FileRoute:
                            f"Signalé par {share} % des antivirus de Team Cymru"), step, item.name)  # fmt: skip
         step.result = ", ".join(
             f"{Path(item.name).name} : {share} %" for item, share in known[:SHOWN]
-        ) or say(f"{len(asked)} fingerprint(s), none is there", f"{len(asked)} empreinte(s), aucune n'y est")
+        ) or self._absent(len(asked))
         self.case.good(step)
+
+    def _votes(
+        self, place: str, rows: list[tuple[Item, int, int, str]], unknown: list[Item], silent: int
+    ) -> str:
+        """What the engines say, the thing itself first, then the files that somebody reports. The others are counted."""
+        say, main = self.case.say, self.items[0]
+
+        def told(item: Item, bad: int, count: int, when: str) -> str:
+            day = "/".join(reversed(when.split("-"))) if self.case.lang == "fr" else when
+            return f"{Path(item.name).name}{say(':', ' :')} {bad}/{count}{f' ({day})' if when else ''}"
+
+        lines = []
+        others = [item for item in unknown if item is not main]
+        name = Path(others[0].name).name if len(others) == 1 else say(f"{len(others)} files that it carries", f"{len(others)} fichiers qu'il contient")  # fmt: skip
+        nothing = say(": its engines have nothing to say, good or bad", " : ses antivirus n'ont donc rien à en dire, ni bon ni mauvais")  # fmt: skip
+        if main in unknown:
+            also = say(f", nor {name}", f", ni {name}") if others else ""
+            lines.append(say(f"{self.case.name} was never sent to {place}{also}", f"{self.case.name} n'a jamais été envoyé à {place}{also}") + nothing)  # fmt: skip
+        shown = [row for row in rows if row[0] is main or row[1]]
+        quiet = [row for row in rows if row not in shown]
+        if len(quiet) <= 3:
+            shown, quiet = shown + quiet, []
+        lines += [told(*row) for row in sorted(shown, key=lambda row: (row[0] is not main, -row[1]))[:6]]
+        if quiet:
+            lines.append(say(f"no alarm on {len(quiet)} other files that it carries",
+                             f"aucune alerte sur {len(quiet)} autres fichiers qu'il contient"))  # fmt: skip
+        if others and main not in unknown:
+            lines.append(say(f"unknown to {place}: {name}", f"inconnu de {place} : {name}" if len(others) == 1 else f"inconnus de {place} : {name}"))  # fmt: skip
+        if silent:
+            lines.append(say(f"{silent} not asked", f"{silent} non demandé(s)"))
+        return " · ".join(lines)
 
     def _filescan(self, step: Step) -> None:
         say = self.case.say
@@ -836,14 +1085,16 @@ class FileRoute:
         if not any(answers):
             self.case.fail(step, say("no answer", "pas de réponse"))
             return
-        lines, unknown, silent = [], 0, 0
+        rows: list[tuple[Item, int, int, str]] = []
+        unknown: list[Item] = []
+        silent = 0
         for item, told in zip(asked, answers, strict=True):
             if not told or not told[1]:
-                unknown += bool(told)
+                unknown += [item] if told else []
                 silent += not told and bool(item.size)
                 continue
             bad, count, when = told
-            lines.append(f"{Path(item.name).name} : {bad}/{count} ({when})")
+            rows.append((item, bad, count, when))
             if bad:
                 weight = (
                     PROOF if bad >= 8 else SERIOUS if bad >= 3 else NOTE
@@ -851,12 +1102,8 @@ class FileRoute:
                 self.case.find(weight, "reputation", say(f"{bad} of {count} engines: reported",
                                f"{bad} antivirus sur {count} le signale(nt)"), step, item.name)  # fmt: skip
                 self.case.worsen(step, ODD)
-        if unknown:
-            lines.append(say(f"{unknown} file(s) never seen there", f"{unknown} fichier(s) jamais vu(s)"))
         silent += max(0, len(self.runnable) - len(asked))
-        if silent:
-            lines.append(say(f"{silent} without an answer", f"{silent} sans réponse"))
-        step.result = " · ".join(lines)
+        step.result = self._votes("Filescan.io", rows, unknown, silent)
         given = next((told for item, told in zip(asked, answers, strict=True) if item.number == 1), None)
         if (given and given[1]) or not (unknown or silent):
             self.case.good(step)
@@ -866,30 +1113,34 @@ class FileRoute:
         step.link = f"https://www.virustotal.com/gui/file/{main.sha256}"
         engine = engines(self.web)
         if not engine.ready:
-            self.case.skip(step, say("not connected (free, optional)", "pas connecté (gratuit, facultatif)"))
+            self.case.unable(
+                step,
+                say("not connected: it is free, and optional", "pas connecté : c'est gratuit, et facultatif"),
+            )
             return
         asked = list({item.number: item for item in [main, *self.runnable]}.values())[
             : ASKED if not engine.token else 40
         ]
-        lines, silent, clean = [], 0, set()
+        rows: list[tuple[Item, int, int, str]] = []
+        unknown: list[Item] = []
+        clean: set[int] = set()
         for item in asked:
             told = engine.look_up(item.sha256)
-            name = Path(item.name).name
             if told.state in ("limited", "bad_key", "no_answer", "offline"):
                 reason = {"limited": say("today's questions are used up: the other steps do the work",
                                          "questions du jour épuisées : les autres étapes font le travail"),
                           "bad_key": say("the key is refused", "la clé est refusée")}.get(
                               told.state, say("no answer", "pas de réponse"))  # fmt: skip
-                if not lines:
-                    self.case.skip(step, reason)
+                if not rows and not unknown:
+                    self.case.unable(step, reason)
                     return
                 break
             if told.state == "unknown":
-                silent += 1
+                unknown.append(item)
                 item.notes["virustotal"] = "unknown"
                 continue
             item.notes["virustotal"] = f"{told.malicious}/{told.engines}"
-            lines.append(f"{name} : {told.malicious}/{told.engines}")
+            rows.append((item, told.malicious, told.engines, ""))
             if told.state in ("malware", "detected"):
                 family = f" ({told.family})" if told.family else ""
                 self.case.find(PROOF if told.state == "malware" else SERIOUS, "reputation", say(
@@ -909,23 +1160,18 @@ class FileRoute:
                     step,
                     item.name,
                 )
-        if silent:
-            lines.append(say(f"{silent} file(s) never seen there", f"{silent} fichier(s) jamais vu(s)"))
-        if len(self.runnable) > len(asked):
-            lines.append(
-                say(
-                    f"{len(self.runnable) - len(asked)} not asked",
-                    f"{len(self.runnable) - len(asked)} non demandé(s)",
-                )
-            )
-        step.result = " · ".join(lines)
+        everything = len({item.number for item in [main, *self.runnable]})
+        step.result = self._votes("VirusTotal", rows, unknown, everything - len(rows) - len(unknown))
         if main.number in clean or len(clean) == len({one.number for one in [main, *self.runnable]}):
             self.case.good(step)
 
     def _bazaar(self, step: Step) -> None:
         say = self.case.say
         if not key("abusech"):
-            self.case.skip(step, say("no key (free, optional)", "pas de clé (gratuite, facultative)"))
+            self.case.unable(
+                step,
+                say("no key: it is free, and optional", "pas de clé : elle est gratuite, et facultative"),
+            )
             return
         source = MalwareBazaar(self.web, key("abusech"))
         asked = self.runnable[:20] or self.items[:1]
@@ -938,8 +1184,8 @@ class FileRoute:
         if all(told.state in ("bad_key", "no_answer", "offline") for told in answers):
             self.case.fail(step, say("no answer", "pas de réponse"))
         else:
-            step.result = ", ".join(told.family or item.name for item, told in known) or say(
-                f"{len(asked)} fingerprint(s), none is there", f"{len(asked)} empreinte(s), aucune n'y est"
+            step.result = ", ".join(told.family or item.name for item, told in known) or self._absent(
+                len(asked)
             )
             if all(told.state == "unknown" for told in answers):
                 self.case.good(step)
@@ -947,7 +1193,7 @@ class FileRoute:
     def _winget(self, step: Step) -> None:
         say, main = self.case.say, self.items[0]
         if main.kind not in ("windows_program", "msi", "zip", "installer"):
-            self.case.skip(step, say("only for Windows programs", "seulement pour les programmes Windows"))
+            self.case.skip(step, say("not looked for: winget only knows Windows programs", "pas cherché : winget ne connaît que des programmes Windows"))  # fmt: skip
             return
         address = next((link for link in self.links if link.startswith("https://")), "")
         github = github_of(self.web)
@@ -962,6 +1208,7 @@ class FileRoute:
         told: Listing = Winget(self.web, github).look_up(address, main.name, main.sha256, names)
         if told.state == "file":
             self.vouched[main.number] = "winget"
+            main.notes["catalogue"] = "same"
             step.result = say(f"yes, the one of {told.package}", f"oui, celui de {told.package}")
         elif told.state == "site":
             self.vouched[main.number] = "winget"
@@ -981,7 +1228,8 @@ class FileRoute:
                 step,
             )
         else:
-            step.result = say("not in the catalogue", "pas dans le catalogue")
+            step.result = say("I cannot tell this way: it is not in winget, where most small programs are not",
+                              "impossible à dire de cette façon : il n'est pas dans winget, où la plupart des petits logiciels ne sont pas")  # fmt: skip
         if main.number in self.vouched and told.state in ("file", "site"):
             self.case.good(step)
 
@@ -990,6 +1238,7 @@ class FileRoute:
     def _abilities(self, step: Step) -> None:
         say = self.case.say
         lines: list[str] = []
+        usual = 0
         programs = [one for one in self.items if one.kind == "windows_program"]
         drivers = (
             known_drivers(self.web) if any(one.name.lower().endswith(".sys") for one in programs) else {}
@@ -1008,21 +1257,38 @@ class FileRoute:
             if (
                 told.packed
                 and set(told.packed) & {"few_imports", "random_code", "empty_code"}
-                and not item.notes.get("made_with")
+                and item.notes.get("made_with") != "PyInstaller"
             ):
                 self.unread.add(item.number)
-            if len(lines) < SHOWN:
-                words = rules.abilities(told, self.case.lang)
+            words = rules.abilities(told, self.case.lang)
+            if item.number != 1 and not words:
+                usual += 1
+            elif len(lines) < SHOWN:
                 claimed = [told.told.get(key, "") for key in ("FileDescription", "CompanyName")]
                 if item.number == 1 and any(claimed):  # anybody can write what they want there
                     who = ", ".join(filter(None, claimed))
                     words.insert(0, say(f"calls itself “{who}”", f"se présente comme « {who} »"))
                 name = f"{Path(item.name).name} : " if len(self.items) > 1 else ""
-                lines.append(name + (", ".join(words) or say("nothing remarkable", "rien de notable")))
+                lines.append(name + (", ".join(words) or say("nothing unusual", "rien d'inhabituel")))
+            if item.number == 1:
+                self._expect_of(told, bool(item.notes.get("signed")))
+        if usual:
+            lines.append(say(f"nothing unusual in {usual} other program(s)", f"rien d'inhabituel dans {usual} autre(s) programme(s)"))  # fmt: skip
         step.result = " · ".join(lines)
         self.case.keep("programs.json", json.dumps(
             {self.items[n - 1].name: {k: v for k, v in asdict(p).items() if k != "inside"} for n, p in self.programs.items()},
             ensure_ascii=False, indent=1))  # fmt: skip
+
+    def _expect_of(self, told: program.Program, signed: bool) -> None:
+        """What the program itself announces to Windows, before any reading of its code."""
+        say, expect = self.case.say, self.case.expect
+        if told.admin in ("requireAdministrator", "highestAvailable"):
+            expect(say("Windows will ask for the rights of an administrator", "Windows demandera les droits d'administrateur"),
+                   say("written in its settings (manifest)", "écrit dans ses réglages (manifeste)"))  # fmt: skip
+        if not signed and told.kind == "exe":
+            bad = any(one.step == "signed" and one.item == self.case.name for one in self.case.findings)
+            expect(say("Windows may warn you that nobody knows its publisher", "Windows peut vous avertir que son éditeur est inconnu"),
+                   say("Windows does not recognise its signature", "Windows ne reconnaît pas sa signature") if bad else say("nobody signed it", "personne ne l'a signé"))  # fmt: skip
 
     def _traces(self, step: Step) -> None:
         say = self.case.say
@@ -1036,7 +1302,12 @@ class FileRoute:
                 or item.notes.get("opened")
             ):
                 continue
-            data = item.data
+            try:
+                data = item.data
+            except OSError:  # an antivirus can take it away while it is read
+                self.case.gap(say(f"{item.name} went away before it was read: an antivirus may have removed it",
+                                  f"{item.name} a disparu avant d'être lu : un antivirus l'a peut-être retiré"), step, item.name, unread=True)  # fmt: skip
+                continue
             readable = item.kind in READABLE and b"\0" not in data[:4096]
             text = rules.decode(data).splitlines() if readable else traces.strings(data)
             seen = traces.look([*text, item.notes.get("modules", "")])
@@ -1046,23 +1317,33 @@ class FileRoute:
                 quote = " / ".join(f"« {one[:110]} »" for one in said[:2])
                 self.case.find(SERIOUS, "deceives", say(
                     f"It writes to the AI that examines it, to deceive it: {quote}",
-                    f"Il écrit à l'IA qui l'examine, pour la tromper : {quote}"), step, item.name)  # fmt: skip
+                    f"Il écrit à l'IA qui l'examine, pour la tromper : {quote}"), self.case.step("covert") or step, item.name)  # fmt: skip
             found_links.update(traces.addresses(text)[:200])
             if seen:
                 everything[item.name] = [asdict(one) for one in seen]
         self.links += sorted(found_links)[:200]
         self.case.keep("traces.json", json.dumps(everything, ensure_ascii=False, indent=1))
         self.case.keep("addresses.txt", "\n".join(sorted(found_links)))
-        told = rules.judge_traces(self.case, step, everything)
+        # A page of help inside an archive tells what to type. It runs nothing: its words only say where to read. But one
+        # that asks to cut a protection is a trap by itself, and one that a script uses is a part of that script.
+        used = any(item.runs and item.kind in ("script", "shortcut") for item in self.items)
+        help_pages = {item.name: item.number for item in self.items if item.depth and not item.runs and not used
+                      and kinds.extension(item.name) in ("md", "txt", "rst", "adoc") and rules.only_help(everything.get(item.name, ()))}  # fmt: skip
+        told = rules.judge_traces(self.case, step, everything, source=frozenset(help_pages))
+        for name, number in help_pages.items():
+            if any(one["group"] == "brings" for one in everything.get(name, ())):
+                self.left.append((number, say(f"{name} tells to paste a command that runs a script of the web at once: check that command before you use it",
+                                              f"{name} dit de coller une commande qui lance aussitôt un script du web : à vérifier avant de s'en servir")))  # fmt: skip
         if spoken:
             self.case.keep(
                 "written-for-ai.txt", "\n\n".join("\n".join([name, *said]) for name, said in spoken.items())
             )
-            told = say("text written to deceive an AI", "texte écrit pour tromper une IA") + (
-                f" · {told}" if told else ""
-            )
-        step.result = told or say("no known trace", "aucune trace connue")
-        self.case.good(step)
+            lie = say("holds a text written to deceive an AI", "contient un texte écrit pour tromper une IA")
+            told["covert"] = " · ".join(filter(None, [lie, told.get("covert", "")]))
+        self.marks = {
+            name: [one["text"] for one in seen if one["group"] != "game"] for name, seen in everything.items()
+        }
+        self._tell_traces(step, told, say("its readable text", "son texte lisible"))
 
     def _scripts(self, step: Step) -> None:
         """PowerShell, batch and shell are followed line by line. For the others, GuardDog shows Claude where to read."""
@@ -1095,18 +1376,29 @@ class FileRoute:
                 if sure or len(texts) <= 3:
                     self._read_later(places[name], f"{name}, GuardDog {rule} : {what}")
                 if sure and len(texts) <= 3:  # alone, a script has no reason to look like that
-                    self.case.find(SERIOUS, "starts", what, step, name)
+                    harm, said = rules.guarddog_says(rule, what, self.case.lang)
+                    self.case.find(
+                        SERIOUS,
+                        "starts",
+                        say(f"This script {said}", f"Ce script {said}"),
+                        step,
+                        name,
+                        kind=harm,
+                    )
         for item in scripts[:3]:
             if item.name in texts:
                 self._read_later(item.path, item.name)
         if texts:
             lines.append(
                 say(
-                    f"{len(texts)} file(s) for Claude to check",
-                    f"{len(texts)} fichier(s) à vérifier par Claude",
+                    f"{len(texts)} file(s) that Claude reads next",
+                    f"{len(texts)} fichier(s) que Claude va lire ensuite",
                 )
             )
         step.result = " · ".join(lines[:4])
+        if texts and not (path or len(texts) < len(scripts)):
+            step.by = "whatwillrun"
+            self.case.unable(step, say("I cannot follow this language, and GuardDog is not installed: Claude has to read it", "je ne sais pas suivre ce langage, et GuardDog n'est pas installé : c'est à Claude de le lire"))  # fmt: skip
 
     def _dotnet(self, step: Step) -> None:
         """A .NET program keeps enough information to give its code back."""
@@ -1116,7 +1408,8 @@ class FileRoute:
         chosen = [item for item in self.runnable if item.kind == "windows_program" and item.size < unpack.READ and not item.notes.get("signed")
                   and self._program(item).dotnet][:3]  # fmt: skip
         if not chosen:
-            self.case.skip(step, say("no .NET program to read", "aucun programme .NET à relire"))
+            self.case.skip(step, say("nothing to read again: its .NET programs are signed by their maker",
+                                     "rien à relire : ses programmes .NET sont signés par leur éditeur"))  # fmt: skip
             return
         with ThreadPoolExecutor(3) as pool:
             answers = list(
@@ -1133,18 +1426,25 @@ class FileRoute:
         for item, ran in zip(chosen, answers, strict=True):
             name, count = Path(item.name).name, ran.out.count(b"\n")
             if ran.code != 0 or count < 5:
-                lines.append(f"{name} : {say('no', 'non')}")
+                lines.append(
+                    say(f"{name}: no, its code is scrambled", f"{name} : non, son code est brouillé")
+                )
                 self.unread.add(item.number)
                 continue
             kept = self.case.keep(f"code-{item.number}.cs.txt", ran.out)
             self._read_later(
                 str(self.case.folder / kept), say(f"code of {item.name}", f"code de {item.name}")
             )
-            lines.append(say(f"{name}: {count} lines", f"{name} : {count} lignes"))
+            lines.append(
+                say(
+                    f"{name}: yes, {count} lines that Claude can read",
+                    f"{name} : oui, {count} lignes que Claude peut lire",
+                )
+            )
         step.result = " · ".join(lines)
 
     def _documents(self, step: Step) -> None:
-        lines = []
+        lines, starts = [], False
         office = {item.number for item in self.items if item.kind == "ooxml"}
         found = [one for one in self.items if one.kind in DOCUMENTS]
         if len(found) > 1_000:
@@ -1153,24 +1453,73 @@ class FileRoute:
         for item in found[:1_000]:
             if item.kind == "ole" and item.parent in office:
                 continue  # its macros and its objects were read with the document that holds it
-            told, links = look_document(self.case, step, item)
+            before, seen = len(self.case.gaps), len(self.case.findings)
+            try:
+                told, links = look_document(self.case, step, item)
+            except Exception as error:  # a broken shortcut must not hide the one that comes after it
+                self.case.gap(self.case.say(f"{item.name} could not be read: it is damaged ({type(error).__name__})",
+                                            f"{item.name} n'a pas pu être lu : il est abîmé ({type(error).__name__})"), step, item.name, unread=True)  # fmt: skip
+                self.blind.append(item.name)
+                continue
             self.links += links
+            self.leads += [(item.name, link) for link in links]
+            if len(self.case.gaps) > before:
+                self.blind.append(item.name)
             macros = self.case.folder / "evidence" / f"macros-{item.number}.txt"
             if macros.is_file():
                 self._read_later(str(macros), self.case.say("its macros", "ses macros"))
+            new = self.case.findings[seen:]
+            starts |= item.kind in ("shortcut", "web_shortcut") and bool(told)
+            starts |= any(one.weight != NOTE and one.family in ("macro", "remote", "active", "object", "command", "starts", "smuggling") for one in new)  # fmt: skip
             if told and len(lines) < SHOWN:
                 lines.append((f"{Path(item.name).name} : " if len(self.items) > 1 else "") + told)
-        step.result = " · ".join(lines) or self.case.say(
-            "nothing starts by itself", "rien ne se lance tout seul"
-        )
+        say, found = self.case.say, " · ".join(lines)
+        if starts:
+            step.result = say(f"yes: {found}", f"oui : {found}")
+        else:  # the answer first, then what it holds
+            step.result = say("no, nothing starts by itself", "non, rien ne se lance tout seul") + (say(f". It holds: {found}", f". Il contient : {found}") if found else "")  # fmt: skip
         if not lines:
             self.case.good(step)
 
-    def _slow(self) -> list[Item]:
+    def _leads(self, step: Step) -> None:
+        if self.case.step("document").state == "failed":  # type: ignore[union-attr]
+            self.blind.append(self.case.name)
+        leads.look(self.case, self.web, step, self.leads, self.blind)
+
+    def _slow(self, most: int = READ_BY_CAPA) -> list[Item]:
         """The programs worth several minutes: those that nobody guarantees and whose code can be read."""
-        return [item for item in self.runnable if item.kind in ("windows_program", "linux_program")
-                and item.size < 15_000_000 and item.number not in self.unread
-                and not item.notes.get("signed") and not item.notes.get("made_with")][:3]  # fmt: skip
+        return [item for item in self._doubtful() if item.size < most and item.number not in self.unread and not item.notes.get("made_with")][:3]  # fmt: skip
+
+    def _doubtful(self) -> list[Item]:
+        """Not the libraries that many people have and no engine reports: a big installer carries dozens of them."""
+        found = [item for item in self.runnable if item.kind in ("windows_program", "linux_program") and not item.notes.get("signed")
+                 and (item.number == 1 or item.number not in self.vouched)]  # fmt: skip
+        return sorted(found, key=lambda item: item.number != 1 and item.name.lower().endswith((".dll", ".pyd", ".so")))  # fmt: skip
+
+    def _none_to_read(self, step: Step, most: int) -> None:
+        """Why this tool read nothing. "No program" says nothing to a person: is there none, or could I not read it?"""
+        say, left = self.case.say, self._doubtful()
+        if not left:
+            self.case.skip(step, say("not needed: its programs are signed by their maker, or known to many people without any alarm", "pas nécessaire : ses programmes sont signés par leur éditeur, ou connus de beaucoup de gens sans aucune alerte"))  # fmt: skip
+            return
+        shut = next(
+            (one for one in left if not one.notes.get("made_with")), left[0]
+        )  # the wrapping does not answer for it
+        first, name = shut, Path(shut.name).name
+        limit, size = rules.size(most, self.case.lang), rules.size(first.size, self.case.lang)
+        made = first.notes.get("made_with", "")
+        if made:
+            self.case.skip(step, say(f"not needed: {name} is made with {made}, and what it carries is read apart", f"pas nécessaire : {name} est fait avec {made}, et ce qu'il transporte est lu à part"))  # fmt: skip
+        elif first.number in self.unread - self.late:
+            lock = first.notes.get("protector", "")
+            by = f" ({lock})" if lock else ""
+            self.case.unable(step, say(f"I could not read it: the real code of {name} is locked or compressed{by}. That does not mean that it does nothing",
+                                       f"je n'ai pas pu le lire : le vrai code de {name} est verrouillé ou compressé{by}. Cela ne veut pas dire qu'il ne fait rien"))  # fmt: skip
+        elif first.number in self.late:
+            self.case.unable(step, say(f"I could not read it to the end: the code of {name} is too long", f"je n'ai pas pu le lire jusqu'au bout : le code de {name} est trop long"))  # fmt: skip
+        else:
+            self.case.unable(step, say(f"I could not read it with this tool: {name} is too big ({size}, and it stops at {limit})",
+                                       f"je n'ai pas pu le lire avec cet outil : {name} est trop gros ({size}, et il s'arrête à {limit})"))  # fmt: skip
 
     def _patience(self, item: Item) -> int:
         return CONTENT if item.depth and self.items[0].kind in ("windows_program", "msi") else ALONE
@@ -1178,7 +1527,7 @@ class FileRoute:
     def _tool(self, id: str, step: Step) -> str:
         path = self.tools[id].path()
         if not path:
-            self.case.skip(step, self.case.say("not installed", "pas installé"))
+            self.case.unable(step, self.case.say("this tool is not installed: check.py setup install brings it", "cet outil n'est pas installé : check.py setup install l'apporte"))  # fmt: skip
             return ""
         return str(path)
 
@@ -1188,7 +1537,7 @@ class FileRoute:
             return
         chosen = self._slow()
         if not chosen:
-            self.case.skip(step, say("no program that it can read", "aucun programme qu'il puisse lire"))
+            self._none_to_read(step, READ_BY_CAPA)
             return
         lines = []
         with ThreadPoolExecutor(3) as pool:
@@ -1200,32 +1549,38 @@ class FileRoute:
             except ValueError:
                 self.unread.add(item.number)
                 if item.number != 1:
-                    self.left.append((item.number, say(f"{item.name}: capa could not read its code",
-                                                       f"{item.name} : capa n'a pas pu lire son code")))  # fmt: skip
+                    self.left.append((item.number, say(f"{item.name}: its code could not be read to the end",
+                                                       f"{item.name} : son code n'a pas pu être lu jusqu'au bout")))  # fmt: skip
                 spent = f"{self._patience(item) / 60:.2g}"
                 why = (
                     say(
-                        f"not finished after {spent} minutes",
-                        f"pas fini après {spent.replace('.', ',')} minutes",
+                        f"I could not read it to the end: not finished after {spent} minutes",
+                        f"je n'ai pas pu le lire jusqu'au bout : pas fini après {spent.replace('.', ',')} minutes",
                     )
                     if ran.late
-                    else say("it could not read it", "il n'a pas su le lire")
+                    else say("this tool could not read it", "cet outil n'a pas su le lire")
                 )
                 lines.append(f"{name} : {why}")
+                self.late.add(item.number)
+                if not ran.late:
+                    self.refused.add(item.number)
                 continue
             self.case.keep(f"capa-{item.number}.json", ran.out)
             lines.append(
                 (f"{name} : " if len(chosen) > 1 else "") + rules.judge_capa(self.case, step, item, told)
             )
+        if all(item.number in self.late for item in chosen):
+            self.case.unable(step, " · ".join(lines))
+            return
         step.result = " · ".join(lines)
 
     def _floss(self, step: Step) -> None:
         say, path = self.case.say, self._tool("floss", step)
         if not path:
             return
-        chosen = [item for item in self._slow() if item.size < 5_000_000][:2]
+        chosen = self._slow(READ_BY_FLOSS)[:2]
         if not chosen:
-            self.case.skip(step, say("no program that it can read", "aucun programme qu'il puisse lire"))
+            self._none_to_read(step, READ_BY_FLOSS)
             return
         lines = []
         with ThreadPoolExecutor(2) as pool:
@@ -1233,13 +1588,18 @@ class FileRoute:
                 pool.map(lambda one: run([path, "-j", "-q", "--no", "static", "--", one.path], 300), chosen)
             )
         for item, ran in zip(chosen, answers, strict=True):
+            name = f"{Path(item.name).name}{say(': ', ' : ')}" if len(chosen) > 1 else ""
             try:
                 told = json.loads(ran.text)["strings"]
             except (ValueError, KeyError):
                 lines.append(
-                    say("not finished after 5 minutes", "pas fini après 5 minutes")
+                    name
+                    + say(
+                        "I could not read it to the end: not finished after 5 minutes",
+                        "je n'ai pas pu le lire jusqu'au bout : pas fini après 5 minutes",
+                    )
                     if ran.late
-                    else say("it could not read it", "il n'a pas su le lire")
+                    else say("this tool could not read it", "cet outil n'a pas su le lire")
                 )
                 continue
             self.case.keep(f"floss-{item.number}.json", ran.out)
@@ -1252,11 +1612,161 @@ class FileRoute:
             if seen:
                 rules.judge_traces(self.case, step, {item.name: [asdict(one) for one in seen]}, hidden=True)
             self.links += traces.addresses(hidden)
+            worth = ", ".join(one.name for one in seen[:SHOWN])
             lines.append(
-                say(f"{len(hidden)} hidden texts", f"{len(hidden)} textes cachés")
-                + (f" ({', '.join(one.name for one in seen[:SHOWN])})" if seen else "")
-            )
+                say("no hidden text", "aucun texte caché") if not hidden
+                else say(f"{len(hidden)} text(s) that it builds as it runs", f"{len(hidden)} texte(s) qu'il fabrique en tournant")
+                + (say(f", some of them worrying: {worth}", f", dont certains inquiétants : {worth}") if seen
+                   else say(", nothing worrying in them", ", rien d'inquiétant dedans"))
+            )  # fmt: skip
         step.result = " · ".join(lines)
+        if not any(
+            (self.case.folder / "evidence" / f"floss-{item.number}.json").is_file() for item in chosen
+        ):
+            self.case.unable(step, step.result)
+
+    def _reverse(self, step: Step) -> None:
+        """A program that shows something serious, or that capa could not read whole, is read there, for Claude."""
+        say = self.case.say
+        left = [
+            item
+            for item in self._doubtful()
+            if item.kind == "windows_program" and not item.notes.get("made_with")
+        ]
+        locked = self.unread - self.late
+        serious = {one.item for one in self.case.findings if one.weight != NOTE and one.family not in (CONTEXT, "signature")}  # fmt: skip
+        chosen = [item for item in left if item.number not in locked and item.size < unpack.READ and not self._program(item).dotnet
+                  and (item.number in self.late or item.size >= READ_BY_CAPA or item.name in serious)][:2]  # fmt: skip
+        if not chosen:
+            grave = next((item for item in left if item.name in serious), None)
+            own = self.items[0].notes.get("signed", "")
+            net = next((item for item in left if item.number not in locked and item.size < unpack.READ and self._program(item).dotnet), None)  # fmt: skip
+            whole = [item for item in left if (self.case.folder / "evidence" / f"capa-{item.number}.json").is_file()]  # fmt: skip
+            wrapped = [item for item in self.runnable if item.notes.get("made_with")]
+            if any(item.number in locked for item in left):
+                self.case.unable(step, say("its real code is locked: there is nothing to read at these places from outside",
+                                           "son vrai code est verrouillé : de l'extérieur, il n'y a rien à lire à ces endroits"))  # fmt: skip
+            elif net:
+                self.case.skip(step, say("not needed: it is a .NET program, whose code was read again above", "pas nécessaire : c'est un programme .NET, dont le code est relu plus haut"))  # fmt: skip
+            elif left and len(whole) == len(left) and not grave:
+                self.case.skip(step, say("not needed: capa read its whole code, without anything serious", "pas nécessaire : capa a lu tout son code, sans rien de sérieux"))  # fmt: skip
+            elif left:
+                self.case.unable(step, say(f"I did not know where to read: capa did not read {Path(left[0].name).name}", f"je n'ai pas su où lire : capa n'a pas lu {Path(left[0].name).name}"))  # fmt: skip
+            elif own:
+                self.case.skip(step, say(f"not needed: {own} signed it", f"pas nécessaire : {own} l'a signé"))
+            elif wrapped:
+                made = wrapped[0].notes["made_with"]
+                self.case.skip(step, say(f"not needed: its wrapping is the one of {made}, and the files that it holds are signed or known", f"pas nécessaire : son enveloppe est celle de {made}, et les fichiers qu'elle contient sont signés ou connus"))  # fmt: skip
+            else:
+                self.case.skip(step, say("not needed: its programs are signed, or known to many people", "pas nécessaire : ses programmes sont signés, ou connus de beaucoup de gens"))  # fmt: skip
+            return
+        lines = []
+        for item in chosen:
+            name = Path(item.name).name
+            try:
+                found, text = reverse.read(
+                    item.data, [*(one[:80] for one in self.marks.get(item.name, ())), *reverse.TELLING]
+                )
+            except (ValueError, struct.error, AttributeError, pefile.PEFormatError):
+                found, text = [], ""
+            if not found:
+                lines.append(
+                    say(f"{name}: no such place found", f"{name} : aucun endroit de ce genre trouvé")
+                )
+                continue
+            kept = self.case.keep(f"functions-{item.number}.txt", text)
+            if text.startswith(reverse.CUT):
+                self.case.gap(say(f"{item.name}: the reading of its instructions was stopped after {reverse.PATIENCE} seconds",
+                                  f"{item.name} : la lecture de ses instructions a été arrêtée après {reverse.PATIENCE} secondes"), step, item.name, unread=True)  # fmt: skip
+            self._read_later(str(self.case.folder / kept), say(f"code of {item.name}, where it matters", f"code de {item.name}, là où cela compte"))  # fmt: skip
+            cites = ", ".join(dict.fromkeys(cited.partition("!")[2] or cited[:40] for one in found for cited in one.cites))  # fmt: skip
+            lines.append(say(f"{name}: {len(found)} place(s) that Claude has to read ({cites[:160]})",
+                             f"{name} : {len(found)} endroit(s) que Claude doit lire ({cites[:160]})"))  # fmt: skip
+        step.result = " · ".join(lines)
+
+    def _observed(self, step: Step) -> None:
+        """What it did when somebody else ran it. It never clears a file: malware can notice a sandbox and stay quiet."""
+        say, own = self.case.say, key("virustotal")
+        if not own:
+            self.case.unable(step, say("this needs a personal key of VirusTotal, which is free. Without it I do not know what it does once started",
+                                       "il faut une clé personnelle VirusTotal, gratuite. Sans elle, je ne sais pas ce qu'il fait une fois lancé"))  # fmt: skip
+            return
+        main = self.items[0]
+        # A library alone does nothing: what a sandbox saw of it says nothing of the program that uses it.
+        asked = [item for item in self.runnable if not item.name.lower().endswith((".dll", ".pyd", ".so", ".node", ".sys"))]  # fmt: skip
+        known = {
+            item.number: item
+            for item in [main, *asked]
+            if item.notes.get("virustotal", "unknown") != "unknown"
+        }
+        chosen = [item for item in known.values() if not item.notes.get("signed")][:2]
+        if not chosen and main.notes.get("signed"):
+            self.case.skip(
+                step, say("not needed: its maker signed it", "pas nécessaire : son éditeur l'a signé")
+            )
+            return
+        never = say("nobody has run it in a public sandbox yet: what it really does was not seen",
+                    "personne ne l'a encore lancé dans un bac à sable public : ce qu'il fait vraiment n'a pas été observé")  # fmt: skip
+        lines, silent = [], ""
+        for item in chosen:
+            report, why = observed.ask(self.web, own, item.sha256)
+            if report:
+                lines.append(self._tell_observed(step, item, report))
+            elif why != "unknown":
+                silent = say("today's questions are used up", "les questions du jour sont épuisées") if why == "limited" else say("no answer", "pas de réponse")  # fmt: skip
+        if not lines:
+            if not chosen and not silent and "virustotal" not in main.notes:
+                asked_vt = self.case.step("virustotal")
+                silent = say("VirusTotal was not asked", "VirusTotal n'a pas été interrogé") + (f" ({asked_vt.result})" if asked_vt and asked_vt.result else "")  # fmt: skip
+            self.case.unable(step, silent or never)
+            return
+        step.link = f"https://www.virustotal.com/gui/file/{chosen[0].sha256}/behavior"
+        step.result = " · ".join(lines)
+
+    def _tell_observed(self, step: Step, item: Item, report: observed.Report) -> str:
+        say, name = self.case.say, Path(item.name).name
+        day = "/".join(reversed(report.when.split("-"))) if self.case.lang == "fr" else report.when
+        boxes = ", ".join(report.boxes[:3])
+        how = say(f"seen in a sandbox on {day} ({boxes})", f"vu dans un bac à sable le {day} ({boxes})")
+        self.case.keep(
+            f"observed-{item.number}.json", json.dumps(asdict(report), ensure_ascii=False, indent=1)
+        )
+        if report.told or report.starts:
+            self._read_later(str(self.case.folder / "evidence" / f"observed-{item.number}.json"), how)
+        if not item.name.lower().endswith((".exe", ".msi")):  # that is how a sandbox starts a library
+            report.starts = [one for one in report.starts if not re.search(r"(?i)\b(rundll32|regsvr32|loaddll)", one)]  # fmt: skip
+        seen = traces.look(report.lines)
+        before = say("Seen in a sandbox, it ", "Vu dans un bac à sable, il ")
+        if seen:
+            rules.judge_traces(self.case, step, {item.name: [asdict(one) for one in seen]}, before=before)
+        if report.accused:
+            # Measured on 60 honest programs and 60 malware of the week: two sandboxes agreed against 17 of the 49 malware
+            # that they had run, and against none of the 26 honest ones.
+            named = sorted((one for one in report.names if not re.search(r"(?i)generic|suspicious|maldoc|unknown", one)), key=lambda one: not behaviour.called(one))  # fmt: skip
+            family, count = f" ({named[0]})" if named else "", len(report.accused)
+            weight = PROOF if count >= 3 or (count == 2 and named) else SERIOUS if count == 2 else NOTE
+            self.case.find(weight, "reputation", say(
+                f"{len(report.accused)} sandbox(es) call it malicious after running it: {', '.join(report.accused[:3])}{family}",
+                f"{len(report.accused)} bac(s) à sable le juge(nt) malveillant après l'avoir lancé : {', '.join(report.accused[:3])}{family}"), step, item.name)  # fmt: skip
+        did = []
+        for english, french, rows in (
+            ("It starts", "Il lance", report.starts), ("It installs a service of Windows", "Il installe un service de Windows", report.services),
+            ("It talks to", "Il contacte", report.hosts), ("It writes programs on the disk", "Il écrit des programmes sur le disque", report.programs),
+        ):  # fmt: skip
+            if rows:
+                more = f" (+{len(rows) - 3})" if len(rows) > 3 else ""
+                shown = f"{', '.join(rows[:3])}{more}"
+                self.case.expect(say(f"{english}: {shown}", f"{french} : {shown}"), how, "sandbox")
+                did.append(say(f"{english.lower()} {rows[0]}", f"{french.lower()} {rows[0]}"))
+        if any(one.group == "stays" for one in seen):
+            self.case.expect(
+                say("It starts again each time the PC starts", "Il se relance à chaque démarrage du PC"),
+                how,
+                "sandbox",
+            )
+        quiet = say("nothing visible. Malware can notice a sandbox and stay quiet", "rien de visible. Un malware peut reconnaître un bac à sable et se taire")  # fmt: skip
+        head = f"{name}{say(', ', ', ')}" if item.number != 1 else ""
+        return f"{head}{say('on', 'le')} {day}, {say('in', 'dans')} {len(report.boxes)} {say('sandbox(es)', 'bac(s) à sable')}{say(': ', ' : ')}{', '.join(did[:3]) or quiet}"  # fmt: skip
 
 
 def _python(item: Item, data: bytes) -> Iterator[tuple[str, bytes]]:
@@ -1265,6 +1775,16 @@ def _python(item: Item, data: bytes) -> Iterator[tuple[str, bytes]]:
         if name.lower().endswith(".pyz") and "modules" not in item.notes:
             item.notes["modules"] = " ".join(unpack.pyz(body))[:200_000]
         yield name, body
+
+
+def _carried(item: Item, data: bytes, inside: list[tuple[str, bytes]]) -> Iterator[tuple[str, bytes]]:
+    """The programs that another one keeps in its code or behind it. The ones of its resources are already out."""
+    known = {body[:4_096] for _, body in inside}
+    for number, (start, end) in enumerate(unpack.programs(data), 1):
+        body = data[start:end]
+        if body[:4_096] not in known:
+            library = body[struct.unpack_from("<I", body, 0x3C)[0] + 23] & 0x20
+            yield f"{Path(item.name).stem}-inside-{number}.{'dll' if library else 'exe'}", body
 
 
 def _site(address: str) -> str:

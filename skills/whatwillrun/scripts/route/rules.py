@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import fnmatch
 import re
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import nature
-from .case import NOTE, PROOF, SERIOUS, Case, Finding, Step, Verdict
+from . import behaviour, nature
+from .case import CONTEXT, FAILED, NOTE, PROOF, SERIOUS, UNABLE, Case, Finding, Step, Verdict
 from .program import Program
 from .tools import Tool
 
@@ -53,7 +54,7 @@ _ABILITIES = {
     "read_other_programs": ("read the memory of other programs", "lire la mémoire d'autres programmes"),
     "decrypt_browser": ("decrypt what Windows protects (browsers use it for passwords)",
                         "déchiffrer ce que Windows protège (les navigateurs s'en servent pour les mots de passe)"),
-    "keyboard": ("watch the keyboard", "surveiller le clavier"), "screenshot": ("copy the screen", "copier l'écran"),
+    "keyboard": ("read the keys that are pressed (games and shortcuts do it too)", "lire les touches du clavier (les jeux et les raccourcis le font aussi)"), "screenshot": ("copy the screen", "copier l'écran"),
     "clipboard": ("read the clipboard", "lire le presse-papiers"), "service": ("install a service", "installer un service"),
     "driver": ("load a driver", "charger un pilote"), "privileges": ("raise its rights", "augmenter ses droits"),
     "run_programs": ("start other programs", "lancer d'autres programmes"), "encrypt_files": ("encrypt data", "chiffrer des données"),
@@ -65,7 +66,12 @@ _GROUPS = {
     "mines": ("mines cryptocurrency", "mine de la cryptomonnaie"),
     "identity": ("changes what identifies the PC", "change ce qui identifie le PC"),
     "mapper": ("goes through a driver", "passe par un pilote"), "game": ("made to cheat in a game", "fait pour tricher dans un jeu"),
-    "boot": ("asks to cut", "demande de couper"),
+    "boot": ("asks to cut", "demande de couper"), "remote": ("holds a program that drives a PC from afar", "contient un programme qui pilote un PC à distance"),
+}  # fmt: skip
+# The question that each group answers, when the route asks it apart. The others stay with the passwords and accounts.
+ASKED_BY = {
+    "guards": "guards", "boot": "guards", "stays": "habits", "brings": "habits", "hides": "covert", "mines": "covert", "remote": "sends", "drops": "sends",
+    "identity": "nature", "mapper": "nature", "game": "nature",
 }  # fmt: skip
 # The same families when only words were seen: a filter or a translation holds them too.
 _WORDS = {
@@ -84,7 +90,7 @@ _NAMES_FR = {
     "antivirus exclusion": "exclusion de l'antivirus", "antivirus switched off": "antivirus coupé",
     "memory integrity switched off": "intégrité de la mémoire coupée", "unsigned drivers allowed": "pilotes non signés autorisés",
     "vulnerable drivers allowed": "pilotes à faille connue autorisés", "TPM service switched off": "service du TPM coupé",
-    "account control switched off": "contrôle de compte coupé", "backups erased": "sauvegardes effacées",
+    "account control setting": "réglage du contrôle de compte (UAC)", "backups erased": "sauvegardes effacées",
     "event log erased": "journal effacé", "firewall switched off": "pare-feu coupé", "Run key": "clé Run",
     "scheduled task": "tâche planifiée", "startup folder": "dossier Démarrage", "hidden PowerShell": "PowerShell caché",
     "web script run at once": "script du web lancé aussitôt", "system tool used to download": "outil système détourné pour télécharger",
@@ -97,13 +103,13 @@ _NAMES_FR = {
     "Secure Boot, TPM or memory integrity": "Secure Boot, TPM ou intégrité de la mémoire",
 }  # fmt: skip
 # Seen in ordinary installers while measuring: they are told, they do not weigh.
-_LIGHT = {"account control switched off", "tunnel", "SSH keys", "public address of the computer", "network address",
+_LIGHT = {"account control setting", "tunnel", "SSH keys", "public address of the computer", "network address",
           "driver known for its hole", "anti-cheat named", "Secure Boot, TPM or memory integrity"}  # fmt: skip
 # What a trace does to the computer, when it is not a sign of malware by itself (nature.py). Erased backups are one.
 _NATURE = {
     "antivirus exclusion": "antivirus", "antivirus switched off": "antivirus", "memory integrity switched off": "protections",
     "unsigned drivers allowed": "protections", "vulnerable drivers allowed": "protections", "TPM service switched off": "protections",
-    "account control switched off": "protections", "firewall switched off": "protections",
+    "account control setting": "protections", "firewall switched off": "protections",
 }  # fmt: skip
 _NATURE_OF_GROUP = {"identity": "identity", "mapper": "driver", "game": "game", "boot": "boot"}
 
@@ -180,14 +186,32 @@ def judge_program(case: Case, step: Step, item: Item, told: Program, signer: str
                   f"{len(told.inside)} fichier(s) caché(s) dans ses ressources"), step, item.name)  # fmt: skip
 
 
+def only_help(seen: Iterable[dict[str, str]]) -> bool:
+    """A page that tells how to install, and not one that asks to lower the guard of the PC."""
+    names = {
+        one["name"]
+        for one in seen
+        if one["group"] in ("guards", "brings", "boot") and one["name"] not in _LIGHT
+    }
+    return names <= {"web script run at once"}
+
+
 def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]], hidden: bool = False,
-                 source: frozenset[str] = frozenset()) -> str:  # fmt: skip
-    """A group weighs when it goes beyond what I measured in ordinary programs.
+                 source: frozenset[str] = frozenset(), before: str = "") -> dict[str, str]:  # fmt: skip
+    """A group weighs when it goes beyond what I measured in ordinary programs. What it says, for each step.
 
     `source`: files whose code can be read. There a word only says where to read, unless secrets and a drop go together.
+    `before`: the words that come first in each sentence, when these lines are not the ones of the file.
     """
     say, french = case.say, case.lang == "fr"
-    lines, strong = [], {}
+    lines: dict[str, list[str]] = {}
+    strong: dict[str, tuple[str, bool]] = {}
+    before = before or (say("Hidden in the code: ", "Caché dans le code : ") if hidden else "")
+
+    def of(group: str) -> Step:
+        """The questions are asked apart in the route of a file: one never gets the answer of another."""
+        return (case.step(ASKED_BY.get(group, "")) or step) if step.id == "traces" else step
+
     for name, seen in found.items():
         groups: dict[tuple[str, str], list[str]] = {}
         acts = {one["group"] for one in seen if _ACT.search(one.get("text", ""))}
@@ -199,8 +223,13 @@ def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]],
             shown = ", ".join(_NAMES_FR.get(one, one) if french else one for one in names)
             only = group in _WORDS and group not in acts
             verb = (_WORDS if only else _GROUPS)[group][french]
-            text = f"{verb} : {shown}" if french else f"{verb}: {shown}"
             heavy = [one for one in names if one not in _LIGHT]
+            if group == "guards" and not heavy:  # to name a setting is not to cut it
+                verb = say(
+                    "names a protection, without a command that cuts it",
+                    "cite une protection, sans commande qui la coupe",
+                )
+            text = f"{verb} : {shown}" if french else f"{verb}: {shown}"
             weight = NOTE
             if (group in ("secrets", "game") and len(heavy) >= 2) or (
                 group in ("drops", "guards", "brings", "mines", "identity", "mapper") and heavy
@@ -219,34 +248,44 @@ def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]],
             case.find(
                 weight,
                 group,
-                (say("Hidden in the code: ", "Caché dans le code : ") if hidden else "")
-                + text[0].upper()
-                + text[1:],
-                step,
+                before + (text if before else text[0].upper() + text[1:]),
+                of(group),
                 name,
                 nature=kind,
                 words=only,
             )
-            if weight != NOTE or group in ("secrets", "stays"):
-                lines.append(f"{Path(name).name} {text}" if len(found) > 1 else text)
+            # What is written of a file is also the answer of the step: it never says "no" above a finding.
+            lines.setdefault(of(group).id, []).append(f"{Path(name).name} {text}" if len(found) > 1 else text)
     # One word in a source code proves nothing, two kinds of them tell what it is made for.
     if len(strong) >= 2:
         for group, (name, only) in strong.items():
             words = (_WORDS if only else _GROUPS)[group][french]
             text = say(f"Its source code {words}", f"Son code source {words}")
-            case.find(SERIOUS, group, text, step, name, nature=_NATURE_OF_GROUP[group], words=only)
-            lines.append(words)
-    return " · ".join(lines[:3])
+            case.find(SERIOUS, group, text, of(group), name, nature=_NATURE_OF_GROUP[group], words=only)
+            lines.setdefault(of(group).id, []).append(words)
+    return {id: " · ".join(told[:3]) for id, told in lines.items()}
 
 
+# capa sorts its rules by folder, and a folder holds different things: "communication/c2" also holds "write and execute
+# a file", which talks to nobody. So the name of the rule decides first.
+_CAPA_NAMED = (
+    (r"write and execute a file|launcher", NOTE, "brings", "write a file and start it", "écrire un fichier puis le lancer"),
+    (r"download and (write|execute)|downloader", NOTE, "brings", "download a file and keep it", "télécharger un fichier et le garder"),
+    (r"reverse shell", SERIOUS, "control", "give the command line of the PC to somebody else", "donner la ligne de commande du PC à quelqu'un d'autre"),
+    # Many honest tools start a command and read its answer. Beside a hidden address it is worth a look, and not two signs.
+    (r"execute shell command and capture", SERIOUS, "drops", "run a command and read its answer", "lancer une commande et lire sa réponse"),
+    (r"cryptocurrency strings", NOTE, "", "name cryptocurrencies", "citer des cryptomonnaies"),
+    (r"disable|defender|firewall|tamper", SERIOUS, "guards", "touch the protections of Windows", "toucher aux protections de Windows"),
+    (r"shadow cop|backup", SERIOUS, "damage", "erase the backups of Windows", "effacer les sauvegardes de Windows"),
+)  # fmt: skip
 _CAPA: tuple[tuple[str, str, str, str, str], ...] = (
     ("collection/browser", SERIOUS, "secrets", "read the data of browsers", "lire les données des navigateurs"),
     ("collection/credit", SERIOUS, "secrets", "look for card numbers", "chercher des numéros de carte"),
-    ("collection/keylog", NOTE, "", "follow the keyboard", "suivre le clavier"),
-    ("collection/screenshot", NOTE, "", "copy the screen", "copier l'écran"),
+    ("collection/keylog", NOTE, "spy", "read the keys that are pressed", "lire les touches du clavier"),
+    ("collection/screenshot", NOTE, "spy", "copy the screen", "copier l'écran"),
     ("collection/microphone", SERIOUS, "spy", "record the microphone", "enregistrer le micro"),
     ("collection/webcam", SERIOUS, "spy", "film with the webcam", "filmer avec la webcam"),
-    ("communication/c2", SERIOUS, "drops", "take orders from a server", "recevoir des ordres d'un serveur"),
+    ("communication/c2", SERIOUS, "control", "take orders from a server", "recevoir des ordres d'un serveur"),
     ("communication/http", NOTE, "", "talk to a website", "parler à un site"),
     ("communication/socket", NOTE, "", "open a connection", "ouvrir une connexion"),
     ("host-interaction/process/inject", NOTE, "", "write into other programs", "écrire dans d'autres programmes"),
@@ -278,20 +317,39 @@ def judge_capa(case: Case, step: Step, item: Item, told: dict[str, Any]) -> str:
     said = []
     for start, weight, family, english, french in _CAPA:
         matched = [name for space, found in names.items() if space.startswith(start) for name in found]
+        if start in ("communication/c2", "impact"):
+            for shape, *named in _CAPA_NAMED:
+                own = [name for name in matched if re.search(shape, name, re.IGNORECASE)]
+                matched = [name for name in matched if name not in own]
+                if own:
+                    _able(case, step, item, said, own[0], *named)
         if not matched:
             continue
-        words = case.say(english, french)
         if start == "collection/webcam" and not _WEBCAM.search(item.data):
             case.find(NOTE, "", case.say(f"capa sees a webcam in its code ({matched[0]}), but the library that this needs is not there",
                       f"capa voit une webcam dans son code ({matched[0]}), mais la bibliothèque qu'il faut pour cela n'y est pas"), step, item.name)  # fmt: skip
             continue
-        said.append(words)
-        if family:
-            text = case.say(f"Its code is able to {english}", f"Son code sait {french}")
-            case.find(weight, family, f"{text} ({matched[0]})", step, item.name)
+        _able(case, step, item, said, matched[0], weight, family, english, french)
     count = sum(map(len, names.values()))
     head = case.say(f"{count} abilities", f"{count} capacités")
     return f"{head}{' : ' if case.lang == 'fr' else ': '}{', '.join(said[:6])}" if said else head
+
+
+def _able(
+    case: Case,
+    step: Step,
+    item: Item,
+    said: list[str],
+    rule: str,
+    weight: str,
+    family: str,
+    english: str,
+    french: str,
+) -> None:
+    said.append(case.say(english, french))
+    if family:
+        text = case.say(f"Its code is able to {english}", f"Son code sait {french}")
+        case.find(weight, family, f"{text} ({rule})", step, item.name)
 
 
 # YARA
@@ -367,6 +425,43 @@ def yara(
     return len(re.findall(r"(?m)^(?:private |global )*rule \w", text)), found, late
 
 
+# What the rules of GuardDog look for: the harm (behaviour.py), then the sentence. Their own words are only in English.
+_GUARDDOG = {
+    "threat_filesystem_autostart": ("stays", "sets itself to start with the computer", "se règle pour démarrer avec l'ordinateur"),
+    "threat_filesystem_destruction": ("destroys", "erases whole folders", "efface des dossiers entiers"),
+    "threat_filesystem_read": ("steals", "reads files that hold passwords or keys", "lit des fichiers qui contiennent des mots de passe ou des clés"),
+    "threat_network_dns_exfil": ("steals", "sends data out, hidden in questions to the DNS", "fait sortir des données, cachées dans des questions au DNS"),
+    "threat_network_exfil_messenger": ("steals", "sends data to a Discord, Telegram or Slack address written in it", "envoie des données vers une adresse Discord, Telegram ou Slack écrite dedans"),
+    "threat_network_exfil_sysinfo": ("steals", "sends the name of the computer or of the user to a website", "envoie le nom de l'ordinateur ou de l'utilisateur à un site"),
+    "threat_network_exfiltration": ("steals", "names a site often used to receive stolen data", "cite un site souvent utilisé pour recevoir des données volées"),
+    "threat_network_outbound_shady_links": ("brings", "goes through a link shortener or an anonymous file host", "passe par un raccourcisseur de liens ou un hébergeur anonyme"),
+    "threat_network_reverse_shell": ("controls", "opens a remote control for a stranger", "ouvre une prise de contrôle à distance"),
+    "threat_npm_dependency_confusion": ("tricks", "asks for a package under a name that can be confused with another", "demande un paquet sous un nom qui se confond avec un autre"),
+    "threat_npm_http_dependency": ("brings", "brings a package from an address, outside of the catalogue", "amène un paquet depuis une adresse, hors du catalogue"),
+    "threat_npm_preinstall_script": ("brings", "runs a script before its installation", "lance un script avant son installation"),
+    "threat_process_cryptomining": ("mines", "makes cryptocurrency", "fabrique de la cryptomonnaie"),
+    "threat_process_download_exec": ("brings", "downloads a file and starts it", "télécharge un fichier puis le lance"),
+    "threat_process_hooks": ("brings", "calls tools of the system during the installation", "appelle des outils du système pendant l'installation"),
+    "threat_process_injection_dll": ("hides", "writes into other programs", "écrit dans d'autres programmes"),
+    "threat_process_memory": ("steals", "reads the memory of other programs", "lit la mémoire d'autres programmes"),
+    "threat_process_powershell_encoded": ("hides", "starts a hidden or encoded PowerShell", "lance un PowerShell caché ou encodé"),
+    "threat_runtime_dynamic_loader": ("brings", "downloads code and runs it at once", "télécharge du code et l'exécute aussitôt"),
+    "threat_runtime_keylogging": ("spies", "follows the keyboard", "suit le clavier"),
+    "threat_runtime_screencapture": ("spies", "copies the screen", "copie l'écran"),
+    "threat_runtime_self_propagation": ("destroys", "publishes copies of itself to spread", "publie des copies de lui-même pour se répandre"),
+    "threat_setup_network_in_install": ("brings", "talks to the internet or reads the name of the PC during the installation", "parle à internet ou lit le nom du PC pendant l'installation"),
+    "threat_setup_suspicious_imports": ("brings", "loads network or encryption libraries in its installation script", "charge des bibliothèques de réseau ou de chiffrement dans son script d'installation"),
+    "threat_setup_import_aliasing": ("hides", "renames dangerous functions in its installation script", "renomme des fonctions dangereuses dans son script d'installation"),
+}  # fmt: skip
+_OBFUSCATED = ("hides", "hides its own code", "cache son propre code")
+
+
+def guarddog_says(rule: str, what: str, lang: str) -> tuple[str, str]:
+    """The harm that a rule of GuardDog points to, and what it says in the language of the person."""
+    told = _GUARDDOG.get(rule) or (_OBFUSCATED if "obfuscation" in rule else None)
+    return (told[0], told[1 + (lang == "fr")]) if told else ("", what)
+
+
 def guarddog(first: Path, texts: dict[str, str]) -> tuple[list[tuple[str, str, str, bool]], list[str]]:
     """The rules of GuardDog for source code: file, rule, what it means, and whether its authors call it precise."""
     import yara_x
@@ -405,7 +500,10 @@ STOP, CHECK, NOTHING = "stop", "check", "nothing_found"
 
 
 def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
-    """`unknown`: programs that nobody guarantees. `unread`: programs whose code could not be read."""
+    """`unknown`: programs that nobody guarantees. `unread`: programs whose code could not be read.
+
+    STOP needs a harm: a proof, or two serious signs that go together. The context asks for care, and never makes one.
+    """
     say = case.say
     proofs = [found for found in case.findings if found.weight == PROOF]
     serious = {
@@ -414,8 +512,9 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         if found.weight == SERIOUS and nature.stands(case, found)
     }
     # A cheat that also changes serial numbers and loads a driver is one kind of thing, not two signs of malware.
-    aside = (*nature.FAMILIES, nature.ONLY_WORDS)
+    aside = (*nature.FAMILIES, nature.ONLY_WORDS, CONTEXT)
     own = {family: found for family, found in serious.items() if family not in aside}
+    acts = {family: found for family, found in serious.items() if family != CONTEXT}
     malware = any(not found.nature for found in own.values())
     for name in unread:
         case.gap(say(f"{name}: its real code is locked or compressed, nobody can read it from outside",
@@ -426,10 +525,17 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         nobody = say(f"Nobody guarantees {names} yet", f"Personne ne garantit encore {names}")
         case.gap(nobody)
     if proofs:
-        return Verdict(STOP, _said(case, proofs[0]))
-    if len(own) >= 2 or (malware and len(serious) >= 2):
-        first = {**own, **serious}
-        return Verdict(STOP, " + ".join(_said(case, found) for found in list(first.values())[:2]))
+        proofs.sort(key=lambda found: not behaviour.harm(found))  # the one that says what it does comes first
+        kind = behaviour.kind_of(proofs)
+        return Verdict(STOP, _named(case, kind, _said(case, proofs[0])), kind=kind)
+    if len(own) >= 2 or (malware and len(acts) >= 2):
+        first = {**own, **acts}
+        kind = behaviour.kind_of([found for found in own.values() if not found.nature])
+        return Verdict(
+            STOP,
+            _named(case, kind, " + ".join(_said(case, found) for found in list(first.values())[:2])),
+            kind=kind,
+        )
     if serious and nature.established(case):
         told = _said(case, next(found for found in serious.values() if found.family in nature.FAMILIES))
         return Verdict(CHECK, say(f"Risky by its nature: {told}", f"Risqué par nature : {told}"))
@@ -442,11 +548,23 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         return Verdict(CHECK, missing[0].text)
     return Verdict(
         NOTHING,
-        say(
-            "Every step was followed and nothing came out",
-            "Toutes les étapes ont été suivies et rien n'est ressorti",
-        ),
+        _quiet(case),
     )
+
+
+def _quiet(case: Case) -> str:
+    blind = sum(step.state in (UNABLE, FAILED) for step in case.steps)
+    if not blind:
+        return case.say("Every step was followed and nothing came out", "Toutes les étapes ont été suivies et rien n'est ressorti")  # fmt: skip
+    return case.say(f"Nothing bad in what could be looked at. {blind} step(s) could not look",
+                    f"Rien de mauvais dans ce qui a pu être regardé. {blind} étape(s) n'ont pas pu regarder" if blind > 1 else
+                    "Rien de mauvais dans ce qui a pu être regardé. Une étape n'a pas pu regarder")  # fmt: skip
+
+
+def _named(case: Case, kind: str, why: str) -> str:
+    """What it is, then what shows it."""
+    told = behaviour.name(kind, case.lang)
+    return f"{told[0].upper()}{told[1:]}{' : ' if case.lang == 'fr' else ': '}{why}" if told else why
 
 
 def _said(case: Case, found: Finding) -> str:

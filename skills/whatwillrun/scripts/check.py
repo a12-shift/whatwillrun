@@ -5,6 +5,7 @@
 #   "yara-x==1.25.0",
 #   "oletools==0.60.2",
 #   "LnkParse3==1.7.0",
+#   "capstone==5.0.9",
 #   "tldextract==5.4.0",
 #   "tree-sitter>=0.25,<0.28",
 #   "tree-sitter-bash>=0.25,<0.26",
@@ -19,9 +20,13 @@ check.py ask ID "question"                          add a step that Claude does 
 check.py did ID "result" [--weight W --family F]    write what this step found
 check.py did ID "result" --weight good              it speaks for the thing: shown in green, changes no answer
 check.py did ID "result" --nature NATURE            it is risky by nature: licence, accounts, connection, driver, identity, game
+check.py did ID "result" --weight W --type KIND     the harm that it shows: steals, phishes, controls, destroys, spies, mines, brings, tricks, hides
+check.py happens "sentence" "how I know it" ...     what will happen to the person who runs it, two words by two
+check.py reverse FILE "word" ...                    the code of the program that uses this text or this function of Windows
 check.py explain N "why it is normal here"          after reading the place of the finding number N
 check.py words N "why they are there"               the finding N is only words: another label, the same answer
-check.py verdict ANSWER "reason" "what to do"       close the check
+check.py verdict ANSWER "reason" "what to do"       close the check. STOP needs a harm that a finding shows
+check.py publish [--no-name] [--open]               the public version of this report. --open shows it to the person, who sends it
 check.py show                                       the state of the check, as JSON
 check.py learn [--sample FILE] < rule               keep a YARA rule that recognises what this check taught
 check.py wrong ANSWER "why"                         the person says what the answer should have been
@@ -54,8 +59,22 @@ os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "src")]
 
-from route import commands, files, learning, links, nature, projects, rules, setup, sources, tools  # noqa: E402
-from route.case import DONE, GOOD, PLAIN, SERIOUS, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
+from route import (  # noqa: E402
+    behaviour,
+    commands,
+    files,
+    learning,
+    links,
+    nature,
+    projects,
+    publish,
+    reverse,
+    rules,
+    setup,
+    sources,
+    tools,
+)
+from route.case import DONE, GOOD, NOTE, PLAIN, SERIOUS, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
 from route.keys import key  # noqa: E402
 from route.report import page, summary  # noqa: E402
 from whatwillrun import target as reader  # noqa: E402
@@ -80,6 +99,8 @@ def main() -> int:
             "run",
             "ask",
             "did",
+            "happens",
+            "reverse",
             "explain",
             "words",
             "verdict",
@@ -89,6 +110,7 @@ def main() -> int:
             "lessons",
             "same",
             "share",
+            "publish",
             "forget",
             "tools",
             "connect",
@@ -110,6 +132,8 @@ def main() -> int:
     parser.add_argument(
         "--nature", choices=("licence", "accounts", "connection", "driver", "identity", "game")
     )
+    parser.add_argument("--type", choices=tuple(behaviour.HARMS), default="", help="the harm that it does")
+    parser.add_argument("--no-name", action="store_true", help="publish without the name of what was checked")
     parser.add_argument("--link", default="")
     parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
     parser.add_argument("--name", action="store_true", help="say in the ticket what was checked")
@@ -189,7 +213,7 @@ def _command(case: Case, target: commands.Target, options: argparse.Namespace) -
 
 
 def _line(step: Step) -> None:
-    mark = {"skipped": "-", "failed": "x"}.get(step.state, MARKS[step.tone])
+    mark = {"skipped": "-", "unable": "~", "failed": "x"}.get(step.state, MARKS[step.tone])
     print(f" {mark} {step.title} {step.result} ({step.by}, {step.seconds:g} s)", flush=True)
 
 
@@ -214,6 +238,57 @@ def _ask(options: argparse.Namespace) -> int:
     return 0
 
 
+def _happens(options: argparse.Namespace) -> int:
+    """The part of the report that people read first. A sentence, then how it is known, and so on."""
+    case, words = _case(options), [word.strip() for word in options.words]
+    if len(words) < 2 or len(words) % 2 or not all(words):
+        print('Give each sentence with how you know it: check.py happens "It starts again with the PC" "Run key, line 12 of setup.bat"',
+              file=sys.stderr)  # fmt: skip
+        return 3
+    case.happens = [
+        one for one in case.happens if one.get("by") != "claude"
+    ]  # said again: the last words count
+    known = case.happens
+    case.happens = []
+    for text, how in zip(words[::2], words[1::2], strict=True):
+        case.expect(text, how, "claude")
+    case.happens += [one for one in known if one["text"] not in [row["text"] for row in case.happens]]
+    step = case.step("happens")
+    if step:
+        step.result, step.state = words[0], DONE
+    case.save()
+    return 0
+
+
+def _reverse(options: argparse.Namespace) -> int:
+    """For Claude: the places of a program that use a text or a function, when the route could not read all of it."""
+    case, (name, *words) = _case(options), options.words or [""]
+    given = Path(case.target)
+    kept = {Path(one["name"]).name: case.folder / "files" for one in case.items}
+    place = given if name in (case.name, given.name) and given.is_file() else Path(name)
+    if not place.is_file() and name in kept:  # a file that came out of the target
+        number = next(one["number"] for one in case.items if Path(one["name"]).name == name)
+        sizes = {one["number"]: (one["size"], one["sha256"]) for one in case.items}
+        place = next((one for one in kept[name].rglob("*.part") if one.stat().st_size == sizes[number][0]
+                      and learning.fingerprint(one) == sizes[number][1]), Path(name))  # fmt: skip
+    if not place.is_file() or not words:
+        print(f"Give the name of a file of this check, then what to look for. Files: {', '.join(list(kept)[:12])}", file=sys.stderr)  # fmt: skip
+        return 3
+    try:
+        found, text = reverse.read(place.read_bytes(), words)
+    except (ValueError, AttributeError) as error:  # pefile says it with a ValueError of its own
+        print(f"This is not a Windows program that I can read ({type(error).__name__}).", file=sys.stderr)
+        return 3
+    if not found:
+        print(
+            "No code of this program points at that. It may be built as the program runs, or its real code may be locked."
+        )
+        return 0
+    path = case.folder / case.keep(f"reverse-{'-'.join(words)[:60]}.txt", text)
+    print(f"{len(found)} place(s), in {path}\n\n{text[:12_000]}")
+    return 0
+
+
 def _did(options: argparse.Namespace) -> int:
     case = _case(options)
     id, result = options.words
@@ -232,7 +307,7 @@ def _did(options: argparse.Namespace) -> int:
     elif options.weight == "good":
         case.good(step)
     elif options.weight:
-        case.find(options.weight, options.family, result, step)
+        case.find(options.weight, options.family, result, step, kind=getattr(options, "type", ""))
     if options.nature:
         family = {"driver": "mapper"}.get(options.nature, options.nature)
         case.find(SERIOUS, family, result, step, nature=options.nature)
@@ -293,11 +368,36 @@ def _verdict(options: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 3
+    shown = behaviour.signs(case)
+    if answer == "stop" and ruled.answer != "stop" and not shown and not any(one.family == "memory" and one.weight != NOTE for one in case.findings):  # fmt: skip
+        print("STOP means that it harms the person who runs it: a theft, a remote control, files locked, a false page...\n"
+              "Nothing here shows such a harm. Write first what shows it, and where: check.py did claims \"what it does, and the place\" --weight serious --type steals\n"
+              "A young site, no signature or an unknown publisher are only the context. If you cannot tell what it does, the answer is check, and the report says what could not be read.",
+              file=sys.stderr)  # fmt: skip
+        return 3
+    kind = getattr(options, "type", "") or ruled.kind or behaviour.kind_of(shown) if answer == "stop" else ""
     case.draw = page
-    case.close(Verdict(answer, reason, "claude", " ".join(advice)))
+    case.close(Verdict(answer, reason, "claude", " ".join(advice), kind))
     _remove(case.folder / "files")  # the copies that were looked at. The evidence stays
     print(case.folder / "report.html")
+    if not any(one.get("by") == "claude" for one in case.happens):
+        print(
+            'The report does not say in your words what will happen to the person: check.py happens "sentence" "how you know it"'
+        )
     noted = learning.remember(case)
+    try:
+        ready = publish.prepare(case)
+    except Exception as error:  # a page that nobody asked for must not break the answer
+        ready = None
+        print(
+            f"The public version of this report could not be written ({type(error).__name__}).",
+            file=sys.stderr,
+        )
+    if ready:
+        case.save()  # for the button of the panel
+        print(
+            "This report can be published, if the person wants it: check.py publish shows what would be public."
+        )
     if noted:
         print(f"Lessons noted on this computer: {', '.join(map(str, noted))} (check.py lessons)")
     for lesson, near in learning.candidates(case):
@@ -386,6 +486,23 @@ def _share(options: argparse.Namespace) -> int:
         )
     else:
         print(f"\nReady. Nothing is public. After a yes: check.py share {number} --open")
+    return 0
+
+
+def _publish(options: argparse.Namespace) -> int:
+    """Nothing leaves this computer from here: the person reads the page, then sends it from their own browser."""
+    case = _case(options)
+    why = publish.refused(case)
+    if why:
+        print(f"This report cannot be published: {why}", file=sys.stderr)
+        return 3
+    place = publish.prepare(case, named=not options.no_name)
+    assert place
+    print(publish.told(case, named=not options.no_name))
+    if options.open and _browse(place):
+        print("\nThe page is open in their browser. Nothing is public before they press the button there, then Create on GitHub.")  # fmt: skip
+    else:
+        print(f"\nNothing is public. The page to read and to send: {place}")
     return 0
 
 

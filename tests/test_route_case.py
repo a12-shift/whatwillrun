@@ -192,13 +192,13 @@ def test_the_page_says_the_sources_and_what_claude_still_has_to_check(case):
     case.good(step)
     case.for_claude("project", "origin", "Qui le publie ?").state = "yours"
     case.verdict = Verdict("nothing_found", "rien")
-    text = page(case)
+    text = page(case).replace("\u00a0", " ")
     assert 'class="step good"' in text and "Source : YARA Forge" in text
     assert "Vérification par Claude : en attente" in text
     assert "answer nothing_found over" not in text
     case.step("project").state, case.step("project").result = "done", "le vrai"
     case.close(Verdict("nothing_found", "rien", "claude"))
-    text = page(case)
+    text = page(case).replace("\u00a0", " ")
     assert (
         "answer nothing_found over" in text and "Vérifié par Claude" in text and "Source : Claude" not in text
     )
@@ -299,3 +299,10 @@ def test_what_to_do_when_it_was_already_run(language, first, monkeypatch, capsys
     monkeypatch.setattr("sys.argv", ["check.py", "--lang", language, "infected"])
     assert check.main() == 0
     assert first in capsys.readouterr().out.lower()
+
+
+def test_claude_reads_before_it_says_what_will_happen(tmp_path):
+    case = Case(tmp_path, "a.exe", "windows_program", "en", "a.exe")
+    for id in ("project", "claims", "happens", "reading"):
+        case.for_claude(id, "judge", id)
+    assert [step.id for step in case.steps] == ["project", "reading", "claims", "happens"]

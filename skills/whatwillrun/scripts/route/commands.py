@@ -20,7 +20,7 @@ from whatwillrun.reputation import MalwareBazaar
 from whatwillrun.rules import RULES as LEVELS
 
 from . import learning, sites, traces
-from .case import DONE, PROOF, SERIOUS, YOURS, Case, Step, Verdict
+from .case import CONTEXT, DONE, PROOF, SERIOUS, YOURS, Case, Step, Verdict, ago
 from .keys import key
 from .rules import decide, judge_traces
 from .sources import engines, github_of
@@ -107,6 +107,11 @@ def follow(case: Case, target: Target) -> None:
                 "Does each step fit what is announced?", "Chaque étape colle-t-elle avec ce qui est annoncé ?"
             ),
         ),
+        case.for_claude(
+            "happens",
+            "judge",
+            say("What will happen if you paste it?", "Que se passera-t-il si vous la collez ?"),
+        ),
     ]
     report = Report("")
     with case.working(read):
@@ -121,8 +126,8 @@ def follow(case: Case, target: Target) -> None:
         ]
         reported = [step for step in programs if step.reputation and step.reputation.malicious]
         good = sum(step.verified for step in programs)
-        known.result = say(f"{good} of {len(programs)} recognised", f"{good} sur {len(programs)} reconnu(s)") if programs else say(
-            "it brings no program", "elle ne ramène aucun programme")  # fmt: skip
+        known.result = say(f"{good} of the {len(programs)} program(s) recognised as official", f"{good} programme(s) sur {len(programs)} reconnu(s) comme officiel(s)") if programs else say(
+            "it brings no program that I could see", "elle ne ramène aucun programme que j'aie pu voir")  # fmt: skip
         if reported:
             known.result += " · " + ", ".join(
                 f"{s.name} : {s.reputation.malicious}/{s.reputation.engines}"
@@ -135,7 +140,7 @@ def follow(case: Case, target: Target) -> None:
     _keep_scripts(case, report)
     for step in by_hand:
         step.state = YOURS
-    learning.recall(case)
+    learning.recall(case, web=Fetcher())
     if read.state == DONE:
         order = ("nothing_found", "check", "stop")
         ruled = decide(case, [], [])
@@ -203,10 +208,10 @@ def _hosts(case: Case, report: Report) -> None:
             if days is not None and days < 32:
                 case.find(
                     SERIOUS,
-                    "origin",
+                    CONTEXT,
                     say(
-                        f"{one.site} was bought {days} days ago",
-                        f"{one.site} a été acheté il y a {days} jours",
+                        f"{one.site} opened {ago(days, 'en')}: nobody has had time to complain about it",
+                        f"{one.site} a ouvert {ago(days, 'fr')} : personne n'a encore eu le temps de s'en plaindre",
                     ),
                     age,
                     one.host,
@@ -232,9 +237,12 @@ def _keep_scripts(case: Case, report: Report) -> None:
         for name, text in texts.items()
     }
     if any(seen.values()):
-        step = case.plan("nature", "read", case.say("What does it do to the computer?", "Que fait-elle au PC ?"), case.say("My list of traces", "Ma liste de traces"))  # fmt: skip
+        step = case.plan("nature", "read", case.say("What does it do to the computer?", "Que fait-elle au PC ?"), case.say("The list of traces of whatwillrun", "La liste de traces de whatwillrun"))  # fmt: skip
         with case.working(step):
-            step.result = judge_traces(case, step, {name: found for name, found in seen.items() if found})
+            told = judge_traces(case, step, {name: found for name, found in seen.items() if found})
+            step.result = " · ".join(told.values()) or case.say(
+                "its words point to a risky tool", "ses mots désignent un outil risqué"
+            )
     if kept:
         case.keep("to-read.txt", "\n".join(kept))
         case.for_claude(
@@ -276,6 +284,19 @@ def weigh(case: Case, step: Step, report: Report, item: str = "") -> None:
         case.gap(case.say(f"One place was not followed ({gap.reason}): {gap.evidence[:100]}",
                           f"Un passage n'a pas été suivi ({gap.reason}) : {gap.evidence[:100]}"), step, item or names.get(gap.step, ""))  # fmt: skip
     if not item:
+        for one in report.steps:  # what it brings, in its order. The first one is the command itself
+            if one.depth and not one.elsewhere and one.url.startswith("http"):
+                host, name = sites.read(one.url).host, names[one.number][:70]
+                own = one.parent <= 1  # written in the command itself, or in a script that it brings
+                who = case.say("It", "Elle") if own else case.say("That script then", "Ce script")
+                if one.kind in ("script", "hidden_script"):
+                    text = case.say(f"{who} downloads a script from {host} and runs it at once" if own else f"{who} downloads another script from {host} and runs it",
+                                    f"{who} télécharge un script depuis {host} et le lance aussitôt" if own else f"{who} télécharge ensuite un autre script depuis {host} et le lance")  # fmt: skip
+                else:
+                    what = "" if name in (host, one.url) else f" {name}"
+                    text = case.say(f"{who} downloads{what or ' a file'} from {host}", f"{who} télécharge{'' if own else ' ensuite'}{what or ' un fichier'} depuis {host}")  # fmt: skip
+                case.expect(text, case.say("written in the command", "écrit dans la commande") if own else
+                            case.say(f"written in {names.get(one.parent, '?')[:60]}", f"écrit dans {names.get(one.parent, '?')[:60]}"))  # fmt: skip
         lines = [one for one in report.steps if not one.elsewhere]
         step.result = (
             case.say(f"{len(lines)} step(s)", f"{len(lines)} étape(s)")

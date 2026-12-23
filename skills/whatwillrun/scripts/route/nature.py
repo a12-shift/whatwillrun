@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from .case import NOTE, PROOF, SERIOUS
+from .case import NOTE
 
 if TYPE_CHECKING:
     from .case import Case, Finding, Gap
@@ -34,23 +34,6 @@ EFFECTS = {
     "accounts": ("It uses your accounts in a way that the service forbids", "Il se sert de vos comptes d'une façon que le service interdit"),
     "connection": ("It lends your connection, or the power of the PC, to other people", "Il prête votre connexion, ou la puissance du PC, à d'autres"),
 }  # fmt: skip
-MALWARE = {
-    "found": ("yes, there is a proof", "oui, avec une preuve"),
-    "signs": ("signs of it, without a proof", "des signes, sans preuve"),
-    "unread": ("not settled, a part could not be read", "pas tranché, une partie n'a pas pu être lue"),
-    "called": (
-        "not settled, the engines report it under the name of a cheat tool",
-        "pas tranché, les antivirus le signalent sous un nom d'outil de triche",
-    ),
-    "unsettled": ("no sign of it so far, but not settled", "aucun signe pour l'instant, mais pas tranché"),
-    "none": ("no sign of it in what was read", "aucun signe dans ce qui a été lu"),
-}
-# Names that engines give to a cheat or to a driver loader. They tell what it is, not whether it also steals.
-_CALLED = re.compile(
-    r"\((game ?hack\w*|game ?cheat\w*|cheat\w*|hack ?tool\w*|kdmapper|vuln?(erable)?driver\w*|driver(load|map)\w*|\w*spoofer)\)$",
-    re.IGNORECASE,
-)
-_NAMED = re.compile(r"\([^()]+\)$")
 _TO_CONFIRM = (" (its words say so, to be confirmed)", " (ses mots le disent, à confirmer)")
 _PLAYERS = ("Not recommended: unfair to the others, risk of a ban, and a PC that is less stable or less protected",
             "Déconseillé : pas éthique, risque de bannissement, PC instable ou moins protégé")  # fmt: skip
@@ -123,31 +106,9 @@ def look(case: Case) -> dict[str, Any] | None:
     own = [one for one in case.findings if one.nature]
     if not any(one.weight != NOTE for one in own):
         return None
-    french = case.lang == "fr"
-    others = [
-        one
-        for one in case.findings
-        if not one.nature and one.family not in ("memory", ONLY_WORDS) and stands(case, one)
-    ]
-    called = next((one for one in others if one.family == "reputation" and _CALLED.search(one.text)), None)
-    if called:  # the engines that only count say the same thing, without a name
-        others = [
-            one
-            for one in others
-            if one.family != "reputation" or (_NAMED.search(one.text) and not _CALLED.search(one.text))
-        ]
-    proof = next((one for one in others if one.weight == PROOF), None)
-    sign = next((one for one in others if one.weight == SERIOUS), None)
-    gap = min((one for one in case.gaps if stands(case, one)), key=lambda one: not one.unread, default=None)
-    state = "found" if proof else "signs" if sign else "unsettled" if called or gap else "none"
-    why = proof or sign or called or gap
-    said = (
-        "unread"
-        if state == "unsettled" and gap and gap.unread
-        else "called"
-        if state == "unsettled" and called
-        else state
-    )
+    from . import behaviour
+
+    french, answer = case.lang == "fr", behaviour.judge(case) or {}
     effects = []
     for id, words in EFFECTS.items():
         seen = [one for one in own if one.nature == id]
@@ -163,5 +124,5 @@ def look(case: Case) -> dict[str, Any] | None:
         else next((words for id, words in _OTHERS.items() if id in heavy), _COMPUTER)
     )
     return {
-        "malware": state, "said": MALWARE[said][french], "why": why.text if why else "", "effects": effects, "warning": warning[french],
+        "malware": answer["state"], "said": answer["said"], "why": answer["why"], "effects": effects, "warning": warning[french],
     }  # fmt: skip

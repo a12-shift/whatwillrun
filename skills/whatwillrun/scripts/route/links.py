@@ -17,7 +17,7 @@ from whatwillrun.render import to_json
 from whatwillrun.sniff import script_language
 
 from . import kinds, learning, nature, rules, sites
-from .case import GOOD, NOTE, ODD, PLAIN, PROOF, SERIOUS, YOURS, Case, Step
+from .case import CONTEXT, GOOD, NOTE, ODD, PLAIN, PROOF, SERIOUS, YOURS, Case, Step, ago, plain
 from .commands import chain, weigh
 from .files import SHOWN, FileRoute
 from .sites import Address
@@ -84,7 +84,7 @@ class LinkRoute:
         seen = plan(
             "seen",
             "open",
-            say("Has somebody already opened it?", "Quelqu'un l'a-t-il déjà ouvert ?"),
+            say("Has it already been examined in public?", "A-t-il déjà été examiné en public ?"),
             "urlscan.io",
         )
         page = plan("page", "open", say("Where does it lead, and what does the page ask for?", "Où mène-t-il, et que demande la page ?"),
@@ -119,9 +119,8 @@ class LinkRoute:
             say("Since when does this site exist?", "Depuis quand ce site existe-t-il ?"),
             "RDAP",
         )
-        popular = plan(
-            "popular", "origin", say("Is it a well known site?", "Est-ce un site connu ?"), "Tranco"
-        )
+        popular = plan("popular", "origin", say("Is it a much visited site?", "Est-ce un site très visité ?"),
+                       say("Tranco, the list of the million most visited sites in the world", "Tranco, la liste du million de sites les plus visités au monde"))  # fmt: skip
 
         self._plan_claude()
 
@@ -150,6 +149,11 @@ class LinkRoute:
         return [
             ask("project", "origin", say("Is it the official address?", "Est-ce l'adresse officielle ?")),
             ask("claims", "judge", say("Is what it asks for normal?", "Ce qu'il demande est-il normal ?")),
+            ask(
+                "happens",
+                "judge",
+                say("What will happen if you click?", "Que se passera-t-il si vous cliquez ?"),
+            ),
         ]
 
     def close(self) -> None:
@@ -162,7 +166,7 @@ class LinkRoute:
             if known or self.file.vouched:
                 return  # the file has its own answer, wherever it comes from
         else:
-            learning.recall(self.case, (), learning.same_site(self.address, self.place != 0))
+            learning.recall(self.case, (), learning.same_site(self.address, self.place != 0), self.web)
         self.case.verdict = rules.decide(self.case, [] if known else [self.address.site], [])
         self.case.save()
 
@@ -255,8 +259,8 @@ class LinkRoute:
             else:
                 lines.append(
                     say(
-                        f"accepted by {len(asked)} out of {len(told)}",
-                        f"accepté par {len(asked)} sur {len(told)}",
+                        f"no: none of the {len(asked)} that answered blocks it",
+                        f"non : aucun des {len(asked)} qui ont répondu ne le bloque",
                     )
                 )
         if hosts and sites.exists(self.web, hosts[0]) is False:
@@ -295,7 +299,10 @@ class LinkRoute:
         step.result = (
             say(f"yes: {', '.join(found)}", f"oui : {', '.join(found)}")
             if found
-            else say(f"on none of {good} lists", f"sur aucune des {good} listes")
+            else say(
+                f"no: on none of the {good} lists that I could read",
+                f"non : sur aucune des {good} listes que j'ai pu lire",
+            )
         )
         for name in dict.fromkeys(silent):
             self.case.gap(
@@ -308,7 +315,10 @@ class LinkRoute:
         engine = engines(self.web)
         step.link = f"https://www.virustotal.com/gui/domain/{told.host}"
         if not engine.ready:
-            self.case.skip(step, say("not connected (free, optional)", "pas connecté (gratuit, facultatif)"))
+            self.case.unable(
+                step,
+                say("not connected: it is free, and optional", "pas connecté : c'est gratuit, et facultatif"),
+            )
             return
         # A private link is never told to anybody: only the name of its site.
         whole = not told.private and urlsplit(told.url).path not in ("", "/")
@@ -317,13 +327,20 @@ class LinkRoute:
         if not found:
             state = answers[0].state
             if state == "unknown":
-                step.result = say("never seen", "jamais vu")
+                step.result = say(
+                    "no opinion: nobody has asked them about this site yet",
+                    "aucun avis : personne ne les a encore interrogés sur ce site",
+                )
             else:
-                self.case.skip(step, say("today's questions are used up: the other steps do the work", "questions du jour épuisées : les autres étapes font le travail")
+                self.case.unable(step, say("today's questions are used up: the other steps do the work", "questions du jour épuisées : les autres étapes font le travail")
                                if state == "limited" else say("no answer", "pas de réponse"))  # fmt: skip
             return
         worst = max(found, key=lambda one: one.malicious)
-        step.result, step.link = f"{worst.malicious}/{worst.engines}", worst.link
+        step.result = say(
+            f"{worst.malicious} of {worst.engines} report it",
+            f"{worst.malicious} sur {worst.engines} le signalent",
+        )
+        step.link = worst.link
         if worst.malicious >= 2:
             self.case.find(PROOF if worst.malicious >= 5 else SERIOUS, "reputation", say(
                 f"{worst.malicious} of {worst.engines} services report it", f"{worst.malicious} services sur {worst.engines} le signalent"), step)  # fmt: skip
@@ -348,11 +365,11 @@ class LinkRoute:
             return
         engine = engines(self.web)
         if not engine.personal:
-            case.skip(step, say("needs a personal key (free, optional)", "demande une clé personnelle (gratuite, facultative)"))  # fmt: skip
+            case.unable(step, say("this needs a personal key: it is free, and optional", "il faut une clé personnelle : elle est gratuite, et facultative"))  # fmt: skip
             return
         found = engine.linked(told.host)
         if found is None:
-            case.skip(step, say("no answer", "pas de réponse"))
+            case.unable(step, say("no answer", "pas de réponse"))
             return
         for one in found:
             if one.told.state in ("malware", "detected"):
@@ -366,7 +383,10 @@ class LinkRoute:
         colon = say(": ", " : ")
         step.result = " · ".join(
             f"{one.name}{colon}{one.told.malicious}/{one.told.engines}" for one in found[:SHOWN]
-        ) or say("none", "aucun")
+        ) or say(
+            "none among the programs that VirusTotal knows",
+            "aucun parmi les programmes que VirusTotal connaît",
+        )
         if found and not any(one.told.malicious for one in found):
             case.good(step)
 
@@ -385,24 +405,23 @@ class LinkRoute:
             return
         day, step.by = sites.created(self.web, told.site)
         if not day:
-            step.result = say("its registry does not say it", "son registre ne le dit pas")
+            step.result = say(
+                "nobody can say: the register of its ending keeps this date for itself",
+                "impossible à dire : le registre de sa terminaison ne publie pas cette date",
+            )
             return
         self.days = (datetime.now(UTC).date() - day).days
         shown = f"{day:%d/%m/%Y}" if self.case.lang == "fr" else f"{day:%Y-%m-%d}"
-        ago = (
-            f"{self.days}" + say(" days", " jours")
-            if self.days < 730
-            else f"{self.days // 365}" + say(" years", " ans")
-        )
-        step.result = say(f"since {shown} ({ago})", f"depuis le {shown} ({ago})")
+        since = ago(self.days, self.case.lang)
+        step.result = say(f"since {shown} ({since})", f"depuis le {shown} ({since})")
         if self.days < YOUNG:
             weight = SERIOUS if self.brand else NOTE
             self.case.find(
                 weight,
                 "origin",
                 say(
-                    f"This name was bought {self.days} days ago",
-                    f"Ce nom a été acheté il y a {self.days} jours",
+                    f"This name was bought {since}",
+                    f"Ce nom a été acheté {since}",
                 ),
                 step,
             )
@@ -421,10 +440,14 @@ class LinkRoute:
             self.case.fail(step, say("no answer", "pas de réponse"), matters=False)
         elif self.place:
             shown = f"{self.place:,}".replace(",", " ")
-            step.result = say(f"number {shown} in the world", f"n° {shown} au monde")
+            step.result = say(
+                f"yes: number {shown} in the world",
+                f"oui : le {shown}{'er' if self.place == 1 else 'e'} au monde",
+            )
             self.case.good(step)
         else:
-            step.result = say("not in the first million", "pas dans le premier million")
+            step.result = say("no: it is not among the million most visited sites in the world, like most small honest sites",
+                              "non : il n'est pas parmi le million de sites les plus visités au monde, comme la plupart des petits sites honnêtes")  # fmt: skip
 
     # Open
 
@@ -435,7 +458,8 @@ class LinkRoute:
             self.case.fail(step, say("no answer", "pas de réponse"), matters=False)
             return
         if not told:
-            step.result = say("never", "jamais")
+            step.result = say("no: nobody has had it examined by urlscan.io. That does not say how many people have opened it",
+                              "non : personne ne l'a fait examiner par urlscan.io. Cela ne dit pas combien de gens l'ont ouvert")  # fmt: skip
             return
         last = told[0]
         title = re.sub(r"\s+", " ", last.title)[:80]
@@ -465,7 +489,7 @@ class LinkRoute:
     def _page(self, step: Step) -> None:
         say, told = self.case.say, self.address
         if told.private and not self.visit:
-            self.case.skip(
+            self.case.unable(
                 step,
                 say(
                     "not opened: the site would know that you read the message",
@@ -528,6 +552,7 @@ class LinkRoute:
             return
         final = sites.read(page.final_url)
         step.result = say(f"leads to {final.host}", f"mène à {final.host}")
+        self.case.expect(say(f"You arrive on another site: {final.host}", f"Vous arrivez sur un autre site : {final.host}"), say("seen by following the link", "vu en suivant le lien"))  # fmt: skip
         self._filters(self.case.step("filters"), list(met))  # type: ignore[arg-type]
         self._lists(self.case.step("lists"), list(met.values()))  # type: ignore[arg-type]
         for what, detail in final.tricks:
@@ -548,7 +573,7 @@ class LinkRoute:
         told = read_page(text, page.final_url)
         said = [step.result] if step.result else []
         if told.title:
-            said.append(f"« {told.title[:80]} »")
+            said.append(say(f"to the page “{told.title[:80]}”", f"à la page « {told.title[:80]} »"))
         known = bool(self.place) and (self.days or 0) >= 365
         family, effect, words = nature.says(told.title)
         if family:  # an old and well known site also writes about cheats: a page is not a tool
@@ -557,21 +582,25 @@ class LinkRoute:
         asks = []
         if told.password:
             asks.append(say("a password", "un mot de passe"))
+            case.expect(say("The page will ask you for a password", "La page vous demandera un mot de passe"), say("a password box is written in the page", "une case de mot de passe est écrite dans la page"))  # fmt: skip
         if told.card:
             asks.append(say("a bank card", "une carte bancaire"))
+            case.expect(say("The page will ask you for a bank card", "La page vous demandera une carte bancaire"), say("a card box is written in the page", "une case de carte est écrite dans la page"))  # fmt: skip
         if told.phrase:
             asks.append(say("the secret words of a wallet", "les mots secrets d'un portefeuille"))
             case.find(PROOF, "theft", say("It asks for the secret words of a cryptocurrency wallet: nobody honest does",
-                      "Elle demande les mots secrets d'un portefeuille : personne d'honnête ne le fait"), step)  # fmt: skip
+                      "Elle demande les mots secrets d'un portefeuille : personne d'honnête ne le fait"), step, kind="phishes")  # fmt: skip
         if asks:
-            said.append(say(f"asks for {', '.join(asks)}", f"demande {', '.join(asks)}"))
+            said.append(say(f"it asks for {', '.join(asks)}", f"elle demande {', '.join(asks)}"))
+        elif not told.empty and not told.captcha:
+            said.append(say("it asks for no password and no bank card", "elle ne demande ni mot de passe, ni carte bancaire"))  # fmt: skip
         elsewhere = [site for site in told.sends if site != self.address.site]
         if shown and (told.password or told.card):
             case.find(PROOF, "theft", say(f"It shows {shown.capitalize()} and asks for {asks[0]}, on a site that does not belong to it",
-                      f"Elle montre {shown.capitalize()} et demande {asks[0]}, sur un site qui n'est pas le sien"), step)  # fmt: skip
+                      f"Elle montre {shown.capitalize()} et demande {asks[0]}, sur un site qui n'est pas le sien"), step, kind="phishes")  # fmt: skip
         elif self.brand and (told.password or told.card):
             case.find(SERIOUS, "theft", say(f"It asks for {asks[0]} under a name that imitates {self.brand.capitalize()}",
-                      f"Elle demande {asks[0]} sous un nom qui imite {self.brand.capitalize()}"), step)  # fmt: skip
+                      f"Elle demande {asks[0]} sous un nom qui imite {self.brand.capitalize()}"), step, kind="phishes")  # fmt: skip
         elif elsewhere and (told.password or told.card):
             case.find(
                 NOTE,
@@ -669,7 +698,10 @@ class LinkRoute:
         step = self.case.plan(
             "commands",
             "read",
-            say("Does it make people run something?", "Fait-elle lancer quelque chose ?"),
+            say(
+                "Does this page ask you to run something?",
+                "Cette page demande-t-elle de lancer quelque chose ?",
+            ),
             "whatwillrun",
         )
         with self.case.working(step):
@@ -684,10 +716,23 @@ class LinkRoute:
             weigh(self.case, step, report, self.address.host)
             count = len([one for one in report.steps if not one.elsewhere]) - 1
             found = len(self.case.findings) - before
+            pasted = next((one for one in report.steps if one.kind in ("command", "script") and one.depth and not one.elsewhere), None)  # fmt: skip
+            what = plain(" ".join(pasted.name.split()))[:90] if pasted else ""
             step.result = (
-                say(f"{max(count, 0)} more step(s) followed", f"{max(count, 0)} étape(s) de plus suivie(s)")
-                if count > 0 or found
-                else say("no", "non")
+                say(
+                    f"yes: it wants you to run a command{f', {what}' if what else ''}",
+                    f"oui : elle veut vous faire lancer une commande{f', {what}' if what else ''}",
+                )
+                if found or pasted
+                else say(
+                    f"no, but it leads to {count} other address(es), read here too",
+                    f"non, mais elle mène à {count} autre(s) adresse(s), lue(s) aussi",
+                )
+                if count > 0
+                else say(
+                    "no: this page asks nobody to paste a command",
+                    "non : cette page ne demande à personne de coller une commande",
+                )
             )
             if count <= 0:
                 self.case.good(step)
@@ -724,10 +769,10 @@ class LinkRoute:
         if kinds.extension(name) in ("exe", "msi", "zip", "7z", "rar", "scr") and (self.days or 9999) < YOUNG:
             self.case.find(
                 SERIOUS,
-                "origin",
+                CONTEXT,
                 say(
-                    "A program offered by a site that is only a few days old",
-                    "Un programme offert par un site qui n'a que quelques jours",
+                    f"The site that offers it is {self.days} days old: that proves nothing against the program, and nobody has had time to complain",
+                    f"Le site qui le propose a {self.days} jours : cela ne prouve rien contre le programme, mais personne n'a encore eu le temps de s'en plaindre",
                 ),
                 step,
             )

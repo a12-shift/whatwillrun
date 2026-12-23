@@ -165,6 +165,18 @@ def test_every_file_of_an_archive_is_listed_on_windows(monkeypatch):
     ]
 
 
+def test_a_folder_that_does_not_say_its_name_is_not_a_missing_file(monkeypatch):
+    """The help files of Windows: the folder has no size and no mark, and was counted as a file that did not come out."""
+    rows = "".join(
+        f"Path = {name}\nSize = {size}\n\n"
+        for name, size in (("images", ""), ("images\\a.png", 7), ("main.htm", 9), ("empty", ""))
+    )
+    monkeypatch.setattr(
+        unpack, "run", lambda *a, **k: runner.Ran(0, f"Type = Chm\n\n----------\n{rows}".encode())
+    )
+    assert [one.name for one in unpack.contents("7z", "a.chm")[1]] == ["images\\a.png", "main.htm", "empty"]
+
+
 @pytest.fixture
 def seven(monkeypatch):
     """7-Zip, as it would answer. `listed`: what is announced. `out`: what comes out."""
@@ -730,7 +742,7 @@ def test_a_defender_that_is_off_or_old_does_not_pass_for_a_good_answer(case, tmp
     monkeypatch.setattr(system, "scan", lambda path: ("none", [], runner.Ran(2)))
     other = Case.open("y", "file", "y", "en")
     look(other, tmp_path / "a.txt")
-    assert "switched off" in other.step("antivirus").result and other.step("antivirus").state == "skipped"
+    assert "switched off" in other.step("antivirus").result and other.step("antivirus").state == "unable"
 
 
 def test_hundreds_of_pieces_that_nobody_can_open_cost_one_call_and_one_line(case, tmp_path, monkeypatch):
