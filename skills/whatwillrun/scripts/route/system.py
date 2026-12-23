@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 import re
 import sys
+from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
+from .case import ODD, Case, Step
 from .run import Ran, find, run
 from .run import system as own
 
@@ -72,6 +75,68 @@ def defender() -> Path | None:
         found = []
     usual = Path("C:/Program Files/Windows Defender/MpCmdRun.exe")
     return found[-1] if found else usual if usual.is_file() else None
+
+
+STALE = 7  # days: Microsoft publishes new lists several times a day
+
+_GUARD = """
+$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$d = Get-MpComputerStatus
+$others = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct |
+  Where-Object { ($_.productState -band 0x1000) -and $_.displayName -notmatch 'Defender' } | ForEach-Object { "$($_.displayName)" })
+ConvertTo-Json -Compress -InputObject @{ known = [bool]$d; live = [bool]$d.RealTimeProtectionEnabled; age = [int]$d.AntivirusSignatureAge; others = $others }
+"""
+
+
+@dataclass(frozen=True)
+class Guard:
+    """The protection that looks at a file at the moment when it is opened."""
+
+    on: bool
+    by: str
+    age: int  # of the lists of Microsoft Defender, in days
+
+
+def watches() -> bool:
+    return sys.platform == "win32"
+
+
+def read_guard() -> Guard | None:
+    """Many people switch it off, and forget. None: Windows did not say it."""
+    if not watches():
+        return None
+    asked = run([own("WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", _GUARD], 30)  # fmt: skip
+    try:
+        told = json.loads(asked.text)
+        others = [str(name) for name in told["others"] or ()]
+        live = bool(told["known"] and told["live"])
+        return Guard(live or bool(others), others[0] if others else "Microsoft Defender" if live else "", int(told["age"]))  # fmt: skip
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+@cache
+def guard() -> Guard | None:
+    return read_guard()
+
+
+def plan_guard(case: Case) -> Step | None:
+    if not watches():
+        return None
+    return case.plan("guard", "judge", case.say("Would Windows stop it when it is opened?", "Windows l'arrêterait-il à l'ouverture ?"), "Windows")  # fmt: skip
+
+
+def tell_guard(case: Case, step: Step) -> None:
+    """It says nothing of the file, and changes no answer: it tells the person what a mistake would cost."""
+    told = guard()
+    if told is None:
+        step.result = case.say("it did not say it", "il ne l'a pas dit")
+    elif told.on:
+        step.result = case.say(f"{told.by} is on, but it only stops what it knows", f"{told.by} est actif, mais il n'arrête que ce qu'il connaît")  # fmt: skip
+    else:
+        step.tone = ODD
+        step.result = case.say("no: the real-time protection is switched off, nothing would stop it", "non : la protection en temps réel est coupée, rien ne l'arrêterait")  # fmt: skip
 
 
 def _number(name: str) -> tuple[int, ...]:

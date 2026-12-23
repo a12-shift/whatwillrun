@@ -1,6 +1,13 @@
 import pytest
 
+from route import system
 from server import Site
+
+
+@pytest.fixture(autouse=True)
+def no_question_to_windows(monkeypatch):
+    """A test does not depend on the antivirus of the computer that runs it."""
+    monkeypatch.setattr(system, "watches", lambda: False)
 
 
 @pytest.fixture

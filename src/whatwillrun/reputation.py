@@ -143,6 +143,11 @@ class VirusTotal:
             found = json.loads(page.text or "")["data"]["attributes"]
         except (ValueError, KeyError, TypeError):
             return Reputation("no_answer")
+        return self.read(found)
+
+    @classmethod
+    def read(cls, found: dict) -> Reputation:
+        """What VirusTotal says of one file, already received."""
         stats = found.get("last_analysis_stats") or {}
         malicious = int(stats.get("malicious", 0))
         engines = malicious + sum(int(stats.get(k, 0)) for k in ("undetected", "harmless", "suspicious"))
@@ -151,7 +156,7 @@ class VirusTotal:
             for engine, result in (found.get("last_analysis_results") or {}).items()
             if result.get("category") == "malicious"
         }
-        family = self._family(found, said)
+        family = cls._family(found, said)
         major = len(_MAJOR & said.keys())
         if malicious >= 5 and (major >= 5 or (major >= 3 and family)):
             state = "malware"

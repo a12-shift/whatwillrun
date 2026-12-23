@@ -74,6 +74,15 @@ class Opinion:
     link: str = ""
 
 
+@dataclass(frozen=True)
+class Linked:
+    """A file that holds the address of a site."""
+
+    name: str
+    sha256: str
+    told: Reputation
+
+
 class Engines(VirusTotal):
     """The same questions as VirusTotal in whatwillrun, first through the service for agents."""
 
@@ -84,6 +93,11 @@ class Engines(VirusTotal):
     @property
     def ready(self) -> bool:
         return bool(self.token or self._key)
+
+    @property
+    def personal(self) -> bool:
+        """Whether there is a key of VirusTotal itself, which answers more questions than the service for agents."""
+        return bool(self._key)
 
     def _agent(self, path: str, body: dict[str, str] | None = None) -> tuple[int, dict[str, Any]]:
         request = urllib.request.Request(
@@ -144,6 +158,26 @@ class Engines(VirusTotal):
         if self.token:
             return self._opinion("/api/v3/urls/lookup", {"url": url}, f"{CLASSIC}/gui/url/{id}")
         return self._opinion(f"/api/v3/urls/{id}", None, f"{CLASSIC}/gui/url/{id}")
+
+    def linked(self, host: str) -> list[Linked] | None:
+        """The files that hold the address of this site. None: no answer.
+
+        Only a personal key can ask it: the service for agents has no such question.
+        """
+        page = self.web.get(f"{CLASSIC}/api/v3/domains/{host}/referrer_files?limit=10", headers={"x-apikey": self._key})  # fmt: skip
+        if page.error:
+            return None
+        found = []
+        try:
+            for one in json.loads(page.text or "")["data"]:
+                told = one["attributes"]
+                name = (
+                    told.get("meaningful_name") or next(iter(told.get("names") or ()), "") or one["id"][:12]
+                )
+                found.append(Linked(str(name), str(one["id"]), self.read(told)))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None
+        return sorted(found, key=lambda one: -one.told.malicious)
 
     def _opinion(self, path: str, body: dict[str, str] | None, link: str) -> Opinion:
         if not self.ready:

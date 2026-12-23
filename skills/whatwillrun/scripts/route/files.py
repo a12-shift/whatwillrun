@@ -17,7 +17,7 @@ from whatwillrun.reputation import MalwareBazaar, registry_share
 from whatwillrun.sniff import script_language
 
 from . import kinds, learning, program, rules, system, traces, unpack
-from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step, plain
+from .case import NOTE, ODD, PROOF, SERIOUS, YOURS, Case, Step, plain
 from .commands import read_script
 from .documents import attachments, look_document
 from .keys import key
@@ -29,6 +29,7 @@ from .unpack import Item
 _FREE = ("traces", "document", "script")  # the steps that wait for no other one
 ASKED = 4  # files asked to VirusTotal: a free key allows four questions a minute
 SHOWN = 3
+MOST_FRAMES = 200  # compressed files taken out of the data of one program
 READABLE = ("script", "web_page", "svg", "text", "web_shortcut")
 DOCUMENTS = ("ole", "ooxml", "rtf", "pdf", "onenote", "shortcut", "web_shortcut", "svg", "web_page", "mail")
 
@@ -91,6 +92,7 @@ class FileRoute:
             "winget", "known", say("Is it the official file?", "Est-ce le fichier officiel ?"), "winget"
         )
 
+        watch = system.plan_guard(self.case)
         self.items = [unpack.describe(1, path, name or path.name)]
         main = self.items[0]
         self.case.kind = main.kind
@@ -101,6 +103,8 @@ class FileRoute:
                 pool.submit(self._do, came, self._came),
                 pool.submit(self._do, local, self._antivirus),
             ]
+            if watch:
+                jobs.append(pool.submit(self._do, watch, lambda step: system.tell_guard(self.case, step)))
             pool.submit(self._do, opened, self._open).result()
             self._plan_reading()
             sure = pool.submit(self._do, signed, self._signed)
@@ -510,6 +514,12 @@ class FileRoute:
                 return "PyInstaller"
             for name, body in program.read(data).inside:
                 self._keep(item, folder, name, body)
+            for number, (start, end) in enumerate(unpack.frames(data), 1):
+                if number > MOST_FRAMES:
+                    self._closed(item, step)
+                    break
+                if not self._keep(item, folder, f"{Path(item.name).stem}-{number}.zst", data[start:end]):
+                    break
         if item.kind == "mail":
             self._keep_all(item, folder, attachments(item.data))
             return "mail"
@@ -642,8 +652,14 @@ class FileRoute:
                            f"{step.by} le signale : {step.result}"), step)  # fmt: skip
         elif state == "clean":
             step.result = say("no threat", "aucune menace")
+            guard = system.guard() if system.defender() else None
+            if guard and guard.age > system.STALE:
+                step.tone = ODD
+                step.result += say(f", but its lists are {guard.age} days old", f", mais ses listes ont {guard.age} jours")  # fmt: skip
         elif state == "none":
-            self.case.skip(step, say("no antivirus to ask", "pas d'antivirus à interroger"))
+            self.case.skip(step, say(f"{step.by} is switched off: the other steps do the work",
+                                     f"{step.by} est coupé : les autres étapes font le travail")
+                           if system.defender() else say("no antivirus to ask", "pas d'antivirus à interroger"))  # fmt: skip
         else:
             self.case.fail(step, say("it did not answer", "il n'a pas répondu"))
 

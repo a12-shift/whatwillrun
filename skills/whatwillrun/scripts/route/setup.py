@@ -70,6 +70,11 @@ def follow(case: Case, install: bool = False) -> None:
         here.result = f"{name}, {platform.machine()}, Python {platform.python_version()}"
     with case.working(guard):
         found = "Microsoft Defender" if system.defender() else "ClamAV" if find("clamscan") else ""
+        watch = system.guard() if found == "Microsoft Defender" else None
+        if watch and not watch.on:
+            guard.tone = ODD
+            found += say(", but the real-time protection is off: nothing stops a program when it is opened",
+                         ", mais la protection en temps réel est coupée : rien n'arrête un programme à l'ouverture")  # fmt: skip
         guard.result = found or say("none, the other steps do the work", "aucun, les autres étapes font le travail")  # fmt: skip
     missing = [tool for id, tool in known.items() if not _tool(case, steps[id], tool, install)]
     with case.working(free):
