@@ -48,7 +48,7 @@ C'est un plugin pour [Claude Code](https://code.claude.com/docs/fr/overview), li
 | Vous donnez | Ce qui est regardé |
 |---|---|
 | Un fichier | Son vrai type, ce qu'il cache, sa signature, ce que son code sait faire, ce qu'il lance quand on l'ouvre (macros, raccourcis, actions d'un PDF) |
-| Un lien ou un mail | Les noms imités, les listes de sites dangereux, l'âge et le propriétaire du site, ce que la page demande. La page est lue, jamais ouverte dans un navigateur |
+| Un lien ou un mail | Les noms imités, les listes de sites dangereux, l'âge et le propriétaire du site, ce que la page demande, et si le fichier promis est vraiment là. La page est lue, jamais ouverte dans un navigateur |
 | Une commande | Chaque script qu'elle va chercher, jusqu'au dernier programme |
 | Un projet, un paquet, une extension, une skill, un serveur MCP | Ce qui se lance à l'installation, les ordres cachés pour une IA, les noms qui en copient un autre, les droits demandés, un retrait éventuel par le magasin |
 | Un cheat, un spoofer, un pilote | S'il vole quelque chose et, à part, [ce qu'il fait à votre ordinateur](#cheats-spoofers-et-pilotes) |
@@ -294,6 +294,7 @@ La méthode, les résultats bruts et chaque erreur sont dans [docs/measures.md](
 - En Python, JavaScript et VBScript, il cherche seulement des signes connus.
 - Il fait confiance au site d'un éditeur que winget connaît depuis un an. Si ce site a été piraté ce matin, le nouveau fichier a l'air normal. La réponse le précise.
 - Il ne reconnaît pas toutes les copies d'un projet connu. `--deep` vous prévient quand un projet reprend le nom d'un autre bien plus connu, mais une copie peut choisir un autre nom.
+- Un fichier caché derrière une connexion ou une clé de licence est hors de portée. Le plugin le dit, et vous demande le fichier.
 - Rien n'est lancé, même dans un bac à sable. Un programme qui cache assez bien son code reçoit À VÉRIFIER, pas une explication.
 - Un site peut envoyer une page à l'outil et une autre à vous. L'outil demande deux fois, comme la commande puis comme un navigateur, et il vous prévient si les réponses diffèrent, mais un attaquant soigneux peut encore choisir selon le pays ou l'heure.
 

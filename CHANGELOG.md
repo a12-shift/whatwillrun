@@ -21,6 +21,13 @@
 - When you say that an answer was wrong, the next check of the same thing takes it into account.
 - The plugin can write an issue from a lesson, without your name, your folders or a private address. You read it and send it yourself, or not.
 
+**Links and files**
+
+- When a link promises a file and gives a page, the check says that nobody has looked at the file, and why, for example because the site asks to log in first. It got NOTHING FOUND.
+- With a personal key for VirusTotal, the check of a link lists the known programs that name this site.
+- Installers that keep their files as zstd archives are opened too.
+- Says when the real-time protection of Windows is switched off, or when the lists of Microsoft Defender are old. This changes no answer: it tells you what a mistake would cost.
+
 **Also**
 
 - A step that Claude could not settle is shown with a warning, no longer with a tick.

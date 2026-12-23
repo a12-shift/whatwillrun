@@ -40,6 +40,8 @@ Tell the user at once that the check has started and that they can watch it: the
 
 A link that was made for one person (a parcel, a reset, an invitation) is not visited, because the site would know that the message was read. Say so, and use `--visit` only if they accept.
 
+When a link gives a page in place of the file it promised, the file was not looked at. Never log in for the user: ask them to download it without opening it, and check it then.
+
 While it runs, start the search of part 3. Do not write in the check before it is over.
 
 ## 3. Do your steps

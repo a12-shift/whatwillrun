@@ -48,7 +48,7 @@ It is a plugin for [Claude Code](https://code.claude.com/docs/en/overview), free
 | You give | What is looked at |
 |---|---|
 | A file | Its real type, what is hidden inside, its signature, what its code can do, what it starts when it is opened (macros, shortcuts, PDF actions) |
-| A link or a mail | Imitated names, lists of dangerous sites, age and owner of the site, what the page asks for. The page is read, never opened in a browser |
+| A link or a mail | Imitated names, lists of dangerous sites, age and owner of the site, what the page asks for, and whether the promised file is really there. The page is read, never opened in a browser |
 | A command | Every script that it fetches, down to the last program |
 | A project, a package, an extension, a skill, an MCP server | What runs at installation, hidden orders for an AI, names that copy another one, the rights it asks for, whether the store has removed it |
 | A cheat, a spoofer, a driver | Whether it steals, and separately [what it does to your computer](#cheats-spoofers-and-drivers) |
@@ -294,6 +294,7 @@ The method, the raw results and every mistake are in [docs/measures.md](docs/mea
 - In Python, JavaScript and VBScript, it only searches for known signs.
 - It trusts the site of a publisher that winget has known for a year. If that site was hacked this morning, the new file looks normal. The answer says so.
 - It does not recognise every copy of a known project. `--deep` warns you when a project takes the name of a much better known one, but a copy can choose another name.
+- A file behind a login or a licence key is out of reach. The plugin says so, and asks you for the file.
 - Nothing is run, even in a sandbox. A program that hides its code well enough gets CHECK FIRST, not an explanation.
 - A site can send one page to the tool and another one to you. The tool asks twice, as the command and as a browser, and tells you when the answers differ, but a careful attacker can still choose by country or by hour.
 

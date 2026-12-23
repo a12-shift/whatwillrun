@@ -322,7 +322,7 @@ def test_any_program_can_name_a_well_known_site(follow, monkeypatch):
 
 
 def test_without_a_personal_key_the_step_says_why_it_was_not_done(follow):
-    case, web = follow("https://garden.example/", FLOWERS)
+    case, _ = follow("https://garden.example/", FLOWERS)
     assert case.step("linked").state == "skipped" and "key" in case.step("linked").result
     assert case.verdict.answer == "nothing_found"
 
