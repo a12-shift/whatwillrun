@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import struct
 import zlib
 from collections.abc import Iterator
@@ -12,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import kinds
+from .case import plain
 from .run import run
 
 MOST_FILES, MOST_BYTES, DEEPEST = 20_000, 3_000_000_000, 5
@@ -45,6 +47,9 @@ class Item:
 
     @property
     def runs(self) -> bool:
+        """Whether a double click would start it: what it is, or what the end of its name tells Windows to do with it."""
+        if self.kind in ("text", "web_page", "unknown", "image", "sound", "video", "font", "database"):
+            return kinds.extension(self.name) in kinds.RUNS
         return self.kind in ("windows_program", "linux_program", "mac_program", "msi", "script", "shortcut", "jar",
                              "apk", "web_shortcut", "help", "wasm")  # fmt: skip
 
@@ -64,6 +69,7 @@ class Listed:
     name: str
     size: int
     locked: bool
+    link: bool = False  # it only points to another file
 
 
 def contents(seven: str, path: str, password: str = "") -> tuple[str, list[Listed]]:
@@ -77,32 +83,47 @@ def contents(seven: str, path: str, password: str = "") -> tuple[str, list[Liste
         if told.get("Path") and told.get("Folder") != "+" and "D" not in told.get("Attributes", "")[:1]:
             size = told.get("Size", "")
             found.append(
-                Listed(told["Path"], int(size) if size.isdigit() else 0, told.get("Encrypted") == "+")
+                Listed(
+                    told["Path"],
+                    int(size) if size.isdigit() else 0,
+                    told.get("Encrypted") == "+",
+                    bool(told.get("Symbolic Link") or told.get("Hard Link")),
+                )
             )
     locked = "Cannot open encrypted archive" in asked.text or b"encrypted" in asked.err
     return ("locked" if locked and not found else form[1].strip() if form else ""), found
 
 
-def extract(seven: str, path: str, folder: Path, password: str = "", only: list[str] | None = None) -> bool:
+@dataclass
+class Out:
+    """What 7-Zip took out. `whole`: nothing was refused, damaged or left behind."""
+
+    count: int
+    whole: bool
+    too_much: bool = False
+    wrong_password: bool = False
+
+
+def extract(seven: str, path: str, folder: Path, password: str = "", only: list[str] | None = None,
+            room: int = MOST_BYTES) -> Out:  # fmt: skip
+    """`room`: how many bytes may be written. The sizes that an archive announces are not to be trusted."""
     folder.mkdir(parents=True, exist_ok=True)
-    command = [
-        seven,
-        "x",
-        "-y",
-        "-aou",
-        "-bd",
-        "-sccUTF-8",
-        f"-p{password or 'x'}",
-        f"-o{folder}",
-        "--",
-        path,
-    ]
+    command = [seven, "x", "-y", "-aou", "-bd", "-sccUTF-8", f"-p{password or 'x'}", f"-o{folder}"]
     if only:
         names = folder.with_suffix(".txt")
         names.write_text("\n".join(only), "utf-8")
-        command.append(f"@{names}")
-    done = run(command, 180)
-    return done.code in (0, 1, 2) and any(folder.rglob("*"))
+        command.append(f"-i@{names}")
+    free, stopped = shutil.disk_usage(folder).free, False
+
+    def too_much() -> bool:
+        nonlocal stopped
+        used = free - shutil.disk_usage(folder).free
+        stopped = used > room and sum(one.stat().st_size for one in folder.rglob("*") if one.is_file()) > room
+        return stopped
+
+    done = run([*command, "--", path], 180, too_much=too_much)
+    count = sum(one.is_file() for one in folder.rglob("*"))
+    return Out(count, done.code in (0, 1), stopped, b"Wrong password" in done.err)
 
 
 def asar(data: bytes) -> Iterator[tuple[str, bytes]]:
@@ -146,7 +167,7 @@ def pyinstaller(data: bytes) -> Iterator[tuple[str, bytes]]:
         body = data[start + offset : start + offset + packed]
         if squeezed:
             try:
-                body = zlib.decompress(body)
+                body = zlib.decompressobj().decompress(body, READ)
             except zlib.error:
                 body = b""
         label = {b"s": "start/", b"z": "modules/", b"Z": "modules/", b"m": "modules/", b"M": "modules/"}.get(
@@ -171,7 +192,7 @@ def pyz(data: bytes) -> list[str]:
 def describe(number: int, path: Path, name: str, parent: int = 0, depth: int = 0) -> Item:
     sha256, start = fingerprint(path)
     real = kinds.kind(start, name)
-    item = Item(number, name, real, path.stat().st_size, sha256, str(path), parent, depth,
+    item = Item(number, plain(name), real, path.stat().st_size, sha256, str(path), parent, depth,
                 kinds.disguises(Path(name.replace("\\", "/")).name, real))  # fmt: skip
     if item.size == len(start) < 500_000:
         item.__dict__["kept"] = start

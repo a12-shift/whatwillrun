@@ -20,7 +20,7 @@ from whatwillrun.reputation import MalwareBazaar
 from whatwillrun.rules import RULES as LEVELS
 
 from . import sites
-from .case import DONE, SERIOUS, YOURS, Case, Step, Verdict
+from .case import DONE, PROOF, SERIOUS, YOURS, Case, Step, Verdict
 from .keys import key
 from .rules import decide
 from .sources import engines, github_of
@@ -38,7 +38,7 @@ class Target:
 def recognise(given: str) -> Target:
     text = given.strip()
     bare = text.strip("\"'")
-    if "\n" not in bare and len(bare) < 1_000:
+    if "\n" not in bare and len(bare) < 1_000 and not reader.elsewhere(bare):
         try:
             path = Path(bare).expanduser()
             if path.is_file():
@@ -93,7 +93,9 @@ def follow(case: Case, target: Target) -> None:
                  "VirusTotal, Team Cymru, winget")  # fmt: skip
     report = Report("")
     with case.working(read):
-        report = chain(Fetcher()).follow(reader.parse(target.value, target.language))
+        web = Fetcher()
+        report = chain(web).follow(reader.parse(target.value, target.language))
+        case.contacted(web)
         case.keep("whatwillrun.json", to_json(report))
         weigh(case, read, report)
     with case.working(known):
@@ -127,6 +129,11 @@ def follow(case: Case, target: Target) -> None:
     if read.state == DONE:
         order = ("nothing_found", "check", "stop")
         ruled = decide(case, [], [])
+        if order.index(ruled.answer) < order.index(report.answer):  # kept, so that nobody softens it later
+            if report.answer == "stop":
+                case.find(PROOF, "command", _reason(case, report), read)
+            else:
+                case.gap(_reason(case, report), read)
         case.verdict = (
             ruled
             if order.index(ruled.answer) > order.index(report.answer)
@@ -268,7 +275,9 @@ def _reason(case: Case, report: Report) -> str:
 
 def read_script(case: Case, step: Step, text: str, language: str, name: str) -> Report:
     """A script that is already here: what it would fetch and run."""
-    report = chain(Fetcher()).follow(reader.Target("command", text, language))
+    web = Fetcher()
+    report = chain(web).follow(reader.Target("command", text, language))
+    case.contacted(web)
     case.keep(
         f"script-{re.sub(r'[^A-Za-z0-9]+', '-', name)[-60:]}.json",
         json.dumps(json.loads(to_json(report)), ensure_ascii=False),

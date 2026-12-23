@@ -29,16 +29,25 @@ _STATES = {
     "waiting": ("waiting", "en attente"), "running": ("in progress", "en cours"), "skipped": ("not done", "pas fait"),
     "failed": ("no answer", "sans réponse"), "yours": ("Claude reads", "lecture de Claude"), "done": ("done", "fait"),
 }  # fmt: skip
-# What each step tells to somebody else. Nothing else leaves the computer.
+# What each step tells to somebody else. An empty name: the sources written in the step.
+_PRINTS, _PROGRAM = ("fingerprints", "des empreintes"), ("the name of the program", "le nom du programme")
+_PROJECT, _SITE = ("the name of the project", "le nom du projet"), ("the name of the site", "le nom du site")
+_VISIT = ("one visit, without cookies", "une visite, sans cookies")
 _SENT = {
-    "cymru": ("Team Cymru", "fingerprints", "des empreintes"), "filescan": ("Filescan.io", "fingerprints", "des empreintes"),
-    "virustotal": ("VirusTotal", "fingerprints", "des empreintes"), "bazaar": ("MalwareBazaar", "fingerprints", "des empreintes"),
-    "winget": ("GitHub", "the name of the program", "le nom du programme"), "maker": ("GitHub", "the name of the project", "le nom du projet"),
-    "listed": ("OSV.dev", "the name of the package", "le nom du paquet"), "carried": ("OSV.dev", "the names of its packages", "les noms de ses paquets"),
-    "copy": ("", "a normal download", "un téléchargement normal"), "filters": ("", "the name of the site", "le nom du site"),
-    "engines": ("VirusTotal", "the name of the site", "le nom du site"), "age": ("RDAP", "the name of the site", "le nom du site"),
-    "page": ("", "one visit, without cookies", "une visite, sans cookies"), "certificate": ("crt.sh", "the name of the site", "le nom du site"),
+    "cymru": ("Team Cymru", *_PRINTS), "filescan": ("Filescan.io", *_PRINTS), "virustotal": ("VirusTotal", *_PRINTS),
+    "bazaar": ("MalwareBazaar", *_PRINTS), "programs": ("", *_PRINTS), "winget": ("GitHub", *_PROGRAM),
+    "maker": ("GitHub", *_PROJECT), "readme": ("GitHub", *_PROJECT), "released": ("GitHub", *_PROJECT),
+    "listed": ("OSV.dev", "the name of the package", "le nom du paquet"),
+    "carried": ("OSV.dev, npm, PyPI", "the names of its packages", "les noms de ses paquets"),
+    "copy": ("", "a normal download", "un téléchargement normal"), "filters": ("", *_SITE),
+    "engines": ("VirusTotal", "the address, or only the name of its site when the link is personal",
+                "l'adresse, ou seulement le nom du site quand le lien est personnel"),
+    "seen": ("urlscan.io", *_SITE), "age": ("RDAP", *_SITE), "certificate": ("crt.sh", *_SITE),
+    "invite": ("Discord", "the code of the invitation", "le code de l'invitation"),
+    "company": ("recherche-entreprises.api.gouv.fr", "the number of the company", "le numéro de l'entreprise"),
 }  # fmt: skip
+_SOURCES = re.compile(r"(^|\.)(cloudflare-dns\.com|dns\.google|controld\.com|adguard-dns\.com|filescan\.io|urlscan\.io|virustotal\.com|abuse\.ch|osv\.dev|"
+                      r"api\.gouv\.fr|iana\.org|tranco-list\.eu|crt\.sh)$|(^|\.)rdap\.|(^|[.-])rdap[.-]")  # fmt: skip
 _TRUSTED = (
     "virustotal.com", "github.com", "osv.dev", "npmjs.com", "pypi.org", "marketplace.visualstudio.com", "open-vsx.org",
     "chromewebstore.google.com", "bazaar.abuse.ch", "filescan.io", "urlscan.io", "annuaire-entreprises.data.gouv.fr", "crt.sh",
@@ -139,7 +148,7 @@ def page(case: Case) -> str:
     body.append("</ol></section>")
     body.append(_findings(told, say, french))
     body.append(_files(told, say))
-    body.append(_out(steps, say, french))
+    body.append(_out(steps, _visits(told["visited"]), say, french))
     refresh = "" if finished else '<meta http-equiv="refresh" content="2">'
     return (
         f'<!doctype html>\n<html lang="{case.lang}"><head><meta charset="utf-8">{refresh}'
@@ -260,7 +269,12 @@ def _files(told: dict[str, Any], say: Any) -> str:
             f'<ul>{"".join(rows)}</ul>{more}</details></section>')  # fmt: skip
 
 
-def _out(steps: list[dict[str, Any]], say: Any, french: bool) -> str:
+def _visits(hosts: list[str]) -> list[str]:
+    """The sites of the target. The sources have their own lines, and the lists are the same for everybody."""
+    return [host for host in hosts if not _SOURCES.search(host)][:40]
+
+
+def _out(steps: list[dict[str, Any]], visited: list[str], say: Any, french: bool) -> str:
     told: dict[str, list[str]] = {}
     for step in steps:
         if step["id"] in _SENT and step["state"] in ("done", "failed"):
@@ -268,6 +282,8 @@ def _out(steps: list[dict[str, Any]], say: Any, french: bool) -> str:
             who = name or step["by"]
             if what[french] not in told.setdefault(who, []):
                 told[who].append(what[french])
+    for host in visited:
+        told.setdefault(host, []).append(_VISIT[french])
     rows = "".join(f"<li><b>{_e(who)}</b> {_e(', '.join(what))}</li>" for who, what in told.items())
     sent = f"<ul>{rows}</ul>" if rows else f"<p>{say('Nothing.', 'Rien.')}</p>"
     return (f'<section class="sent"><h2>{say("What left this computer", "Ce qui a quitté cet ordinateur")}</h2>{sent}'

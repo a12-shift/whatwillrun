@@ -126,14 +126,22 @@ def imitates(host: str, site: str) -> tuple[str, str] | None:
 def _private(url: str) -> str:
     """A link made for one person: it may open an account, or tell that the message was read."""
     parts = urlsplit(url)
-    rest = unquote(f"{parts.path}?{parts.query}#{parts.fragment}")
+    rest = unquote(f"{parts.path}?{parts.query}#{parts.fragment}")[:8_000]
     if re.search(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", rest):
         return "mail"
     if re.search(
         r"(?i)[?&#/](token|key|sig|signature|auth|code|reset|password|session|invite|ticket|jwt|otp|hash|uid|recipient)[=/]\S{6,}",
         rest,
+    ) or parts.password:  # fmt: skip
+        return "key"
+    if re.search(  # these words are also in ordinary addresses: only with a number behind them
+        r"(?i)[?&#/]((reset|forgot|new|change)[-_]?password|invitation|unsubscribe|confirm|verify|magic[-_]?link|"
+        r"parcel|colis|suivi|tracking([-_]?(id|number|code))?|numero)[=/](?=[^/?&#]*\d)[^/?&#]{6,}",
+        rest,
     ):
         return "key"
+    if re.search(r"(?i)\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\beyJ[\w-]+\.[\w-]+\.", rest):
+        return "code"
     for piece in re.split(r"[/?&=#]", rest):
         if (
             len(piece) >= 20
@@ -314,7 +322,7 @@ def created(web: Fetcher, site: str) -> tuple[date | None, str]:
     except OSError:
         text = ""
     day = re.search(
-        r"(?im)^\s*(?:creation date|created(?: on)?|registered(?: on)?|registration date|domain registered)[.:\s]+([^\n]+)",
+        r"(?im)^[ \t]*(?:creation date|created(?: on)?|registered(?: on)?|registration date|domain registered)[.:\s]+([^\n]+)",
         text,
     )
     return (_day(day[1]) if day else None), "WHOIS"

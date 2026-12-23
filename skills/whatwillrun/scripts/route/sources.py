@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import time
 import urllib.error
 import urllib.request
@@ -23,7 +22,7 @@ from whatwillrun.labels import COMMON
 from whatwillrun.reputation import _VAGUE, Reputation, VirusTotal
 
 from .keys import key
-from .run import run
+from .run import find, run
 
 AGENTS = "https://ai.virustotal.com"
 CLASSIC = "https://www.virustotal.com"
@@ -222,7 +221,7 @@ class _WithGh(GitHub):
 
     def _ask(self, path: str, accept: str = "application/vnd.github+json") -> tuple[str | None, str]:
         text, error = (None, "limited") if self.limited and not self._token else super()._ask(path, accept)
-        program = shutil.which("gh") if error == "limited" else None
+        program = find("gh") if error == "limited" else None
         if not program:
             return text, error
         ran = run([program, "api", "--method", "GET", "-H", f"Accept: {accept}", path.lstrip("/")], 30)

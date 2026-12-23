@@ -27,6 +27,7 @@ _KINDS = {
     "extension": ("browser extension", "extension de navigateur"), "vsix": ("VS Code extension", "extension VS Code"),
     "iso": ("disk image", "image disque"), "disk": ("disk image", "image disque"), "image": ("picture", "image"),
     "video": ("video", "vidéo"), "sound": ("sound", "son"), "text": ("text", "texte"), "mail": ("mail", "mail"),
+    "archive": ("archive of an old kind", "archive d'un ancien format"),
     "gzip": ("GZIP archive", "archive GZIP"), "bzip2": ("BZIP2 archive", "archive BZIP2"), "xz": ("XZ archive", "archive XZ"),
     "zstd": ("Zstandard archive", "archive Zstandard"), "tar": ("TAR archive", "archive TAR"), "cab": ("CAB archive", "archive CAB"),
     "deb": ("Debian package", "paquet Debian"), "rpm": ("RPM package", "paquet RPM"), "installer": ("installer", "installateur"),
@@ -100,6 +101,8 @@ def size(number: float, lang: str) -> str:
 def decode(data: bytes) -> str:
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "replace")
+    if data[1:80:2].count(0) > 30:  # the same, without its two first bytes
+        return data.decode("utf-16-le", "replace")
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -120,13 +123,14 @@ def abilities(told: Program, lang: str) -> list[str]:
     return [words[lang == "fr"] for name, words in _ABILITIES.items() if name in told.abilities]
 
 
-def judge_program(case: Case, step: Step, item: Item, told: Program, signer: str) -> None:
+def judge_program(case: Case, step: Step, item: Item, told: Program, signer: str | None) -> None:
+    """`signer`: "" when nobody signed it, None when nobody could check it."""
     say = case.say
     if told.broken:
         case.gap(say(f"{item.name}: damaged program", f"{item.name} : programme abîmé"), step)
         return
     company = " ".join(told.told.get(key, "") for key in ("CompanyName", "LegalCopyright"))
-    if re.search(r"(?i)\bmicrosoft corporation\b", company) and not signer and told.kind == "exe":
+    if re.search(r"(?i)\bmicrosoft corporation\b", company) and signer == "" and told.kind == "exe":
         case.find(SERIOUS, "disguise", say("It says that it is from Microsoft, but Microsoft did not sign it",
                   "Il se dit de Microsoft, mais Microsoft ne l'a pas signé"), step, item.name)  # fmt: skip
     if told.admin in ("requireAdministrator", "highestAvailable") and not signer:
@@ -137,11 +141,11 @@ def judge_program(case: Case, step: Step, item: Item, told: Program, signer: str
             step,
             item.name,
         )
-    if told.kind == "driver" and not signer:
+    if told.kind == "driver" and signer == "":
         case.find(SERIOUS, "kernel", say("Driver without a signature: Windows refuses it unless its protections are cut",
                   "Pilote sans signature : Windows le refuse, sauf si on coupe ses protections"), step, item.name)  # fmt: skip
     if "driver" in told.abilities and not signer:
-        case.find(SERIOUS, "kernel", say("It can load a driver, with full rights on the PC",
+        case.find(SERIOUS if signer == "" else NOTE, "kernel", say("It can load a driver, with full rights on the PC",
                   "Il peut charger un pilote, avec tous les droits sur le PC"), step, item.name)  # fmt: skip
     if told.inside:
         case.find(NOTE, "hidden", say(f"{len(told.inside)} file(s) hidden in its resources",
@@ -290,7 +294,7 @@ def yara(
                 [
                     item
                     for item in items
-                    if item.kind not in ("image", "sound", "video", "font", "empty", "folder")
+                    if item.runs or item.kind not in ("image", "sound", "video", "font", "empty", "folder")
                 ],
             )
         )
@@ -304,7 +308,7 @@ def guarddog(first: Path, texts: dict[str, str]) -> tuple[list[tuple[str, str, s
 
     compiler = yara_x.Compiler(relaxed_re_syntax=True)
     for source in sorted(first.parent.glob("*.meta")) + sorted(first.parent.glob("*.yar")):
-        compiler.add_source(re.sub(r'(?m)^\s*include\s+"[^"]+"', "", source.read_text("utf-8")))
+        compiler.add_source(re.sub(r'(?m)^[ \t]*include\s+"[^"]+"', "", source.read_text("utf-8")))
     compiled = compiler.build()
     late: list[str] = []
 
@@ -345,15 +349,19 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     for name in unread:
         case.gap(say(f"{name}: its real code is locked or compressed, nobody can read it from outside",
                      f"{name} : son vrai code est verrouillé ou compressé, illisible de l'extérieur"), None, name)  # fmt: skip
+    nobody = ""
+    if unknown:  # kept as a gap, so that only a written reason can set it aside later
+        names = ", ".join(unknown[:3]) + (f" (+{len(unknown) - 3})" if len(unknown) > 3 else "")
+        nobody = say(f"Nobody guarantees {names} yet", f"Personne ne garantit encore {names}")
+        case.gap(nobody)
     if proofs:
         return Verdict(STOP, _said(case, proofs[0]))
     if len(serious) >= 2:
         return Verdict(STOP, " + ".join(_said(case, found) for found in list(serious.values())[:2]))
     if serious:
         return Verdict(CHECK, _said(case, next(iter(serious.values()))))
-    if unknown:
-        return Verdict(CHECK, say(f"Nobody guarantees {', '.join(unknown[:3])} yet",
-                                  f"Personne ne garantit encore {', '.join(unknown[:3])}"))  # fmt: skip
+    if nobody:
+        return Verdict(CHECK, nobody)
     missing = [gap for gap in case.gaps if not gap.explained]
     if missing:
         return Verdict(CHECK, missing[0].text)

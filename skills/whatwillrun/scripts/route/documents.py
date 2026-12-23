@@ -14,8 +14,10 @@ from contextlib import suppress
 from html.parser import HTMLParser
 from io import BytesIO
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
+from . import kinds
 from .case import NOTE, PROOF, SERIOUS, Case, Step
 from .rules import decode
 
@@ -47,6 +49,18 @@ def _office(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[
     say = case.say
     told: list[str] = []
     links: list[str] = []
+    if item.kind == "ole" and "EncryptedPackage".encode("utf-16-le") in data:
+        opened = _unlocked(data)
+        if not opened:
+            case.gap(say(f"{item.name}: this document is locked by a password, nobody could read it",
+                         f"{item.name} : ce document est verrouillé par un mot de passe, je n'ai pas pu le lire"), step)  # fmt: skip
+            return say("locked", "verrouillé"), links
+        case.find(SERIOUS, "hidden", say(
+            "It is locked with the password that Excel tries by itself: it opens normally and hides from antivirus engines",
+            "Il est verrouillé avec le mot de passe qu'Excel essaie tout seul : il s'ouvre normalement et se cache des antivirus"),
+            step, item.name)  # fmt: skip
+        data = opened
+    zipped = data[:2] == b"PK"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         from oletools import mraptor, olevba
@@ -78,24 +92,22 @@ def _office(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[
                                   "Il contient des macros : refuser de les activer"), step, item.name)  # fmt: skip
             finally:
                 parser.close()
-    if item.kind == "ooxml":
+    carried: list[bytes] = []
+    if zipped:
         with zipfile.ZipFile(BytesIO(data)) as archive:
             for name in archive.namelist():
-                if not name.endswith(".rels"):
-                    continue
-                for tag in re.findall(
-                    r"<Relationship\b[^>]*>", archive.read(name).decode("utf-8", "replace")
-                ):
-                    target = re.search(r'Target="([^"]+)"', tag)
-                    if 'TargetMode="External"' not in tag or not target:
-                        continue
-                    if re.search(r"(attachedTemplate|oleObject|frame|externalLinkPath)\"", tag) and re.match(
-                        r"(?i)(mhtml:)?https?:|\\\\|file:", target[1]
-                    ):
-                        case.find(SERIOUS, "remote", say(f"It loads something from {target[1][:90]} when it opens",
-                                  f"Il charge quelque chose depuis {target[1][:90]} à l'ouverture"), step, item.name)  # fmt: skip
-                    elif target[1].startswith("http"):
-                        links.append(target[1])
+                if "/embeddings/" in name and name.endswith(".bin"):
+                    carried.append(archive.read(name))
+                if name.endswith(".rels"):
+                    links += _relations(case, step, item, archive.read(name))
+    elif item.kind == "ole":
+        carried.append(data)
+    for held in carried:
+        for name, body in _packages(held):
+            runs = kinds.extension(name) in kinds.RUNS or kinds.kind(body[:40_000], name) == "windows_program"
+            case.find(SERIOUS if runs else NOTE, "object", say(f"It carries a file to open with a double click: {name}",
+                      f"Il transporte un fichier à ouvrir d'un double clic : {name}"), step, item.name)  # fmt: skip
+            told.append(say(f"carries {name}", f"transporte {name}"))
     if item.kind == "rtf":
         from oletools import rtfobj
 
@@ -115,7 +127,71 @@ def _office(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[
             case.find(weight, "object", say(f"It contains objects: {', '.join(sorted(names))}",
                       f"Il contient des objets : {', '.join(sorted(names))}"), step, item.name)  # fmt: skip
             told.append(say("contains objects", "contient des objets"))
+        template = _rtf_template(data)
+        if template:
+            case.find(SERIOUS, "remote", say(f"It loads something from {template[:90]} when it opens",
+                      f"Il charge quelque chose depuis {template[:90]} à l'ouverture"), step, item.name)  # fmt: skip
     return ", ".join(told), links
+
+
+def _unlocked(data: bytes) -> bytes:
+    """Excel tries this password by itself, so documents that use it to hide open without asking anything."""
+    import msoffcrypto  # it comes with oletools
+
+    with suppress(Exception):  # another password, or a way to lock that it does not know
+        locked, opened = msoffcrypto.OfficeFile(BytesIO(data)), BytesIO()
+        locked.load_key(password="VelvetSweatshop")
+        locked.decrypt(opened)
+        return opened.getvalue()
+    return b""
+
+
+def _relations(case: Case, step: Step, item: Item, data: bytes) -> list[str]:
+    """What an Office document takes from elsewhere. Read as XML: an address can be written in many ways."""
+    try:
+        rows = list(ElementTree.fromstring(data))
+    except ElementTree.ParseError:
+        case.gap(case.say(f"{item.name}: its links could not be read", f"{item.name} : ses liens n'ont pas pu être lus"), step)  # fmt: skip
+        return []
+    links = []
+    for row in rows:
+        target = " ".join(row.get("Target", "").split())
+        if row.get("TargetMode", "").lower() != "external" or not target:
+            continue
+        if re.search(
+            r"(attachedTemplate|oleObject|frame|externalLinkPath)$", row.get("Type", "")
+        ) and re.match(r"(?i)(mhtml:)?https?:|\\\\|//|file:", target):
+            case.find(SERIOUS, "remote", case.say(f"It loads something from {target[:90]} when it opens",
+                      f"Il charge quelque chose depuis {target[:90]} à l'ouverture"), step, item.name)  # fmt: skip
+        elif target.lower().startswith("http"):
+            links.append(target)
+    return links
+
+
+def _packages(data: bytes) -> list[tuple[str, bytes]]:
+    """The files that somebody dropped in a document, shown as an icon to double-click."""
+    import olefile
+    from oletools import oleobj
+
+    found = []
+    with suppress(Exception), olefile.OleFileIO(BytesIO(data)) as held:
+        for place in held.listdir():
+            if place[-1].lower() == "\x01ole10native":
+                native = oleobj.OleNativeStream(held.openstream(place).read())
+                found.append((str(native.filename or native.src_path or "?"), bytes(native.data or b"")))
+    return found
+
+
+def _rtf_template(data: bytes) -> str:
+    """The model that a document fetches when it opens. Its address can be written letter by letter."""
+    for match in re.finditer(rb"\\template\b([^{}]{3,2000})", data):
+        text = re.sub(rb"\\'([0-9A-Fa-f]{2})", lambda one: bytes([int(one[1], 16)]), match[1]).decode(
+            "latin-1"
+        )
+        text = re.sub(r"\\u(-?\d+) ?\??", lambda one: chr(int(one[1]) % 0x10000), text).strip()
+        if re.match(r"(?i)(mhtml:)?https?:|\\{2,4}[\w.]|file:", text):
+            return text
+    return ""
 
 
 # The names of a PDF can be written in hexadecimal to hide them, as Didier Stevens explained for pdfid.
@@ -128,22 +204,35 @@ _PDF = {
 }  # fmt: skip
 
 
+def _unescape(data: bytes) -> bytes:
+    return re.sub(rb"#([0-9A-Fa-f]{2})", lambda one: bytes([int(one[1], 16)]), data)
+
+
 def _pdf(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[str]]:
     say = case.say
-    parts = [data]
-    room = 80_000_000
+    parts, streams = [data], []
     for match in re.finditer(rb"stream\r?\n", data):
+        about = _unescape(data[max(0, match.start() - 600) : match.start()].rpartition(b" obj")[2])
+        objects = b"/ObjStm" in about  # only these streams hold the names that are looked for
+        if objects or not re.search(rb"/Subtype\s*/Image|/FontFile|/Type\s*/XRef", about):
+            streams.append((not objects, match.end()))
+    room = 200_000_000
+    for other, start in sorted(streams):
         if room <= 0:
+            case.gap(say(f"{item.name}: this PDF is too big once unpacked, part of it was not read",
+                         f"{item.name} : ce PDF est trop gros une fois déplié, une partie n'a pas été lue"), step)  # fmt: skip
             break
+        most = 8_000_000 if other else room
         try:
-            body = zlib.decompressobj().decompress(
-                data[match.end() : match.end() + 8_000_000], min(room, 8_000_000)
-            )
+            opener = zlib.decompressobj()
+            body = opener.decompress(data[start : start + 50_000_000], min(room, most))
         except zlib.error:
             continue
         room -= len(body)
         parts.append(body)
-    text = re.sub(rb"#([0-9A-Fa-f]{2})", lambda m: bytes([int(m[1], 16)]), b"\n".join(parts))
+        if other and opener.unconsumed_tail and b"/Type" in body[:100_000]:
+            room = 0
+    text = _unescape(b"\n".join(parts))
     found = {name for name in _PDF if re.search(re.escape(name.encode()) + rb"(?![A-Za-z])", text)}
     if b"/Encrypt" in text:
         case.gap(say(f"{item.name}: this PDF is locked, part of it was not read",
@@ -165,8 +254,11 @@ def _pdf(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[str
     return ", ".join(dict.fromkeys(told)), links
 
 
-_STARTERS = re.compile(r"(?i)\b(powershell|pwsh|cmd|mshta|wscript|cscript|rundll32|regsvr32|msiexec|certutil|bitsadmin|"
-                       r"conhost|forfiles|curl|ssh|python|explorer)(\.exe)?\b")  # fmt: skip
+_STARTERS = re.compile(r"(?i)(powershell|pwsh|cmd|mshta|wscript|cscript|rundll32|regsvr32|msiexec|certutil|bitsadmin|"
+                       r"conhost|forfiles|curl|ssh|python|explorer|%comspec%)(\.exe)?")  # fmt: skip
+# What brings a program from elsewhere, or hides what it does. No shortcut of an honest program needs it.
+_TRAP = re.compile(r"(?i)https?:|ftp:|\\\\[\w.@-]+\\|\s-e(nc?|c|ncodedcommand)?\s+[a-z0-9+/=]{16}|\s-w\w*\s+(h|1\b)|\biex\b|\birm\b|\biwr\b|"
+                   r"invoke-|frombase64|downloadstring|mshta|certutil|bitsadmin|\bcurl\b|javascript:|vbscript:|\^\w\^?|\s{40}")  # fmt: skip
 
 
 def _shortcut(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[str]]:
@@ -175,12 +267,18 @@ def _shortcut(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, lis
     told = LnkParse3.lnk_file(indata=data).get_json()
     facts = told.get("data", {})
     info = told.get("link_info", {})
-    target = str(info.get("local_base_path") or facts.get("relative_path") or "")
+    more = (told.get("extra") or {}).get("ENVIRONMENTAL_VARIABLES_LOCATION_BLOCK") or {}
+    target = str(info.get("local_base_path") or more.get("target_unicode") or more.get("target_ansi")
+                 or facts.get("relative_path") or "")  # fmt: skip
     given = str(facts.get("command_line_arguments") or "")
     command = f"{target} {given}".strip()
     case.keep(f"shortcut-{item.number}.txt", command)
-    if _STARTERS.search(target) and given:
-        case.find(PROOF, "command", case.say(f"This shortcut runs a command: {command[:140]}",
+    usual = re.fullmatch(
+        r"(?i)\s*/[xi]\s*\{[0-9a-f-]{36}\}\s*|\s*(shell:|::\{)[\w:{}\\.!-]+\s*", given
+    )  # uninstall, open an application
+    if given and not usual and (not target or _STARTERS.fullmatch(re.split(r"[\\/]", target)[-1].strip())):
+        trap = _TRAP.search(f" {given}") or re.search(r"(?i)(mshta|regsvr32|bitsadmin|certutil|forfiles|conhost)(\.exe)?$", target)  # fmt: skip
+        case.find(PROOF if trap else SERIOUS, "command", case.say(f"This shortcut runs a command: {command[:140]}",
                   f"Ce raccourci lance une commande : {command[:140]}"), step, item.name)  # fmt: skip
     item.notes["command"] = command
     return case.say(f"opens {command[:80]}", f"ouvre {command[:80]}"), _URL.findall(given)
@@ -276,10 +374,32 @@ def smuggled(code: str) -> list[bytes]:
     return found
 
 
+def _written(code: str) -> list[str]:
+    """The pages that a page keeps encoded in its scripts, to write them once it is open."""
+    found = [
+        unquote(one[1])
+        for one in re.finditer(r"['\"]((?:%[0-9a-fA-F]{2}|[^'\"%]){0,40}%3[cC][^'\"]{20,})['\"]", code)
+    ]
+    for one in re.finditer(r"['\"]([A-Za-z0-9+/]{60,}={0,2})['\"]", code):
+        with suppress(binascii.Error, ValueError):
+            body = base64.b64decode(one[1] + "=" * (-len(one[1]) % 4))
+            if b"<" in body[:400]:
+                found.append(decode(body))
+    return found
+
+
 def _page(case: Case, step: Step, item: Item, text: str) -> tuple[str, list[str]]:
     say, page = case.say, read_page(text)
     code = "\n".join(page.scripts)
     told = []
+    written = [read_page(one) for one in _written(code)]
+    if any(one.password for one in written):
+        page.password = True
+    page.links += [link for one in written for link in one.links]
+    if (item.number == 1 or item.runs) and re.search(r"\bdocument\.write(ln)?\s*\(|\.innerHTML\s*=|\beval\s*\(", code) and re.search(
+            r"\bunescape\s*\(|\batob\s*\(|fromCharCode|decodeURIComponent\s*\(", code):  # fmt: skip
+        case.gap(say(f"{item.name} writes itself with a script, which is not run here",
+                     f"{item.name} s'écrit elle-même avec un script, que je n'exécute pas"), step)  # fmt: skip
     if smuggled(text) or (re.search(r"new Blob\s*\(|msSaveOrOpenBlob|createObjectURL", code) and re.search(r"\batob\s*\(|charCodeAt|fromCharCode", code)
                           and re.search(r"\.download\b|\bdownload=|msSaveOrOpenBlob", text)):  # fmt: skip
         case.find(PROOF, "smuggling", say("This page builds a file by itself and makes the browser download it, to get past mail filters",
@@ -329,10 +449,12 @@ def _mail(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[st
     if back and shown and _site(back) != _site(shown):
         case.find(NOTE, "sender", say(f"Sent through {back}", f"Envoyé par {back}"), step, item.name)
     links, names = [], []
+    for name, _ in attachments(data):
+        names.append(name)
     for part in mail.walk():
         if part.get_filename():
-            names.append(str(part.get_filename()))
-        elif part.get_content_type() in ("text/plain", "text/html"):
+            continue
+        if part.get_content_type() in ("text/plain", "text/html"):
             try:
                 body = str(part.get_content())
             except (LookupError, ValueError):
@@ -343,14 +465,35 @@ def _mail(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[st
     return ", ".join(told), links
 
 
+# The end of name that a mail program gives to a part that carries only a type.
+_TYPES = {
+    "x-msdos-program": "exe", "x-msdownload": "exe", "x-dosexec": "exe", "vnd.microsoft.portable-executable": "exe",
+    "x-exe": "exe", "x-bat": "bat", "x-msi": "msi", "x-sh": "sh", "x-shellscript": "sh", "javascript": "js",
+    "x-javascript": "js", "hta": "hta", "x-ms-shortcut": "lnk", "x-powershell": "ps1", "java-archive": "jar",
+    "x-python": "py", "x-vbs": "vbs", "vbscript": "vbs", "msword": "doc", "plain": "txt", "octet-stream": "bin",
+}  # fmt: skip
+
+
 def attachments(data: bytes) -> list[tuple[str, bytes]]:
     mail = email.message_from_bytes(data, policy=email.policy.default)
     found = []
     for part in mail.walk():
-        body = part.get_payload(decode=True) if part.get_filename() else None
+        if part.get_filename():
+            name = str(part.get_filename())
+        elif part.is_multipart() or part.get_content_maintype() in ("text", "message", "multipart"):
+            if part.get_content_disposition() != "attachment" or part.is_multipart():
+                continue
+            name = f"attachment-{len(found) + 1}.{_ending(part.get_content_subtype())}"
+        else:
+            name = f"attachment-{len(found) + 1}.{_ending(part.get_content_subtype())}"
+        body = part.get_payload(decode=True)
         if isinstance(body, bytes):
-            found.append((str(part.get_filename()), body))
+            found.append((name, body))
     return found
+
+
+def _ending(subtype: str) -> str:
+    return _TYPES.get(subtype.lower(), re.sub(r"\W", "", subtype.split("+")[0])[-8:])
 
 
 def _domain(text: str) -> str:

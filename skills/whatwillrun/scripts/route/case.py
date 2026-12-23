@@ -7,12 +7,14 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 # The order of the route. The names shown to people are in words.py.
 STAGES = ("identify", "open", "known", "read", "origin", "judge")
@@ -87,6 +89,7 @@ class Case:
     started: float = 0.0
     finished: float = 0.0
     session: str = ""
+    visited: list[str] = field(default_factory=list)  # the sites that were really contacted
 
     def __post_init__(self) -> None:
         self._lock = threading.RLock()
@@ -122,8 +125,7 @@ class Case:
         except Exception as error:
             step.result, step.tone = f"{type(error).__name__}: {error}"[:200], ODD
             step.seconds = round(time.monotonic() - began, 1)
-            self._set(step, FAILED)
-            self.gap(f"{step.by}: {step.result}", step)
+            self.fail(step, step.result)
             return
         step.seconds = round(time.monotonic() - began, 1)
         if step.state == RUNNING:
@@ -133,13 +135,19 @@ class Case:
         step.result = why
         self._set(step, SKIPPED)
 
-    def fail(self, step: Step, why: str) -> None:
+    def fail(self, step: Step, why: str, missing: str = "", matters: bool = True) -> None:
+        """No answer is not a good answer: `missing`, or the name of the source, joins what was not looked at.
+
+        `matters`: no for a source that only informs, and could not have changed the answer.
+        """
         step.result, step.tone = why, ODD
         self._set(step, FAILED)
+        if matters:
+            self.gap(missing or f"{step.by}{' : ' if self.lang == 'fr' else ': '}{step.result}", step)
 
     def _set(self, step: Step, state: str) -> None:
         with self._lock:
-            step.state, step.result = state, tidy(step.result, self.lang)
+            step.state, step.result = state, plain(tidy(step.result, self.lang))
         self.save()
         if self.listen and state not in (WAITING, RUNNING):
             self.listen(step)
@@ -153,9 +161,9 @@ class Case:
             found = Finding(
                 weight,
                 family,
-                tidy(text, self.lang),
+                plain(tidy(text, self.lang)),
                 step.id if step else "",
-                item or (step.item if step else ""),
+                plain(item or (step.item if step else "")),
                 link,
             )
             if found not in self.findings:
@@ -166,7 +174,11 @@ class Case:
 
     def gap(self, text: str, step: Step | None = None, item: str = "") -> None:
         with self._lock:
-            missing = Gap(tidy(text, self.lang), step.id if step else "", item or (step.item if step else ""))
+            missing = Gap(
+                plain(tidy(text, self.lang)),
+                step.id if step else "",
+                plain(item or (step.item if step else "")),
+            )
             if missing not in self.gaps:
                 self.gaps.append(missing)
 
@@ -176,6 +188,16 @@ class Case:
         place.parent.mkdir(parents=True, exist_ok=True)
         place.write_bytes(data.encode("utf-8", "replace") if isinstance(data, str) else data)
         return str(place.relative_to(self.folder)).replace("\\", "/")
+
+    def contacted(self, web: Any) -> None:
+        """Keep the names of the sites that `web` asked, with the ones where they led."""
+        from .sites import LISTS  # the same lists for everybody: they say nothing of what is checked
+
+        lists = {one.url for one in LISTS}
+        pages = [page for page in list(getattr(web, "seen", {}).values()) if page.url not in lists]
+        with self._lock:
+            met = {urlsplit(link).hostname or "" for page in pages for link in page.hops}
+            self.visited = sorted({*self.visited, *met} - {""})
 
     def close(self, verdict: Verdict) -> None:
         self.verdict, self.finished = verdict, time.time()
@@ -193,7 +215,7 @@ class Case:
                 "findings": [asdict(found) for found in self.findings],
                 "gaps": [asdict(missing) for missing in self.gaps],
                 "items": [dict(item) for item in self.items],
-                "verdict": asdict(self.verdict) if self.verdict else None,
+                "verdict": asdict(self.verdict) if self.verdict else None, "visited": list(self.visited),
             }  # fmt: skip
 
     def short(self) -> dict[str, Any]:
@@ -235,6 +257,7 @@ class Case:
         case.items = told["items"]
         case.verdict = Verdict(**told["verdict"]) if told["verdict"] else None
         case.started, case.finished, case.session = told["started"], told["finished"], told["session"]
+        case.visited = told.get("visited", [])
         return case
 
     @classmethod
@@ -243,7 +266,7 @@ class Case:
         slug = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-")[:40].lower() or "check"
         folder = home() / "cases" / f"{now:%Y-%m-%d-%H%M%S}-{slug}"
         folder.mkdir(parents=True, exist_ok=True)
-        case = cls(folder, target, kind, lang, name, started=now.timestamp())
+        case = cls(folder, target, kind, lang, plain(name), started=now.timestamp())
         case.session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
         case.save()
         return case
@@ -263,11 +286,27 @@ def tidy(text: str, lang: str) -> str:
     return re.sub(r"(?<!sur )(?<!of )(?<![\d.,/-])(\d[\d \u202f]*)(?![\d.,/-])|\((s|nt)\)", one, text)
 
 
+def plain(text: str) -> str:
+    """What is checked can hold line ends, or letters that turn a text around, to write false lines in the check."""
+    return "".join(
+        chr(0x2400 + ord(char)) if char < " " else "\ufffd" if _acts(char) else char for char in text
+    )
+
+
+def _acts(char: str) -> bool:
+    return (
+        char in "\u2028\u2029"
+        or "\x7f" <= char <= "\x9f"
+        or "\U000e0000" <= char <= "\U000e007f"
+        or unicodedata.bidirectional(char) in ("RLO", "LRO", "RLE", "LRE", "PDF", "RLI", "LRI", "FSI", "PDI")
+    )
+
+
 def write(place: Path, text: str) -> None:
     """Replace a file in one go, so that a reader never sees half of it."""
     place.parent.mkdir(parents=True, exist_ok=True)
     draft = place.with_name(f"{place.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    draft.write_text(text, "utf-8")
+    draft.write_text(text, "utf-8", errors="replace")  # half a character is possible in a name
     for wait in (0, 0.02, 0.05, 0.1, 0.2, 0.4):
         time.sleep(wait)
         try:

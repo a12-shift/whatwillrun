@@ -14,6 +14,7 @@ from urllib.parse import urljoin, urlsplit
 from whatwillrun import target as reader
 from whatwillrun.fetch import Fetched, Fetcher
 from whatwillrun.render import to_json
+from whatwillrun.sniff import script_language
 
 from . import kinds, rules, sites
 from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
@@ -117,10 +118,12 @@ class LinkRoute:
             say("Is what it asks for normal?", "Ce qu'il demande est-il normal ?"),
             "Claude",
         ).state = YOURS
-        known = bool(self.place) or (self.days or 0) >= 365 or bool(self.file)
+        self.case.contacted(self.web)
+        known = bool(self.place) or (self.days or 0) >= 365
         if self.file:
             self.file.close()
-            return
+            if known or self.file.vouched:
+                return  # the file has its own answer, wherever it comes from
         self.case.verdict = rules.decide(self.case, [] if known else [self.address.site], [])
         self.case.save()
 
@@ -330,7 +333,7 @@ class LinkRoute:
             return
         self.place = sites.rank(self.web, told.site)
         if self.place is None:
-            self.case.fail(step, say("no answer", "pas de réponse"))
+            self.case.fail(step, say("no answer", "pas de réponse"), matters=False)
         elif self.place:
             shown = f"{self.place:,}".replace(",", " ")
             step.result = say(f"number {shown} in the world", f"n° {shown} au monde")
@@ -343,7 +346,7 @@ class LinkRoute:
         say = self.case.say
         told = sites.seen(self.web, self.address.host)
         if told is None:
-            self.case.fail(step, say("no answer", "pas de réponse"))
+            self.case.fail(step, say("no answer", "pas de réponse"), matters=False)
             return
         if not told:
             step.result = say("never", "jamais")
@@ -365,7 +368,7 @@ class LinkRoute:
         say = self.case.say
         told = sites.invite(self.web, code)
         if told is None:
-            self.case.fail(step, say("no answer", "pas de réponse"))
+            self.case.fail(step, say("no answer", "pas de réponse"), matters=False)
         elif not told:
             step.result = say("this invitation no longer works", "cette invitation ne marche plus")
         else:
@@ -410,8 +413,14 @@ class LinkRoute:
             )
             return
         text = page.text
-        gives_file = text is None or not re.search(
-            r"(?i)<(html|head|body|script|div|a|form|title)\b", text[:20_000]
+        # The tags are looked for in the whole text: twenty thousand empty lines can stand before them.
+        script = kinds.extension(urlsplit(page.final_url).path) in kinds.SCRIPTS
+        gives_file = text is None or not (
+            "html" in page.content_type.lower()
+            or (
+                not script
+                and re.search(r"(?i)<(html|head|body|script|div|a|form|title|meta|iframe|input)\b", text)
+            )
         )
         self._hops(step, page, gives_file)
         if text is None or gives_file:
@@ -503,6 +512,13 @@ class LinkRoute:
                 ),
                 step,
             )
+        away = sites.read(told.goes) if told.goes else None
+        if away and away.site != self.address.site:
+            said.append(say(f"sends to {away.host}", f"envoie vers {away.host}"))
+            self._filters(case.step("filters"), [away.host])  # type: ignore[arg-type]
+            self._lists(case.step("lists"), [away])  # type: ignore[arg-type]
+            case.gap(say(f"This page only shows another one, on {away.host}, which was not opened: check that link too",
+                         f"Cette page ne fait qu'en montrer une autre, sur {away.host}, que je n'ai pas ouverte : vérifiez aussi ce lien"), step)  # fmt: skip
         step.result = ", ".join(said) or say("nothing special", "rien de particulier")
         numbers = sites.sirens(told.text)
         if numbers or (told.sells and (self.address.site.endswith(".fr") or told.french) and not known):
@@ -519,7 +535,7 @@ class LinkRoute:
         told = sites.company(self.web, numbers[0])
         step.link = f"https://annuaire-entreprises.data.gouv.fr/entreprise/{numbers[0]}"
         if told is None:
-            self.case.fail(step, say("no answer", "pas de réponse"))
+            self.case.fail(step, say("no answer", "pas de réponse"), matters=False)
         elif not told:
             step.result = say(
                 f"the number {numbers[0]} is not public", f"le numéro {numbers[0]} n'est pas public"
@@ -576,6 +592,9 @@ class LinkRoute:
             for link in (page.final_url, page.url)
         ]
         name = next((end for end in ends if kinds.extension(end)), "") or ends[0] or "download"
+        if not kinds.extension(name) and page.text:  # the end of its name is what tells how to read it
+            ending = {"batch": ".bat", "powershell": ".ps1", "shell": ".sh", "python": ".py"}
+            name += ending.get(script_language(page.text, ""), "")
         step.result = ", ".join(
             filter(None, [step.result, say(f"gives a file: {name}", f"donne un fichier : {name}")])
         )
@@ -605,6 +624,14 @@ class LinkRoute:
                 step,
             )
         self.file.follow(path, name)
+        if not kinds.extension(name) and self.file.items[0].kind == "text":
+            self.case.gap(
+                say(
+                    f"{name} says nothing of what would open it: it may be a script",
+                    f"Le nom {name} ne dit pas ce qui l'ouvrirait : c'est peut-être un script",
+                ),
+                step,
+            )
 
 
 # The page, read as a text
@@ -623,6 +650,7 @@ class Page:
     empty: bool = False
     sells: bool = False
     french: bool = False
+    goes: str = ""  # the page that it shows in its place, at once
 
 
 class _Reader(HTMLParser):
@@ -633,6 +661,7 @@ class _Reader(HTMLParser):
         self.words: list[str] = []
         self.title = self.name = self.lang = ""
         self.scripts = 0
+        self.refresh = self.frame = ""
         self._in: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -646,6 +675,11 @@ class _Reader(HTMLParser):
             self.actions.append(told.get("action", ""))
         elif tag == "html":
             self.lang = told.get("lang", "")
+        elif tag in ("iframe", "frame", "embed", "object"):
+            self.frame = self.frame or told.get("src") or told.get("data", "")
+        elif tag == "meta" and told.get("http-equiv", "").lower() == "refresh":
+            after = re.search(r"(?i)url\s*=\s*['\"]?([^'\"\s]+)", told.get("content", ""))
+            self.refresh = after[1] if after else ""
         elif tag == "meta" and told.get("property", told.get("name", "")).lower() in (
             "og:site_name",
             "og:title",
@@ -697,4 +731,5 @@ def read_page(text: str, url: str) -> Page:
         empty=len(words) < 200 and parser.scripts > 0,
         sells=bool(re.search(r"(?i)add to cart|ajouter au panier|\bcheckout\b|mon panier|shopping cart|\bpanier\b", text)),
         french=parser.lang.lower().startswith("fr"),
+        goes=urljoin(url, parser.refresh or (parser.frame if len(words) < 200 and not fields else "")) if parser.refresh or parser.frame else "",
     )  # fmt: skip

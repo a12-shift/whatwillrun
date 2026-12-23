@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
+import sys
 from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 
@@ -17,15 +17,16 @@ from whatwillrun.reputation import MalwareBazaar, registry_share
 from whatwillrun.sniff import script_language
 
 from . import kinds, program, rules, system, traces, unpack
-from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
+from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step, plain
 from .commands import read_script
 from .documents import attachments, look_document
 from .keys import key
-from .run import run
+from .run import find, run
 from .sources import engines, github_of, known_drivers, second_opinion
 from .tools import Tool, catalogue
 from .unpack import Item
 
+_FREE = ("traces", "document", "script")  # the steps that wait for no other one
 ASKED = 4  # files asked to VirusTotal: a free key allows four questions a minute
 SHOWN = 3
 READABLE = ("script", "web_page", "svg", "text", "web_shortcut")
@@ -43,6 +44,7 @@ class FileRoute:
         self.unread: set[int] = set()  # programs whose real code could not be read
         self.links: list[str] = []  # web addresses found on the way
         self.to_read: dict[str, list[str]] = {}  # what Claude has to read, and why
+        self.room = unpack.MOST_BYTES  # how much may still be written on the disk
 
     # The route itself
 
@@ -101,8 +103,9 @@ class FileRoute:
             ]
             pool.submit(self._do, opened, self._open).result()
             self._plan_reading()
+            sure = pool.submit(self._do, signed, self._signed)
             jobs += [
-                pool.submit(self._do, signed, self._signed),
+                sure,
                 pool.submit(self._do, yara, self._yara),
                 pool.submit(self._do, cymru, self._cymru),
                 pool.submit(self._do, second, self._filescan),
@@ -110,11 +113,14 @@ class FileRoute:
                 pool.submit(self._do, bazaar, self._bazaar),
                 pool.submit(self._do, catalog, self._winget),
             ]
+            made: dict[str, Future[None]] = {}
             for id, work in (("abilities", self._abilities), ("traces", self._traces), ("document", self._documents),
                              ("script", self._scripts), ("dotnet", self._dotnet), ("capa", self._capa), ("floss", self._floss)):  # fmt: skip
                 step = self.case.step(id)
-                if step:
-                    jobs.append(pool.submit(self._do, step, work))
+                if step:  # what a program is able to do is weighed with its signature, and its code is read after both
+                    first_ones = [sure, *made.values()] if id in ("dotnet", "capa", "floss") else [sure]
+                    made[id] = pool.submit(self._after, first_ones if id not in _FREE else [], step, work)
+            jobs += made.values()
             for job in jobs:
                 job.result()
         self._show_items()
@@ -189,6 +195,7 @@ class FileRoute:
             ),
             "Claude",
         ).state = YOURS
+        self.case.contacted(self.web)
         covered = {item.number for item in self.items if item.number in self.vouched}
         for item in self.items:
             if item.parent in covered:
@@ -216,6 +223,7 @@ class FileRoute:
         self.case.save()
 
     def _read_later(self, path: str, why: str) -> None:
+        path, why = plain(path), plain(why)
         with self.case._lock:
             told = self.to_read.setdefault(path, [])
             if why not in told:
@@ -229,6 +237,11 @@ class FileRoute:
     def _do(self, step: Step, work: Callable[[Step], None]) -> None:
         with self.case.working(step):
             work(step)
+
+    def _after(self, before: list[Future[None]], step: Step, work: Callable[[Step], None]) -> None:
+        for job in before:
+            job.result()
+        self._do(step, work)
 
     def _plan_reading(self) -> None:
         """What is worth reading depends on what was found inside."""
@@ -321,6 +334,8 @@ class FileRoute:
         main, say = self.items[0], self.case.say
         words = [rules.kind_name(main.kind, self.case.lang)]
         told = self._detect(main)
+        if not self.tools["diec"].path():
+            step.by = say("The start of the file", "Le début du fichier")
         words += told[:3]
         step.result = ", ".join(words) + f", {rules.size(main.size, self.case.lang)}"
         for trick in main.disguises:
@@ -375,7 +390,7 @@ class FileRoute:
                 step, say("this kind of file is not signed", "ce genre de fichier ne se signe pas")
             )
             return
-        if not system.defender():
+        if sys.platform != "win32":
             self.case.skip(step, say("only Windows can check it", "seul Windows sait la vérifier"))
             return
         answers = system.signatures([Path(item.path) for item in targets], self.case.folder)
@@ -424,7 +439,11 @@ class FileRoute:
                 )
                 continue
             before = len(self.items)
-            form = self._open_one(item, seven, step)
+            try:
+                form = self._open_one(item, seven, step)
+            except Exception as error:  # a damaged archive must not hide the next ones
+                form = ""
+                self._closed(item, step, f"{type(error).__name__}")
             new = self.items[before:]
             if form and new:
                 told.append(f"{form} ({len(new)})")
@@ -467,9 +486,7 @@ class FileRoute:
     def _seven(self) -> str:
         path = self.tools["7z"].path()
         usual = Path("C:/Program Files/7-Zip/7z.exe")
-        return str(
-            path or (usual if usual.is_file() else "") or shutil.which("7zz") or shutil.which("7z") or ""
-        )
+        return str(path or (usual if usual.is_file() else "") or find("7zz") or find("7z") or "")
 
     def _open_one(self, item: Item, seven: str, step: Step) -> str:
         say = self.case.say
@@ -481,15 +498,13 @@ class FileRoute:
                 return "Electron"
         if item.kind == "windows_program" and item.size < unpack.READ:
             data = item.data
-            parts = list(unpack.pyinstaller(data))
-            if parts:
-                self._keep_all(item, folder, iter(parts))
+            for name, body in unpack.pyinstaller(data):
                 item.notes["made_with"] = "PyInstaller"
-                modules = next(
-                    (unpack.pyz(body) for name, body in parts if name.lower().endswith(".pyz")), []
-                )
-                if modules:
-                    item.notes["modules"] = " ".join(modules)[:200_000]
+                if name.lower().endswith(".pyz") and "modules" not in item.notes:
+                    item.notes["modules"] = " ".join(unpack.pyz(body))[:200_000]
+                if not self._keep(item, folder, name, body):
+                    break
+            if item.notes.get("made_with"):
                 return "PyInstaller"
             for name, body in program.read(data).inside:
                 self._keep(item, folder, name, body)
@@ -497,7 +512,7 @@ class FileRoute:
             self._keep_all(item, folder, attachments(item.data))
             return "mail"
         if not seven:
-            if item.kind in kinds.OPENS:
+            if item.kind in kinds.OPENS or self._worth_opening(item):
                 self.case.gap(
                     say(
                         f"{item.name} was not opened: 7-Zip is missing",
@@ -507,43 +522,88 @@ class FileRoute:
                 )
             return ""
         form, listed = unpack.contents(seven, item.path, self.password)
-        if form in ("PE", "ELF", "COFF", "MachO", "Mach-O", "Ihex", "") and form != "locked":
-            return ""  # the sections of a program are not files
+        if form in (
+            "PE",
+            "ELF",
+            "COFF",
+            "MachO",
+            "Mach-O",
+            "Ihex",
+            "",
+        ):  # the sections of a program are not files
+            if item.kind in kinds.OPENS:
+                self._closed(item, step)
+            return ""
+        only = None
         if (form == "locked" or any(one.locked for one in listed)) and not self.password:
             self.case.gap(say(f"{item.name} is closed by a password: give it to me with --password",
                               f"{item.name} est fermé par un mot de passe : donnez-le-moi avec --password"), step, item.name)  # fmt: skip
             self.case.find(NOTE, "hidden", say(
                 "An archive with a password hides its content from antivirus engines",
                 "Une archive à mot de passe cache son contenu aux antivirus"), step, item.name)  # fmt: skip
-            return say("locked", "verrouillé")
-        total = sum(one.size for one in listed)
-        only = None
-        if total > unpack.MOST_BYTES or len(listed) > unpack.MOST_FILES:
-            only = [one.name for one in listed if kinds.extension(one.name) in kinds.RUNS][:2_000]
+            only = [one.name for one in listed if not one.locked]
+            if not only:
+                return say("locked", "verrouillé")
+        if sum(one.size for one in listed) > self.room or len(listed) > unpack.MOST_FILES:
+            open_ones = [one.name for one in listed if only is None or one.name in only]
+            only = [name for name in open_ones if kinds.extension(name) in kinds.RUNS][:2_000]
             self.case.gap(say(f"{item.name} is too big ({len(listed)} files): only what can run was taken out",
                               f"{item.name} est trop gros ({len(listed)} fichiers) : je n'en ai sorti que ce qui peut se lancer"), step)  # fmt: skip
+            if not only:
+                return form
         draft = folder / "out"
-        if unpack.extract(seven, item.path, draft, self.password, only):
-            for path in sorted(draft.rglob("*")):
-                if path.is_file() and not path.is_symlink():
-                    self._adopt(item, path, str(path.relative_to(draft)).replace("\\", "/"))
-        elif item.kind in kinds.OPENS:
-            self.case.gap(
-                say(f"{item.name} could not be opened", f"{item.name} n'a pas pu être ouvert"), step
+        out = unpack.extract(seven, item.path, draft, self.password, only, self.room)
+        alone = out.count == 1 and item.kind in ("gzip", "bzip2", "xz", "zstd", "archive")
+        for path in sorted(draft.rglob("*")):
+            if path.is_file() and not path.is_symlink():
+                self.room -= path.stat().st_size
+                name = str(path.relative_to(draft)).replace("\\", "/")
+                ending = kinds.extension(name)
+                if alone and ending == kinds.extension(item.name):  # setup.bat.xz holds setup.bat
+                    name = name.rpartition(".")[0] + (".tar" if ending in ("tgz", "txz", "tbz2") else "")
+                self._adopt(item, path, name)
+        if item.kind == "windows_program":
+            return (
+                form  # an installer keeps its program outside of its archive: nobody guarantees it for that
             )
+        links = sum(one.link for one in listed)
+        if out.wrong_password:
+            self._closed(
+                item, step, say("this password is not the right one", "ce mot de passe n'est pas le bon")
+            )
+        elif out.too_much:
+            self._closed(item, step, say("it becomes too big", "il devient trop gros"))
+        elif out.count < (len(only) if only else len(listed) - links) or not (out.whole or links):
+            self._closed(item, step)
         return form
+
+    def _closed(self, item: Item, step: Step, why: str = "") -> None:
+        """An archive of which a part stayed closed: nobody looked at what is there."""
+        reason = f" ({why})" if why else ""
+        self.case.gap(
+            self.case.say(
+                f"{item.name} could not be opened entirely{reason}",
+                f"{item.name} n'a pas pu être ouvert en entier{reason}",
+            ),
+            step,
+        )
 
     def _keep_all(self, parent: Item, folder: Path, parts: Iterable[tuple[str, bytes]]) -> None:
         for name, body in parts:
-            if len(self.items) > unpack.MOST_FILES:
+            if not self._keep(parent, folder, name, body):
                 return
-            self._keep(parent, folder, name, body)
 
-    def _keep(self, parent: Item, folder: Path, name: str, body: bytes) -> None:
+    def _keep(self, parent: Item, folder: Path, name: str, body: bytes) -> bool:
+        if len(self.items) > unpack.MOST_FILES or len(body) > self.room:
+            self.case.gap(self.case.say(f"{parent.name} holds too many files, or too big: the rest was not read",
+                                        f"{parent.name} contient trop de fichiers, ou trop gros : le reste n'a pas été lu"))  # fmt: skip
+            return False
+        self.room -= len(body)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{len(self.items) + 1}.part"
         path.write_bytes(body)
         self._adopt(parent, path, name)
+        return True
 
     def _adopt(self, parent: Item, path: Path, name: str) -> None:
         """Take a file in, under a name that a double click cannot start."""
@@ -620,6 +680,13 @@ class FileRoute:
         asked = self.runnable[:60] or self.items[:1]
         with ThreadPoolExecutor(8) as pool:
             shares = list(pool.map(lambda item: registry_share(self.web, item.sha256), asked))
+        silent = shares.count(None)
+        if silent == len(asked):
+            self.case.fail(step, say("no answer", "pas de réponse"))
+            return
+        if silent:
+            self.case.gap(say(f"Team Cymru did not answer for {silent} file(s)",
+                              f"Team Cymru n'a pas répondu pour {silent} fichier(s)"), step)  # fmt: skip
         known = [(item, share) for item, share in zip(asked, shares, strict=True) if share]
         for item, share in known:
             weight = PROOF if share >= 40 else SERIOUS if share >= 20 else NOTE
@@ -639,10 +706,11 @@ class FileRoute:
         if not any(answers):
             self.case.fail(step, say("no answer", "pas de réponse"))
             return
-        lines, unknown = [], 0
+        lines, unknown, silent = [], 0, 0
         for item, told in zip(asked, answers, strict=True):
             if not told or not told[1]:
-                unknown += 1
+                unknown += bool(told)
+                silent += not told and bool(item.size)
                 continue
             bad, count, when = told
             lines.append(f"{Path(item.name).name} : {bad}/{count} ({when})")
@@ -654,6 +722,9 @@ class FileRoute:
                                f"{bad} antivirus sur {count} le signale(nt)"), step, item.name)  # fmt: skip
         if unknown:
             lines.append(say(f"{unknown} never seen", f"{unknown} jamais vu(s)"))
+        silent += max(0, len(self.runnable) - len(asked))
+        if silent:
+            lines.append(say(f"{silent} without an answer", f"{silent} sans réponse"))
         step.result = " · ".join(lines)
 
     def _virustotal(self, step: Step) -> None:
@@ -814,11 +885,13 @@ class FileRoute:
         found_links: set[str] = set()
         spoken: dict[str, list[str]] = {}
         for item in self.items:
-            if item.kind in ("image", "sound", "video", "font", "empty") or item.name.startswith("modules/"):
+            if not item.runs and (
+                item.kind in ("image", "sound", "video", "font", "empty") or item.name.startswith("modules/")
+            ):
                 continue
             text = (
                 traces.strings(item.data)
-                if item.kind not in READABLE
+                if item.kind not in READABLE or b"\0" in item.data[:4096]
                 else rules.decode(item.data).splitlines()
             )
             seen = traces.look([*text, item.notes.get("modules", "")])
@@ -848,12 +921,16 @@ class FileRoute:
     def _scripts(self, step: Step) -> None:
         """PowerShell, batch and shell are followed line by line. For the others, GuardDog shows Claude where to read."""
         say = self.case.say
-        scripts = [item for item in self.items if item.kind == "script" and item.size < 3_000_000][:400]
+        found = [item for item in self.items if item.kind == "script"]
+        scripts = [item for item in found if item.size < 15_000_000][:2_000]
+        if len(scripts) < len(found):
+            self.case.gap(say(f"{len(found) - len(scripts)} script(s) too big or too many, not read",
+                              f"{len(found) - len(scripts)} script(s) trop gros ou en trop, pas lu(s)"), step)  # fmt: skip
         lines, texts = [], {}
         for item in scripts:
             text = rules.decode(item.data)
             language = kinds.SCRIPTS.get(kinds.extension(item.name)) or script_language(text, item.name)
-            if language in READERS and len(lines) < 12:
+            if language in READERS and len(lines) < 100:
                 report = read_script(self.case, step, text, language, item.name)
                 count = len([one for one in report.steps if not one.elsewhere]) - 1
                 lines.append(
@@ -920,9 +997,13 @@ class FileRoute:
     def _documents(self, step: Step) -> None:
         lines = []
         office = {item.number for item in self.items if item.kind == "ooxml"}
-        for item in [one for one in self.items if one.kind in DOCUMENTS][:40]:
-            if item.kind == "ole" and item.parent in office and item.name.endswith("vbaProject.bin"):
-                continue  # its macros were read with the document that holds it
+        found = [one for one in self.items if one.kind in DOCUMENTS]
+        if len(found) > 1_000:
+            self.case.gap(self.case.say(f"{len(found) - 1_000} documents were not read",
+                                        f"{len(found) - 1_000} documents n'ont pas été lus"), step)  # fmt: skip
+        for item in found[:1_000]:
+            if item.kind == "ole" and item.parent in office:
+                continue  # its macros and its objects were read with the document that holds it
             told, links = look_document(self.case, step, item)
             self.links += links
             macros = self.case.folder / "evidence" / f"macros-{item.number}.txt"

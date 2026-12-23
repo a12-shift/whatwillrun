@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import json
 import os
 import re
-import shutil
+import sys
 import tarfile
 import urllib.request
 import zipfile
@@ -18,7 +19,7 @@ from urllib.parse import quote
 
 from whatwillrun.fetch import Fetcher
 
-from .run import run
+from .run import find, run
 
 MOST = 400_000_000
 
@@ -41,7 +42,7 @@ class Got:
     flag: str = ""
     problem: str = ""
     sha256: str = ""
-    more: dict[str, str] = field(default_factory=dict)
+    lost: list[str] = field(default_factory=list)  # what could not be taken out of the archive
 
 
 def bring(web: Fetcher, registry: str, name: str, folder: Path) -> Got:
@@ -55,7 +56,7 @@ def bring(web: Fetcher, registry: str, name: str, folder: Path) -> Got:
 
 def clone(repository: str, ref: str, folder: Path, light: bool) -> str:
     """Git only copies: no hook, no filter, no submodule, no link, and none of the settings of the person."""
-    git = shutil.which("git")
+    git = find("git")
     if not git:
         return _zipball(repository, ref, folder)
     command = [git, "-c", "core.symlinks=false", "-c", "core.longpaths=true", "-c", "core.hooksPath=/dev/null",
@@ -145,6 +146,7 @@ def _pypi(web: Fetcher, name: str, folder: Path) -> Got:
     ours = sorted(
         told.get("urls") or [], key=lambda one: (one.get("packagetype") != "sdist", one.get("size", 0))
     )
+    wheels = [one for one in ours if one.get("packagetype") == "bdist_wheel"]
     if not ours:
         got.problem = "no file"
         return got
@@ -152,9 +154,24 @@ def _pypi(web: Fetcher, name: str, folder: Path) -> Got:
     got.built_in_public = any(
         one.get("provenance") for one in files if one.get("filename") == ours[0].get("filename")
     )
-    return _bring(
+    got = _bring(
         got, str(ours[0].get("url", "")), folder, str((ours[0].get("digests") or {}).get("sha256", ""))
     )
+    if wheels and ours[0] not in wheels and not got.problem:
+        # pip prefers the wheel, which is another file: nothing says that it holds the same code.
+        wheel = min(wheels, key=lambda one: _far(str(one.get("filename", ""))))
+        name, first = str(wheel.get("filename", "")), got.sha256
+        _bring(got, str(wheel.get("url", "")), folder / _safe(name), str((wheel.get("digests") or {}).get("sha256", "")))  # fmt: skip
+        if got.problem:
+            got.lost.append(f"{name} ({got.problem})")
+        got.folder, got.problem, got.sha256 = folder, "", first
+    return got
+
+
+def _far(name: str) -> tuple[bool, str]:
+    """The wheel that pip would choose here comes first: for every computer, or for this system."""
+    here = {"win32": "win", "darwin": "macosx"}.get(sys.platform, "linux")
+    return not (name.endswith("-any.whl") or here in name.rpartition("-")[2]), name
 
 
 # Extensions
@@ -282,7 +299,7 @@ def _bring(got: Got, address: str, folder: Path, sha256: str = "") -> Got:
         got.problem = "the file is not the one that the catalogue announces"
         return got
     folder.mkdir(parents=True, exist_ok=True)
-    got.problem = unpack(data, folder)
+    got.problem = unpack(data, folder, got.lost)
     got.folder = folder
     return got
 
@@ -301,8 +318,34 @@ def download(address: str) -> tuple[bytes, str]:
     return (b"", "too big") if len(data) > MOST else (data, "")
 
 
-def unpack(data: bytes, folder: Path) -> str:
-    """Zip (also behind the header of a Chrome extension) and tar. Names that leave the folder are refused."""
+def _safe(name: str) -> str:
+    """A name that Windows accepts. "a.js:x" would be written behind a.js, where nobody looks, and "nul.js" nowhere."""
+    parts = []
+    for part in name.replace("\\", "/").split("/"):
+        part = re.sub(r'[<>:"|?*\x00-\x1f]', "_", part)
+        if part not in (".", ".."):
+            part = re.sub(r"[ .]+$", lambda end: "_" * len(end[0]), part)
+        parts.append(f"_{part}" if re.match(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\.|$)", part) else part)
+    return "/".join(parts)
+
+
+def unpack(data: bytes, folder: Path, lost: list[str] | None = None) -> str:
+    """Zip (also behind the header of a Chrome extension) and tar. Names that leave the folder are refused.
+
+    `lost` receives the names of what could not be taken out.
+    """
+    lost = [] if lost is None else lost
+    met: set[str] = set()
+
+    def place(name: str) -> str:
+        """Two names that only differ by their capitals are one file on Windows: the second would hide the first."""
+        safe = _safe(name)
+        while safe.lower() in met:
+            head, slash, tail = safe.rpartition("/")
+            safe = f"{head}{slash}other-{tail}"
+        met.add(safe.lower())
+        return safe
+
     if data[:4] == b"Cr24":
         data = data[12 + int.from_bytes(data[8:12], "little") :]
     try:
@@ -310,7 +353,10 @@ def unpack(data: bytes, folder: Path) -> str:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 if sum(one.file_size for one in archive.infolist()) > 3 * MOST:
                     return "too big"
-                archive.extractall(folder)
+                for held in archive.infolist():
+                    if not held.is_dir():
+                        held.filename = place(held.filename)
+                        archive.extract(held, folder)
         else:
             with tarfile.open(fileobj=io.BytesIO(data)) as archive:
                 total = 0
@@ -319,10 +365,26 @@ def unpack(data: bytes, folder: Path) -> str:
                     if total > 3 * MOST:
                         return "too big"
                     if one.isfile():
-                        archive.extract(one, folder, filter="data")
+                        archive.extract(one.replace(name=place(one.name), deep=False), folder, filter="data")
+                    elif not one.isdir():
+                        total += _follow(archive, one, folder / place(one.name), folder, lost)
     except (OSError, ValueError, zipfile.BadZipFile, tarfile.TarError, RuntimeError) as error:
         return f"{type(error).__name__}: {error}"[:160]
     return ""
+
+
+def _follow(archive: tarfile.TarFile, link: tarfile.TarInfo, to: Path, folder: Path, lost: list[str]) -> int:
+    """pip and npm follow the links of an archive: the file that they reach is written in their place."""
+    body = None
+    with contextlib.suppress(KeyError, tarfile.TarError, RecursionError):
+        body = archive.extractfile(link)
+    if body is None or not to.resolve().is_relative_to(folder.resolve()):
+        lost.append(f"{link.name} -> {link.linkname}")
+        return 0
+    to.parent.mkdir(parents=True, exist_ok=True)
+    data = body.read(MOST)
+    to.write_bytes(data)
+    return len(data)
 
 
 def post(address: str, question: dict[str, Any]) -> tuple[dict[str, Any], str]:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import UTC, date, datetime
@@ -16,12 +15,11 @@ from whatwillrun.fetch import Fetcher
 from whatwillrun.github import Origin
 from whatwillrun.render import to_json
 
-from . import registries, rules, startup, system, traces, unpack
+from . import history, kinds, registries, rules, startup, system, traces, unpack
 from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import Target, chain, weigh
 from .files import FileRoute
 from .registries import Got
-from .run import run
 from .sources import github_of
 from .unpack import Item
 
@@ -37,10 +35,14 @@ PROGRAMS = (
     "help",
     "wasm",
 )
-TEXT = 3_000_000
+TEXT = 15_000_000
+_OWN_FOLDERS = ("node_modules", ".venv", "venv", "target", "__pycache__")  # made by the tools of the person
 _ASIDE = re.compile(
     r"(?i)(^|/)(tests?|__tests__|spec|fixtures?|testdata|examples?|docs?|bench|benchmarks?|locales?|i18n)/|\.(md|mdx|rst|txt|map|lock|yar|yara|sum)$"
 )
+# Commands that bring something, hide what they do, or carry their own code.
+_FOLLOWED = re.compile(r"(?i)https?://|\biex\b|\birm\b|\biwr\b|-enc|base64|\beval\b|certutil|mshta|\bcurl\b|\bwget\b|\\\\\w|"
+                       r"\b(powershell|pwsh)\b|\bcmd(\.exe)?\s+/|\b(node|bun|deno|python3?|py|perl|ruby|php|(ba|z)?sh)\s+(-\w+\s+)*(-[a-z]*[ecrp]|--eval|--print|eval)\s")  # fmt: skip
 _FR = {"install": "à l'installation", "open": "à l'ouverture du dossier", "session": "à chaque session", "load": "dès que Claude charge la skill",
        "build": "à la compilation"}  # fmt: skip
 _EN = {"install": "during the installation", "open": "when the folder is opened", "session": "in each session",
@@ -53,6 +55,7 @@ class ProjectRoute(FileRoute):
         self.github = github_of(self.web)
         self.got = Got()
         self.texts: dict[str, str] = {}
+        self.direct: dict[str, str] = {}  # the same, without what its own archives hold
         self.starts: list[startup.Start] = []
         self.first: set[str] = set()  # files that run during the installation
         self.repository = ""
@@ -136,7 +139,7 @@ class ProjectRoute(FileRoute):
                 say("What was removed from it?", "Qu'est-ce qui en a été retiré ?"),
                 "git log",
             )
-        if any(path.endswith("manifest.json") for path in self.texts) and self._extension():
+        if self._extension():
             plan("rights", "read", say("What is it allowed to do in the browser?", "Qu'a-t-il le droit de faire dans le navigateur ?"),
                  "manifest.json")  # fmt: skip
         if self.runnable:
@@ -182,16 +185,23 @@ class ProjectRoute(FileRoute):
                     say("What is their code able to do?", "De quoi leur code est-il capable ?"),
                     "capa",
                 )
+        # What runs during the installation is weighed more than the rest: every other step needs to know it.
+        self.starts = [one for one in startup.starts(self.direct, target.kind == "package")
+                       if one.when == "install" or not _ASIDE.search(one.place.rpartition("/")[0] + "/")]  # fmt: skip
+        self.first = startup.run_at_install([one for one in self.starts if one.when != "build"], self.direct)
         with ThreadPoolExecutor(8) as pool:
+            sure = pool.submit(self._do, step, self._signed) if (step := self.case.step("signed")) else None
             jobs = [
                 pool.submit(self._do, step, work) for id, work in (
                     ("what", self._what), ("maker", self._maker), ("listed", self._listed), ("carried", self._carried),
                     ("antivirus", self._antivirus), ("yara", self._yara), ("hidden", self._hidden), ("traces", self._traces),
                     ("readme", self._readme), ("released", self._released), ("history", self._history), ("rights", self._rights),
-                    ("signed", self._signed), ("cymru", self._cymru), ("filescan", self._filescan), ("virustotal", self._virustotal),
-                    ("abilities", self._abilities),
+                    ("cymru", self._cymru), ("filescan", self._filescan), ("virustotal", self._virustotal),
                 ) if (step := self.case.step(id))
             ]  # fmt: skip
+            able = self.case.step("abilities")
+            if sure and able:
+                jobs.append(pool.submit(self._after, [sure], able, self._abilities))
             self._do(alone, self._starts)
             self._do(code, self._code)
             for job in jobs:
@@ -225,6 +235,7 @@ class ProjectRoute(FileRoute):
             ),
             "Claude",
         ).state = YOURS
+        self.case.contacted(self.web)
         self._keep_reading()
         self.case.keep("links.txt", "\n".join(dict.fromkeys(self.links)))
         unknown = [
@@ -241,20 +252,21 @@ class ProjectRoute(FileRoute):
         if target.kind == "folder":
             step.by = say("This folder", "Ce dossier")
             folder = Path(target.value)
-            told = run(
-                [shutil.which("git") or "git", "-C", str(folder), "remote", "get-url", "origin"],
-                10,
-                more=registries.QUIET,
-            ).text
-            self.repository = registries._github(told.strip())
+            settings = history.settings(folder)
+            origin = re.search(r'(?s)\[remote "origin"\][^\[]*?\burl\s*=\s*(\S+)', settings)
+            self.repository = registries._github(origin[1]) if origin else ""
+            for name in history.programs(folder, settings):
+                self.case.gap(say(f"Its .git folder names a program that git would start here: {name}",
+                                  f"Son dossier .git nomme un programme que git lancerait ici : {name}"), step)  # fmt: skip
         elif target.kind == "repository":
             self.repository, ref, part = _where(target.value)
             told, _ = self.github._json(f"/repos/{self.repository}")
             light = int(told.get("size") or 0) > HEAVY
             problem = registries.clone(self.repository, ref, folder, light)
             if problem:
-                self.case.fail(step, problem)
-                self.case.gap(say(f"The copy failed: {problem}", f"La copie a échoué : {problem}"), step)
+                self.case.fail(
+                    step, problem, say(f"The copy failed: {problem}", f"La copie a échoué : {problem}")
+                )
                 return
             if light:
                 self.case.gap(
@@ -280,28 +292,35 @@ class ProjectRoute(FileRoute):
                 reason = {"http_404": say("not in the catalogue, or removed from it", "absent du catalogue, ou retiré"),
                           "not_served": say("the store does not give it to a recent Chrome", "la boutique ne le donne plus à un Chrome récent")}.get(
                               self.got.problem, self.got.problem)  # fmt: skip
-                self.case.fail(step, reason)
-                self.case.gap(say(f"No copy: {reason}", f"Pas de copie : {reason}"), step)
+                self.case.fail(step, reason, say(f"No copy: {reason}", f"Pas de copie : {reason}"))
                 return
+            if self.got.lost:
+                self.case.gap(say(f"{len(self.got.lost)} file(s) could not be taken out: {', '.join(self.got.lost[:3])}",
+                                  f"{len(self.got.lost)} fichier(s) n'ont pas pu être sortis : {', '.join(self.got.lost[:3])}"), step)  # fmt: skip
         self._gather(folder / part if part else folder, target, step)
 
     def _gather(self, folder: Path, target: Target, step: Step) -> None:
         say = self.case.say
         self.items = [Item(1, target.name, "folder", 0, "", str(folder))]
-        paths = []
+        paths, left = [], dict.fromkeys(_OWN_FOLDERS, 0)
         for path in sorted(folder.rglob("*")):
             inside = path.relative_to(folder).parts
-            if ".git" in inside or path.is_symlink() or not path.is_file():
+            if not path.is_file() and not path.is_symlink():
                 continue
-            if target.kind == "folder" and inside[0] in (
-                "node_modules",
-                ".venv",
-                "venv",
-                "target",
-                "__pycache__",
-            ):
-                continue
-            paths.append(path)
+            if inside[0] == ".git" and target.kind != "package":
+                continue  # its settings and its history have their own steps
+            if target.kind == "folder" and len(inside) > 1 and inside[0] in left:
+                left[inside[0]] += 1
+            elif path.is_symlink():
+                if not path.resolve().is_relative_to(folder.resolve()):
+                    self.case.gap(say(f"{inside[-1]} points outside of the project, not followed",
+                                      f"{inside[-1]} pointe hors du projet, pas suivi"), step)  # fmt: skip
+            else:
+                paths.append(path)
+        for name, count in left.items():
+            if count:
+                self.case.gap(say(f"The folder {name} was not read ({count} file(s))",
+                                  f"Le dossier {name} n'a pas été lu ({count} fichier(s))"), step)  # fmt: skip
         if not paths:
             self.items = []
             self.case.gap(say("There is nothing in it", "Il n'y a rien dedans"), step)
@@ -321,22 +340,29 @@ class ProjectRoute(FileRoute):
                 lambda one: unpack.describe(one[0], one[1], one[2], 1, 1),
                 zip(range(2, len(paths) + 2), paths, names, strict=True),
             )
-        for item in list(self.items[1:]):
-            if (
-                item.kind in ("zip", "7z", "rar", "cab", "gzip", "xz", "tar", "iso", "extension", "vsix")
-                and item.size > 0
-            ):
+        waiting = [item for item in self.items[1:] if self._holds(item)]
+        while waiting:
+            item, before = waiting.pop(0), len(self.items)
+            if item.depth >= unpack.DEEPEST or before > unpack.MOST_FILES:
+                self._closed(item, step, say("too many levels or files", "trop de niveaux ou de fichiers"))
+                continue
+            try:
                 self._open_one(item, self._seven(), step)
+            except Exception as error:  # a damaged archive must not hide the next ones
+                self._closed(item, step, type(error).__name__)
+            waiting += [one for one in self.items[before:] if self._holds(one)]
+        long = []
         for item in self.items[1:]:
-            if item.size < TEXT and item.kind in (
-                "text",
-                "script",
-                "web_page",
-                "svg",
-                "web_shortcut",
-                "mail",
-            ):
+            if item.kind in ("text", "script", "web_page", "svg", "web_shortcut", "mail"):
+                if item.size >= TEXT:
+                    long.append(item.name)
+                    continue
                 self.texts[item.name] = rules.decode(item.data)
+                if item.depth <= 1:
+                    self.direct[item.name] = self.texts[item.name]
+        if long:
+            self.case.gap(say(f"{len(long)} text(s) too big to be read: {', '.join(long[:3])}",
+                              f"{len(long)} texte(s) trop gros pour être lu(s) : {', '.join(long[:3])}"), step)  # fmt: skip
         total = sum(item.size for item in self.items if item.depth <= 1)
         step.result = say(
             f"{len(paths)} file(s), {rules.size(total, 'en')}",
@@ -348,6 +374,13 @@ class ProjectRoute(FileRoute):
                 f", dont {len(self.runnable)} programme(s) tout prêt(s)",
             )
         self._show_items()
+
+    def _holds(self, item: Item) -> bool:
+        return item.size > 0 and item.kind in kinds.OPENS - {"help", "msi", "installer"}
+
+    def _adopt(self, parent: Item, path: Path, name: str) -> None:
+        """In a project, a file keeps the name of its archive: it must not take the place of another one."""
+        super()._adopt(parent, path, f"{parent.name}/{name}")
 
     def _show_items(self) -> None:
         """A project may hold thousands of files: the case keeps the programs and the ones to read."""
@@ -366,7 +399,7 @@ class ProjectRoute(FileRoute):
     # Identify
 
     def _what(self, step: Step) -> None:
-        say, names = self.case.say, {path.lower(): path for path in self.texts}
+        say, names = self.case.say, {path.lower(): path for path in self.direct}
         kinds = []
         if any(re.search(r"(^|/)\.claude-plugin/plugin\.json$", path) for path in names):
             kinds.append(say("Claude Code plugin", "plugin Claude Code"))
@@ -374,7 +407,7 @@ class ProjectRoute(FileRoute):
             count = sum(path.endswith("skill.md") for path in names)
             kinds.append(say(f"{count} skill(s)", f"{count} skill(s)"))
         manifest = self._extension()
-        package = startup._json(self.texts.get(self._nearest("package.json"), ""))
+        package = startup._json(self.direct.get(self._nearest("package.json"), ""))
         if manifest:
             kinds.append(say("browser extension", "extension de navigateur"))
         elif "vscode" in (package.get("engines") or {}):
@@ -389,8 +422,8 @@ class ProjectRoute(FileRoute):
             kinds.append(say("Go program", "programme Go"))
         if any(path.endswith((".sln", ".csproj", ".vcxproj")) for path in names):
             kinds.append(say("Visual Studio project", "projet Visual Studio"))
-        if any("modelcontextprotocol" in self.texts[path] or re.search(r"\bfastmcp\b|\bmcp\.server\b", self.texts[path])
-               for path in self.texts if path.endswith((".json", ".toml", ".py", ".ts", ".js"))):  # fmt: skip
+        if any("modelcontextprotocol" in self.direct[path] or re.search(r"\bfastmcp\b|\bmcp\.server\b", self.direct[path])
+               for path in self.direct if path.endswith((".json", ".toml", ".py", ".ts", ".js"))):  # fmt: skip
             kinds.append(say("MCP server", "serveur MCP"))
         about = self.got.version or str(package.get("version") or "")
         step.result = ", ".join(kinds) or say("source code", "code source")
@@ -400,15 +433,15 @@ class ProjectRoute(FileRoute):
     def _nearest(self, name: str) -> str:
         found = [
             path
-            for path in self.texts
+            for path in self.direct
             if path.lower().rpartition("/")[2] == name.lower()
             and not _ASIDE.search(path.lower().rpartition("/")[0] + "/")
         ]
         return min(found, key=lambda path: path.count("/"), default="")
 
     def _extension(self) -> dict[str, Any]:
-        for path in sorted((path for path in self.texts if path.endswith("manifest.json")), key=len):
-            told = startup._json(self.texts[path])
+        for path in sorted((path for path in self.direct if path.endswith("manifest.json")), key=len):
+            told = startup._json(self.direct[path])
             if isinstance(told.get("manifest_version"), int):
                 return told
         return {}
@@ -509,17 +542,26 @@ class ProjectRoute(FileRoute):
 
     def _carried(self, step: Step) -> None:
         say = self.case.say
-        exact, loose = startup.dependencies(self.texts)
-        with ThreadPoolExecutor(8) as pool:
-            latest = list(pool.map(self._latest, sorted(loose)[:60]))
-        missing = [
-            name for (_, name), version in zip(sorted(loose)[:60], latest, strict=False) if version == "404"
-        ]
+        exact, loose = startup.dependencies(self.direct)
+        away = startup.brought_from_elsewhere(self.direct)
+        if away:
+            self.case.gap(say(f"It brings {len(away)} package(s) from an address, outside of the catalogues: {', '.join(away[:3])}",
+                              f"Il amène {len(away)} paquet(s) depuis une adresse, hors des catalogues : {', '.join(away[:3])}"), step)  # fmt: skip
+        asked = sorted(loose)[:300]
+        with ThreadPoolExecutor(16) as pool:
+            latest = dict(zip(asked, pool.map(self._latest, asked), strict=True))
+        missing = [name for (_, name), version in latest.items() if version == "404"]
         exact |= {
             (system, name, version)
-            for (system, name), version in zip(sorted(loose)[:60], latest, strict=False)
+            for (system, name), version in latest.items()
             if version not in ("", "404")
         }
+        silent = [name for (_, name), version in latest.items() if not version] + [
+            n for _, n in sorted(loose)[300:]
+        ]
+        if silent:
+            self.case.gap(say(f"{len(silent)} package(s) that it brings could not be checked: {', '.join(silent[:3])}",
+                              f"{len(silent)} paquet(s) qu'il amène n'ont pas pu être contrôlé(s) : {', '.join(silent[:3])}"), step)  # fmt: skip
         for name in missing[:5]:
             self.case.find(
                 NOTE,
@@ -531,17 +573,22 @@ class ProjectRoute(FileRoute):
                 step,
             )
         if not exact:
-            step.result = say("it brings nothing", "il n'amène rien")
+            step.result = (
+                say("not checked", "pas contrôlé")
+                if away or silent
+                else say("it brings nothing", "il n'amène rien")
+            )
             return
-        asked, bad, weak = sorted(exact), [], 0
-        for start in range(0, len(asked), 1000):
-            part = asked[start : start + 1000]
+        known, bad, weak = sorted(exact), [], 0
+        for start in range(0, len(known), 1000):
+            part = known[start : start + 1000]
             told, problem = registries.post("https://api.osv.dev/v1/querybatch", {
                 "queries": [{"package": {"ecosystem": s, "name": n}, "version": v} for s, n, v in part]})  # fmt: skip
             if problem:
-                self.case.fail(step, problem)
-                self.case.gap(
-                    say("The dependencies were not checked", "Les dépendances n'ont pas été contrôlées"), step
+                self.case.fail(
+                    step,
+                    problem,
+                    say("The dependencies were not checked", "Les dépendances n'ont pas été contrôlées"),
                 )
                 return
             for (_, name, version), answer in zip(part, told.get("results") or (), strict=False):
@@ -551,7 +598,7 @@ class ProjectRoute(FileRoute):
         for name, version, id in bad:
             self.case.find(PROOF, "reputation", say(f"It brings {name} {version}, registered as malicious ({id})",
                            f"Il amène {name} {version}, enregistré comme malveillant ({id})"), step)  # fmt: skip
-        step.result = say(f"{len(asked)} package(s), none is malicious", f"{len(asked)} paquet(s), aucun malveillant") if not bad else ", ".join(
+        step.result = say(f"{len(known)} package(s), none is malicious", f"{len(known)} paquet(s), aucun malveillant") if not bad else ", ".join(
             name for name, *_ in bad)  # fmt: skip
         if weak and not bad:
             step.result += say(f", {weak} with a known hole", f", {weak} avec une faille connue")
@@ -585,20 +632,13 @@ class ProjectRoute(FileRoute):
 
     def _starts(self, step: Step) -> None:
         say = self.case.say
-        self.starts = [
-            one for one in startup.starts(self.texts) if not _ASIDE.search(one.place.rpartition("/")[0] + "/")
-        ]
-        self.first = startup.run_at_install([one for one in self.starts if one.when != "build"], self.texts)
         when = _FR if self.case.lang == "fr" else _EN
         for one in self.starts:
             if one.command == "setup.py":
                 continue
             self._read_later(one.place, f"{when[one.when]} : {one.command}"[:300])
             # A command that brings something from the internet, or hides what it does, is followed like any other.
-            if re.search(
-                r"(?i)https?://|\biex\b|\birm\b|-enc|base64|frombase64|\beval\b|certutil|mshta|\bcurl\b|\bwget\b",
-                one.command,
-            ):
+            if _FOLLOWED.search(one.command):
                 command = re.sub(r"^[\w -]+: ", "", one.command)
                 report = chain(self.web).follow(
                     reader.Target("command", command, reader.guess_language(command))
@@ -607,6 +647,9 @@ class ProjectRoute(FileRoute):
                 if one.when in ("load", "build", "open"):
                     self.case.find(SERIOUS, "starts", say(f"It brings something from the internet {when[one.when]}: {one.command[:120]}",
                                    f"Va chercher quelque chose sur internet {when[one.when]} : {one.command[:120]}"), step, one.place)  # fmt: skip
+        for one in startup.lost(self.starts, self.direct):
+            self.case.gap(say(f"{one.place} starts a file that is not in it: {one.command[:120]}",
+                              f"{one.place} lance un fichier qui n'y est pas : {one.command[:120]}"), step, one.place)  # fmt: skip
         for path in self.first:
             self._read_later(path, when["install"])
         self.case.keep(
@@ -676,7 +719,12 @@ class ProjectRoute(FileRoute):
             self.case.skip(step, say("rules not installed", "règles non installées"))
             return
         found, late = rules.guarddog(
-            path, {name: text for name, text in self.texts.items() if not _ASIDE.search(name)}
+            path,
+            {
+                name: text
+                for name, text in self.texts.items()
+                if name in self.first or not _ASIDE.search(name)
+            },
         )
         for name in late:
             self.case.gap(say(f"{name}: too slow to compare", f"{name} : comparaison trop lente"), step)
@@ -699,7 +747,7 @@ class ProjectRoute(FileRoute):
         say = self.case.say
         everything, links = {}, set()
         for name, text in self.texts.items():
-            if _ASIDE.search(name) or name.endswith(".json"):
+            if name not in self.first and (_ASIDE.search(name) or name.endswith(".json")):
                 continue
             lines = text.splitlines()
             links.update(traces.addresses(lines)[:100])
@@ -708,7 +756,10 @@ class ProjectRoute(FileRoute):
                 everything[name] = [asdict(one) for one in seen]
                 for one in seen:
                     self._read_later(name, f"{one.name} : {one.text[:120]}")
-        for item in self.runnable[:40]:
+        if len(self.runnable) > 200:
+            self.case.gap(say(f"{len(self.runnable) - 200} programs were not read",
+                              f"{len(self.runnable) - 200} programmes n'ont pas été lus"), step)  # fmt: skip
+        for item in self.runnable[:200]:
             seen = traces.look(traces.strings(item.data))
             if seen:
                 everything[item.name] = [asdict(one) for one in seen]
@@ -727,6 +778,14 @@ class ProjectRoute(FileRoute):
             self._read_later(item.name, "YARA")
         return SERIOUS if score >= 75 and not _ASIDE.search(item.name) else NOTE
 
+    def _github_is_silent(self) -> str:
+        """Why GitHub does not answer, or nothing when it does."""
+        problem = self.github._json(f"/repos/{self.repository}")[1]
+        if problem == "limited":
+            return self.case.say("its limit of questions is reached: set GITHUB_TOKEN, or try again in an hour",
+                                 "sa limite de questions est atteinte : définissez GITHUB_TOKEN, ou réessayez dans une heure")  # fmt: skip
+        return "" if problem in ("", "http_404") else self.case.say("no answer", "pas de réponse")
+
     def _readme(self, step: Step) -> None:
         report = chain(self.web).follow(reader.parse(self.repository))
         self.case.keep("whatwillrun.json", to_json(report))
@@ -734,6 +793,9 @@ class ProjectRoute(FileRoute):
             gap for gap in report.gaps if gap.reason != "nothing_to_follow"
         ]  # a README without a command
         weigh(self.case, step, report, self.repository)
+        if silent := self._github_is_silent():
+            self.case.fail(step, silent)
+            return
         commands = [one for one in report.steps if one.kind in ("command", "script") and not one.elsewhere]
         programs = [one for one in report.steps if one.kind in ("program", "archive") and not one.elsewhere]
         good = sum(one.verified for one in programs)
@@ -741,22 +803,14 @@ class ProjectRoute(FileRoute):
                                     f"{len(commands)} commande(s) et script(s), {len(programs)} programme(s) dont {good} reconnu(s)")  # fmt: skip
 
     def _history(self, step: Step) -> None:
-        say, folder = self.case.say, self.items[0].path
-        git = [
-            shutil.which("git") or "git",
-            "-C",
-            folder,
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.quotepath=false",
-        ]
-        dates = run([*git, "log", "--format=%as", "HEAD"], 30, more=registries.QUIET).text.split()
-        removed = run(
-            [*git, "log", "--diff-filter=D", "--name-only", "--format=@%h %as", "HEAD"],
-            40,
-            more=registries.QUIET,
-        ).text
+        say = self.case.say
+        ask, problem = history.reader(Path(self.items[0].path), self.case.folder / "files" / "history.git")
+        if not ask:
+            self.case.skip(step, say("not read", "pas lu"))
+            self.case.gap(say(f"Its history was not read ({problem})", f"Son historique n'a pas été lu ({problem})"), step)  # fmt: skip
+            return
+        dates = ask(["--format=%as"], 30).text.split()
+        removed = ask(["--diff-filter=D", "--name-only", "--format=@%h %as"], 40).text
         commit, programs = "", []
         for line in removed.splitlines():
             if line.startswith("@"):
@@ -764,11 +818,7 @@ class ProjectRoute(FileRoute):
             elif re.search(r"(?i)\.(exe|dll|msi|scr|sys|jar|ps1|bat|vbs)$", line):
                 programs.append(f"{commit} {line}")
         shape = r"discord(app)?\.com/api/webhooks|api\.telegram\.org/bot|Add-MpPreference|Set-MpPreference|FromBase64String|stratum\+tcp"
-        told = run(
-            [*git, "log", "-i", "-E", f"-G{shape}", "--format=@%h %as %s", "--name-only", "HEAD"],
-            60,
-            more=registries.QUIET,
-        )
+        told = ask(["-i", "-E", f"-G{shape}", "--format=@%h %as %s", "--name-only"], 60)
         now = "\n".join(self.texts.values())
         rows = told.text.splitlines()
         self.case.keep("history.txt", "\n".join([*programs, "", *rows]))
@@ -814,6 +864,9 @@ class ProjectRoute(FileRoute):
     def _released(self, step: Step) -> None:
         say = self.case.say
         files = self.github.published(self.repository)
+        if not files and (silent := self._github_is_silent()):
+            self.case.fail(step, silent)
+            return
         if not files:
             step.result = say("no program in the last release", "aucun programme dans la dernière version")
             return

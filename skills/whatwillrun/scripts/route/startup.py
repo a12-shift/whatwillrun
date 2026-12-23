@@ -7,6 +7,7 @@ import re
 import tomllib
 import unicodedata
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
@@ -24,14 +25,18 @@ class Start:
 # What starts by itself
 
 
-def starts(files: dict[str, str]) -> list[Start]:
-    """`files`: path -> text, of the whole project."""
+def starts(files: dict[str, str], published: bool = False) -> list[Start]:
+    """`files`: path -> text, of the whole project.
+
+    `published`: a package of the catalogue, for which npm does not run "prepare".
+    """
     found: list[Start] = []
     for path, text in files.items():
         name = PurePosixPath(path).name.lower()
         for shape, reader in _READERS:
             if re.search(shape, path.lower()):
-                found += [Start(when, path, command[:300]) for when, command in reader(text)]
+                told = _package(text, published) if reader is _package else reader(text)
+                found += [Start(when, path, command[:300]) for when, command in told]
         if name == "setup.py":
             found.append(Start("install", path, "setup.py"))
         if name.endswith(".pth"):
@@ -43,12 +48,20 @@ def starts(files: dict[str, str]) -> list[Start]:
     return list(dict.fromkeys(found))
 
 
-def _package(text: str) -> Iterator[tuple[str, str]]:
+def _package(text: str, published: bool = False) -> Iterator[tuple[str, str]]:
     told = _json(text)
-    for name in ("preinstall", "install", "postinstall", "prepare"):
-        command = (told.get("scripts") or {}).get(name)
-        if isinstance(command, str):
-            yield "install", f"{name}: {command}"
+    scripts = told.get("scripts") if isinstance(told.get("scripts"), dict) else {}
+    waiting, seen = ["preinstall", "install", "postinstall", *([] if published else ["prepare"])], set()
+    while waiting:  # "postinstall: npm run setup" runs what the script "setup" says
+        name = waiting.pop(0)
+        command = scripts.get(name)
+        if name in seen or not isinstance(command, str):
+            continue
+        seen.add(name)
+        yield "install", f"{name}: {command}"
+        waiting += re.findall(
+            r"\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?(?:-\S+\s+)*([\w:.-]+)", command
+        )
     for event in told.get("activationEvents") or ():
         if event in ("*", "onStartupFinished"):
             yield "open", f"activationEvents: {event}"
@@ -102,7 +115,7 @@ def _skill(text: str) -> Iterator[tuple[str, str]]:
     for match in re.finditer(r"(?m)(?:^|\s)!`([^`\n]+)`", text):
         yield "load", match[1]
     head = re.match(r"---\n(.*?)\n---", text.replace("\r\n", "\n"), re.DOTALL)
-    for match in re.finditer(r"(?m)^\s+(?:- )?command:\s*(.+)$", head[1] if head else ""):
+    for match in re.finditer(r"(?m)^[ \t]+(?:- )?command:\s*(.+)$", head[1] if head else ""):
         yield "session", match[1]
 
 
@@ -128,22 +141,52 @@ _READERS = (
 )  # fmt: skip
 
 
+_RUNNERS = r"(?:node|nodejs|python3?|py|bash|sh|ts-node|tsx|bun|deno run|ruby|perl)"
+_ENDINGS = ("", ".js", ".cjs", ".mjs", ".py", "/index.js", "/index.cjs", "/index.mjs")
+
+
 def run_at_install(starts: list[Start], files: dict[str, str]) -> set[str]:
     """The files that these commands start: the first ones to read."""
-    found = set()
-    for start in starts:
-        if start.when == "build":
+    return {path for start in starts for path in _started(start, files) if path}
+
+
+def lost(starts: list[Start], files: dict[str, str]) -> list[Start]:
+    """Commands of an installation that start a file which is not in the project: nobody can read it."""
+    return [start for start in starts if start.when == "install" and "" in _started(start, files)]
+
+
+def _started(start: Start, files: dict[str, str]) -> list[str]:
+    """The files that a command starts, and "" for each one that is not there."""
+    if start.when == "build":
+        return []
+    folder = PurePosixPath(start.place).parent
+    found = [start.place] if start.command == "setup.py" or start.place.endswith(".pth") else []
+    told = start.command.replace("\\", "/")
+    words = re.findall(r"[\w./${}-]+\.(?:js|cjs|mjs|ts|py|sh|ps1|bat|cmd|rb)\b", told)
+    # "node scripts/install" starts scripts/install.js
+    called = re.findall(rf"(?:^|[\s;&|:]){_RUNNERS}\s+([\w./${{}}-]+)(?=\s|$|[;&|])", told)
+    for word in dict.fromkeys(words + called):
+        if word.startswith("-"):
             continue
-        folder = PurePosixPath(start.place).parent
-        if start.command == "setup.py" or start.place.endswith(".pth"):
-            found.add(start.place)
-        for word in re.findall(r"[\w./${}\\-]+\.(?:js|cjs|mjs|ts|py|sh|ps1|bat|cmd|rb)\b", start.command):
-            word = re.sub(r"^(\$\{?\w+\}?/)?(\./)?", "", word.replace("\\", "/"))
-            for path in (str(folder / word), str(folder.parent / word), word):
-                if path in files:
-                    found.add(path)
-                    break
+        short = re.sub(r"^(\$\{?\w+\}?/)?(\./)?", "", word)
+        places = [str(folder / short), str(folder.parent / short), short]
+        path = next(
+            (one for place in places for end in _ENDINGS if (one := _plain(place + end)) in files), ""
+        )
+        if path or word in called:
+            found.append(path)
     return found
+
+
+def _plain(path: str) -> str:
+    """lib/../a.js is a.js."""
+    parts: list[str] = []
+    for part in path.split("/"):
+        if part == ".." and parts:
+            parts.pop()
+        elif part not in ("", ".", ".."):
+            parts.append(part)
+    return "/".join(parts)
 
 
 # What is written for an AI
@@ -196,7 +239,8 @@ def hidden(files: dict[str, str]) -> list[Hidden]:
                     Hidden("backwards", path, _line(text, match.start()), _around(text, match.start()))
                 )
         if path.lower().endswith((".md", ".mdx", ".html")):
-            for match in re.finditer(r"<!--(.*?)-->", text, re.DOTALL):
+            closed = text[: text.rfind("-->") + 3]  # thousands of comments that never end would take minutes
+            for match in re.finditer(r"<!--(.*?)-->", closed, re.DOTALL):
                 if _ORDERS.search(match[1]) or re.search(
                     r"(?i)\b(curl|iwr|powershell|bash|npx|sh -c)\b.{0,80}https?://", match[1]
                 ):
@@ -268,7 +312,9 @@ def dependencies(files: dict[str, str]) -> tuple[set[tuple[str, str, str]], set[
             for match in re.finditer(r'\[\[package\]\]\s*\nname = "([^"]+)"\s*\nversion = "([^"]+)"', text):
                 exact.add((system, match[1], match[2]))
         elif re.fullmatch(r"requirements[\w.-]*\.txt", name):
-            for match in re.finditer(r"(?m)^\s*([A-Za-z][\w.-]*)(?:\[[^\]]*\])?\s*(?:==\s*([\w.]+))?", text):
+            for match in re.finditer(
+                r"(?m)^[ \t]*([A-Za-z][\w.-]*)(?:\[[^\]]*\])?\s*(?:==\s*([\w.]+))?", text
+            ):
                 if match[2]:
                     exact.add(("PyPI", match[1], match[2]))
                 else:
@@ -282,8 +328,10 @@ def dependencies(files: dict[str, str]) -> tuple[set[tuple[str, str, str]], set[
             "pnpm-lock.yaml",
             "npm-shrinkwrap.json",
         }:
-            wanted = _json(text).get("dependencies")
-            for package, version in wanted.items() if isinstance(wanted, dict) else ():
+            told = _json(text)
+            wanted = [one for name in ("dependencies", "optionalDependencies") if isinstance(told.get(name), dict)
+                      for one in told[name].items()]  # fmt: skip
+            for package, version in wanted:
                 if isinstance(version, str) and not re.match(
                     r"(workspace|file|link|git|https?|github|catalog|npm):", version
                 ):
@@ -303,6 +351,38 @@ def dependencies(files: dict[str, str]) -> tuple[set[tuple[str, str, str]], set[
 
 
 # A name that takes another one's place
+
+
+def brought_from_elsewhere(files: dict[str, str]) -> list[str]:
+    """What an installation takes at an address, and not in the catalogue: no register can say anything of it."""
+    found = []
+    for path, text in files.items():
+        name = PurePosixPath(path).name.lower()
+        if "node_modules/" in path or re.search(r"(^|/)(tests?|fixtures|examples?|testdata)/", path.lower()):
+            continue
+        if name == "package.json":
+            told = _json(text)
+            for part in ("dependencies", "optionalDependencies"):
+                rows = told.get(part)
+                for package, version in rows.items() if isinstance(rows, dict) else ():
+                    if isinstance(version, str) and re.match(
+                        r"(?i)(git|https?|github|gitlab|bitbucket|gist)[+:]|[\w.-]+/[\w.-]+(#|$)", version
+                    ):
+                        found.append(f"{package} ({version[:100]})")
+        elif re.fullmatch(r"requirements[\w.-]*\.txt", name):
+            found += [
+                line.strip()[:120]
+                for line in text.splitlines()
+                if re.match(
+                    r"\s*(git\+|https?:|--(extra-)?index-url|-i\s|--find-links|[\w.-]+(\[[^\]]*\])?\s*@\s*\S+:)",
+                    line,
+                )
+            ]
+        elif name == "pyproject.toml":
+            with suppress(tomllib.TOMLDecodeError, AttributeError, TypeError):
+                rows = (tomllib.loads(text).get("project") or {}).get("dependencies") or []
+                found += [str(one)[:120] for one in rows if re.search(r"@\s*\S+:", str(one))]
+    return list(dict.fromkeys(found))
 
 
 def lookalike(name: str, famous: list[str]) -> str:
@@ -375,7 +455,7 @@ def _json(text: str) -> dict[str, Any]:
     except ValueError:
         try:  # comments and last commas are usual in the settings of editors
             told = json.loads(
-                re.sub(r",(\s*[}\]])", r"\1", re.sub(r"(?m)^\s*//.*$|(?<=[,{\[\s])//[^\n\"]*$", "", text))
+                re.sub(r",(\s*[}\]])", r"\1", re.sub(r"(?m)^[ \t]*//.*$|(?<=[,{\[\s])//[^\n\"]*$", "", text))
             )
         except ValueError:
             return {}

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import sys
 from pathlib import Path
 
-from .run import Ran, run
+from .run import Ran, find, run
+from .run import system as own
 
 
 def came_from(path: Path) -> dict[str, str]:
@@ -23,7 +23,7 @@ def came_from(path: Path) -> dict[str, str]:
             key: value.strip() for key, value in told.items() if key in ("ZoneId", "HostUrl", "ReferrerUrl")
         }
     if sys.platform == "darwin":
-        asked = run(["mdls", "-raw", "-name", "kMDItemWhereFroms", str(path)], 10)
+        asked = run(["/usr/bin/mdls", "-raw", "-name", "kMDItemWhereFroms", str(path)], 10)
         found = re.findall(r'"(https?://[^"]+)"', asked.text)
         return dict(zip(("HostUrl", "ReferrerUrl"), found, strict=False))
     return {}
@@ -48,7 +48,13 @@ def signatures(paths: list[Path], folder: Path) -> dict[str, dict[str, str]]:
         return {}
     told = folder / "signatures.txt"
     told.write_text("\n".join(map(str, paths)), "utf-8")
-    command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SIGNED]
+    command = [
+        own("WindowsPowerShell/v1.0/powershell.exe"),
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        _SIGNED,
+    ]
     asked = run(command, 60, more={"WWR_LIST": str(told)})
     try:
         return {str(row["path"]): row for row in json.loads(asked.text)}
@@ -78,11 +84,16 @@ def scan(path: Path) -> tuple[str, list[str], Ran]:
     if program:
         done = run([str(program), "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"], 240)
         text = done.out.decode("oem" if sys.platform == "win32" else "utf-8", "replace")
-        names = list(dict.fromkeys(re.findall(r"(?m)^\s*Threat\s*:\s*(\S.*?)\s*$", text)))
-        if done.code == 2 or names:
+        names = list(dict.fromkeys(re.findall(r"(?m)^[ \t]*Threat\s*:\s*(\S.*?)\s*$", text)))
+        # Its code 2 means a threat, and also a scan that failed.
+        if names or (done.code == 2 and not re.search(r"(?i)failed with hr", text)):
             return "found", names, done
+        if re.search(
+            r"(?i)0x(800106ba|800704ec|80070422|80070426)", text
+        ):  # another antivirus switched it off
+            return "none", [], done
         return ("clean" if done.code == 0 else "failed"), [], done
-    clam = shutil.which("clamscan")
+    clam = find("clamscan")
     if clam:
         done = run([clam, "--no-summary", "--infected", "-r", str(path)], 240)
         names = list(dict.fromkeys(re.findall(r": (\S+) FOUND", done.text)))

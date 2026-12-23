@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # dependencies = [
 #   "pefile==2024.8.26",
 #   "yara-x==1.25.0",
@@ -36,6 +36,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+# Windows looks for programs in the current folder first, which may be the one that is checked.
+os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "src")]
 
@@ -86,7 +88,7 @@ def _run(options: argparse.Namespace) -> int:
         return 3
     _forget_old_copies()
     case = Case.open(target.value, target.kind, target.name, options.lang or _language())
-    print(f"{case.say('Check of', 'Vérification de')} {target.name}  [{case.folder}]", flush=True)
+    print(f"{case.say('Check of', 'Vérification de')} {case.name}  [{case.folder}]", flush=True)
     case.listen, case.draw = _line, page
     case.save()
     print(f"{case.say('Live report', 'Rapport en direct')}: {case.folder / 'report.html'}", flush=True)
@@ -96,7 +98,7 @@ def _run(options: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         case.save()
         return 3
-    (case.folder / "report.html").write_text(page(case), "utf-8")
+    (case.folder / "report.html").write_text(page(case), "utf-8", errors="replace")
     case.save()
     print(summary(case))
     return {"nothing_found": 0, "check": 1, "stop": 2}[case.verdict.answer if case.verdict else "check"]
@@ -250,6 +252,9 @@ def _tools(options: argparse.Namespace) -> int:
         return 0
     language = options.lang or _language()
     for tool in known.values():
+        if not tool.asset:
+            print(f"not made for this system: {tool.id} {tool.version}")
+            continue
         size = rules.size(tool.asset.get("size", 0), language)
         print(
             f"{'ok     ' if tool.path() else 'missing'} {tool.id} {tool.version} ({size}, {tool.licence}) {tool.does[language]}"
@@ -293,6 +298,7 @@ def _language() -> str:
 
 
 if __name__ == "__main__":
-    for stream in (sys.stdin, sys.stdout, sys.stderr):  # Windows reads what is piped in its own old alphabet
-        stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+    # Windows reads what is piped in its own old alphabet, and its old PowerShell adds a mark at the start.
+    for stream, alphabet in ((sys.stdin, "utf-8-sig"), (sys.stdout, "utf-8"), (sys.stderr, "utf-8")):
+        stream.reconfigure(encoding=alphabet, errors="replace")  # type: ignore[union-attr]
     sys.exit(main())
