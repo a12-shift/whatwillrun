@@ -1,7 +1,11 @@
-"""Cheats, spoofers and driver loaders. "Is it malware?" and "what does it do to the computer?" are two answers.
+"""Tools that are risky by nature. "Is it malware?" and "what does it do, even so?" are two answers.
 
-Such a tool can be free of any theft and still open the heart of Windows, or cost an account in a game. The first
-answer never hides the second, and nothing sets the second aside: neither Claude, nor a lesson, nor the person.
+An activator, a driver loader, a cheat or an app that lends the connection can be free of any theft, and still open
+the heart of Windows or cost an account. The first answer never hides the second, and nothing sets the second aside:
+neither Claude, nor a lesson, nor the person.
+
+Words are not acts. A filter, a translation or a list of rules holds the same words as the tool that it speaks of.
+Claude can say so after reading the place (`only_words`): the label goes away, the answer stays the same.
 """
 
 from __future__ import annotations
@@ -14,8 +18,9 @@ from .case import NOTE, PROOF, SERIOUS
 if TYPE_CHECKING:
     from .case import Case, Finding, Gap
 
-# What only a cheat, a spoofer or a driver loader does. An installer may cut an antivirus: it is none of them.
-FAMILIES = ("identity", "mapper", "game")
+# What makes a tool risky by nature. An installer may cut an antivirus: it is none of them.
+FAMILIES = ("identity", "mapper", "game", "licence", "accounts", "connection")
+ONLY_WORDS = "words"  # the family of the words that Claude read, and that are there for another reason
 
 EFFECTS = {
     "driver": ("It loads a driver, which has every right on Windows", "Il charge un pilote, qui a tous les droits sur Windows"),
@@ -25,6 +30,9 @@ EFFECTS = {
     "identity": ("It changes what identifies the PC (serial numbers, Windows identifiers, network address)",
                  "Il change ce qui identifie le PC (numéros de série, identifiants de Windows, adresse réseau)"),
     "game": ("It cheats in a game, or gets around its anti-cheat", "Il triche dans un jeu, ou contourne son anti-triche"),
+    "licence": ("It gets around a licence or an activation", "Il contourne une licence ou une activation"),
+    "accounts": ("It uses your accounts in a way that the service forbids", "Il se sert de vos comptes d'une façon que le service interdit"),
+    "connection": ("It lends your connection, or the power of the PC, to other people", "Il prête votre connexion, ou la puissance du PC, à d'autres"),
 }  # fmt: skip
 MALWARE = {
     "found": ("yes, there is a proof", "oui, avec une preuve"),
@@ -43,10 +51,18 @@ _CALLED = re.compile(
     re.IGNORECASE,
 )
 _NAMED = re.compile(r"\([^()]+\)$")
+_TO_CONFIRM = (" (its words say so, to be confirmed)", " (ses mots le disent, à confirmer)")
 _PLAYERS = ("Not recommended: unfair to the others, risk of a ban, and a PC that is less stable or less protected",
             "Déconseillé : pas éthique, risque de bannissement, PC instable ou moins protégé")  # fmt: skip
 _COMPUTER = ("Not recommended: the PC can become less stable or less protected",
              "Déconseillé : le PC peut devenir instable ou moins protégé")  # fmt: skip
+_OTHERS = {
+    "accounts": ("Not recommended: the service can close your account", "Déconseillé : le service peut fermer votre compte"),
+    "licence": ("Not recommended: malware often hides in such tools, no updates, and often against the law",
+                "Déconseillé : cachette fréquente de malwares, pas de mises à jour, souvent illégal"),
+    "connection": ("Not recommended: strangers act through your connection, under your name",
+                   "Déconseillé : des inconnus passent par votre connexion, en votre nom"),
+}  # fmt: skip
 # What a project says of itself, in its name, its description and the first lines of its README.
 _SAYS = (
     ("identity", "identity", r"\b(hwid|hardware id|serial|smbios|mac)\b.{0,20}\b(spoof|chang|unban)\w*|\b(hwid|pc|perm\w*|temp\w*|woofer)[ -]?spoofer\b|\bspoofer for\b"),
@@ -79,7 +95,23 @@ def established(case: Case) -> bool:
 
 def kept(case: Case, row: Finding | Gap) -> bool:
     """What no explanation sets aside: "it is normal for a cheat" is true, and changes nothing."""
-    return established(case) and (bool(getattr(row, "nature", "")) or bool(getattr(row, "unread", False)))
+    if getattr(row, "family", "") == ONLY_WORDS:
+        return True
+    read = any(one.family == ONLY_WORDS and one.weight != NOTE for one in case.findings)
+    return (established(case) or read) and (
+        bool(getattr(row, "nature", "")) or bool(getattr(row, "unread", False))
+    )
+
+
+def only_words(row: Finding | Gap, why: str) -> bool:
+    """These words are there for another reason. What the thing is called changes, what is answered does not.
+
+    Refused for an act, for what the project says of itself and for what Claude found.
+    """
+    if not (getattr(row, "words", False) and getattr(row, "nature", "")):
+        return False
+    row.nature, row.family, row.explained = "", ONLY_WORDS, why  # type: ignore[union-attr]
+    return True
 
 
 def stands(case: Case, row: Finding | Gap) -> bool:
@@ -92,7 +124,11 @@ def look(case: Case) -> dict[str, Any] | None:
     if not any(one.weight != NOTE for one in own):
         return None
     french = case.lang == "fr"
-    others = [one for one in case.findings if not one.nature and one.family != "memory" and stands(case, one)]
+    others = [
+        one
+        for one in case.findings
+        if not one.nature and one.family not in ("memory", ONLY_WORDS) and stands(case, one)
+    ]
     called = next((one for one in others if one.family == "reputation" and _CALLED.search(one.text)), None)
     if called:  # the engines that only count say the same thing, without a name
         others = [
@@ -116,13 +152,15 @@ def look(case: Case) -> dict[str, Any] | None:
     for id, words in EFFECTS.items():
         seen = [one for one in own if one.nature == id]
         if seen:
+            text = words[french] + (_TO_CONFIRM[french] if all(one.words for one in seen) else "")
             effects.append(
-                {"id": id, "text": words[french], "seen": list(dict.fromkeys(one.text for one in seen))[:4]}
+                {"id": id, "text": text, "seen": list(dict.fromkeys(one.text for one in seen))[:4]}
             )
+    heavy = {one.family for one in own if one.weight != NOTE}
     warning = (
         _PLAYERS
-        if any(one.family in ("identity", "game") and one.weight != NOTE for one in own)
-        else _COMPUTER
+        if heavy & {"identity", "game"}
+        else next((words for id, words in _OTHERS.items() if id in heavy), _COMPUTER)
     )
     return {
         "malware": state, "said": MALWARE[said][french], "why": why.text if why else "", "effects": effects, "warning": warning[french],

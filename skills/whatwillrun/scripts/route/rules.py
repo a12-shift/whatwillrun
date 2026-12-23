@@ -67,6 +67,16 @@ _GROUPS = {
     "mapper": ("goes through a driver", "passe par un pilote"), "game": ("made to cheat in a game", "fait pour tricher dans un jeu"),
     "boot": ("asks to cut", "demande de couper"),
 }  # fmt: skip
+# The same families when only words were seen: a filter or a translation holds them too.
+_WORDS = {
+    "identity": ("has the words of a tool that changes what identifies the PC", "contient les mots d'un outil qui change ce qui identifie le PC"),
+    "mapper": ("has the words of a tool that goes through a driver", "contient les mots d'un outil qui passe par un pilote"),
+    "game": ("has the words of a game cheat", "contient les mots d'un outil de triche"),
+}  # fmt: skip
+_ACT = re.compile(
+    r"(?i)\breg(\.exe)?\"?\s+(add|delete)\b|\b(sc|net)(\.exe)?\s+(stop|config|delete)\b|\btaskkill\b"
+    r"|\b(set|new|remove)-itemproperty\b|\bamidewin|\bvolumeid"
+)
 _NAMES_FR = {
     "Discord webhook": "salon Discord (webhook)", "Telegram bot": "robot Telegram", "anonymous file host": "hébergeur anonyme",
     "tunnel": "tunnel", "crypto wallets": "portefeuilles de cryptomonnaie", "password managers": "gestionnaires de mots de passe",
@@ -180,13 +190,16 @@ def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]],
     lines, strong = [], {}
     for name, seen in found.items():
         groups: dict[tuple[str, str], list[str]] = {}
+        acts = {one["group"] for one in seen if _ACT.search(one.get("text", ""))}
         for one in seen:
             kind = _NATURE_OF_GROUP.get(one["group"]) or _NATURE.get(one["name"], "")
             groups.setdefault((one["group"], kind), []).append(one["name"])
         sends = any(group == "drops" for group, _ in groups)
         for (group, kind), names in groups.items():
             shown = ", ".join(_NAMES_FR.get(one, one) if french else one for one in names)
-            text = f"{_GROUPS[group][french]} : {shown}" if french else f"{_GROUPS[group][0]}: {shown}"
+            only = group in _WORDS and group not in acts
+            verb = (_WORDS if only else _GROUPS)[group][french]
+            text = f"{verb} : {shown}" if french else f"{verb}: {shown}"
             heavy = [one for one in names if one not in _LIGHT]
             weight = NOTE
             if (group in ("secrets", "game") and len(heavy) >= 2) or (
@@ -199,7 +212,7 @@ def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]],
                 weight = PROOF
             if name in source:
                 if weight == SERIOUS and group in nature.FAMILIES:
-                    strong[group] = name
+                    strong[group] = (name, only)
                 weight = SERIOUS if weight == PROOF else NOTE
             if hidden and weight == NOTE and group in ("secrets", "stays"):
                 weight = SERIOUS  # nobody hides these words without a reason
@@ -212,15 +225,16 @@ def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]],
                 step,
                 name,
                 nature=kind,
+                words=only,
             )
             if weight != NOTE or group in ("secrets", "stays"):
                 lines.append(f"{Path(name).name} {text}" if len(found) > 1 else text)
     # One word in a source code proves nothing, two kinds of them tell what it is made for.
     if len(strong) >= 2:
-        for group, name in strong.items():
-            words = _GROUPS[group][french]
+        for group, (name, only) in strong.items():
+            words = (_WORDS if only else _GROUPS)[group][french]
             text = say(f"Its source code {words}", f"Son code source {words}")
-            case.find(SERIOUS, group, text, step, name, nature=_NATURE_OF_GROUP[group])
+            case.find(SERIOUS, group, text, step, name, nature=_NATURE_OF_GROUP[group], words=only)
             lines.append(words)
     return " · ".join(lines[:3])
 
@@ -385,7 +399,8 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         if found.weight == SERIOUS and nature.stands(case, found)
     }
     # A cheat that also changes serial numbers and loads a driver is one kind of thing, not two signs of malware.
-    own = {family: found for family, found in serious.items() if family not in nature.FAMILIES}
+    aside = (*nature.FAMILIES, nature.ONLY_WORDS)
+    own = {family: found for family, found in serious.items() if family not in aside}
     malware = any(not found.nature for found in own.values())
     for name in unread:
         case.gap(say(f"{name}: its real code is locked or compressed, nobody can read it from outside",

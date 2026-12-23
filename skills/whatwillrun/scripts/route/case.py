@@ -55,6 +55,7 @@ class Finding:
     link: str = ""  # who says it: the author of a rule, the page of a register
     explained: str = ""  # why it is normal here, once Claude has read the place. Never for a proof
     nature: str = ""  # what the tool does to the computer, which is not a sign of malware (nature.py)
+    words: bool = False  # known only from words kept inside, which may be there for another reason
 
 
 @dataclass
@@ -186,6 +187,7 @@ class Case:
         item: str = "",
         link: str = "",
         nature: str = "",
+        words: bool = False,
     ) -> None:
         with self._lock:
             found = Finding(
@@ -196,6 +198,7 @@ class Case:
                 plain(item or (step.item if step else "")),
                 link,
                 nature=nature,
+                words=words,
             )
             if found not in self.findings:
                 self.findings.append(found)

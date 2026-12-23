@@ -226,7 +226,7 @@ def _keep_scripts(case: Case, report: Report) -> None:
             if text:
                 texts[one.url] = text
                 kept.append(f"{case.folder / case.keep(f'script-{one.number}.txt', text)}\n  {one.url}")
-    # A command can bring a cheat or a spoofer: what it does to the computer is said apart.
+    # A command can bring a tool that is risky by nature: what it does to the computer is said apart.
     seen = {
         name: [asdict(one) for one in traces.look(text.splitlines()) if one.group in traces.OF_NATURE]
         for name, text in texts.items()

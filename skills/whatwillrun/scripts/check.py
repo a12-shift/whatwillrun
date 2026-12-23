@@ -18,8 +18,9 @@ check.py run [--password X] [--quick] < target     follow the whole route
 check.py ask ID "question"                          add a step that Claude does by hand
 check.py did ID "result" [--weight W --family F]    write what this step found
 check.py did ID "result" --weight good              it speaks for the thing: shown in green, changes no answer
-check.py did ID "result" --nature identity|driver|game   it is a spoofer, a driver loader or a cheat
+check.py did ID "result" --nature NATURE            it is risky by nature: licence, accounts, connection, driver, identity, game
 check.py explain N "why it is normal here"          after reading the place of the finding number N
+check.py words N "why they are there"               the finding N is only words: another label, the same answer
 check.py verdict ANSWER "reason" "what to do"       close the check
 check.py show                                       the state of the check, as JSON
 check.py learn [--sample FILE] < rule               keep a YARA rule that recognises what this check taught
@@ -72,6 +73,7 @@ def main() -> int:
             "ask",
             "did",
             "explain",
+            "words",
             "verdict",
             "show",
             "learn",
@@ -96,7 +98,9 @@ def main() -> int:
     parser.add_argument("--quick", action="store_true", help="without the steps that take minutes")
     parser.add_argument("--weight", choices=("proof", "serious", "note", "gap", "good"))
     parser.add_argument("--family", default="reading")
-    parser.add_argument("--nature", choices=("identity", "driver", "game"))
+    parser.add_argument(
+        "--nature", choices=("licence", "accounts", "connection", "driver", "identity", "game")
+    )
     parser.add_argument("--link", default="")
     parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
     parser.add_argument("--name", action="store_true", help="say in the issue what was checked")
@@ -240,10 +244,26 @@ def _explain(options: argparse.Namespace) -> int:
         print("This one stays: it is a proof, or the opinion of an antivirus.", file=sys.stderr)
         return 3
     if nature.kept(case, row):
-        print("This one stays: it is what the tool does, or a part that nobody could read. Being normal for such a tool changes nothing.",
+        print("This one stays: it is what the tool does, or a part that nobody could read. Being normal for such a tool changes nothing."
+              + (f" If these words are there for another reason, a filter or a translation for example: check.py words {number}" if getattr(row, "words", False) else ""),
               file=sys.stderr)  # fmt: skip
         return 3
     row.explained = why
+    case.save()
+    return 0
+
+
+def _words(options: argparse.Namespace) -> int:
+    """The label goes away, the answer stays: whoever writes a cheat could also write "it is only a list"."""
+    case = _case(options)
+    number, why = int(options.words[0]), " ".join(options.words[1:]).strip()
+    rows: list[Finding | Gap] = [*case.findings, *case.gaps]
+    if not 1 <= number <= len(rows) or not why:
+        print(f"Give the number of a finding (1 to {len(rows)}) and a reason.", file=sys.stderr)
+        return 3
+    if not nature.only_words(rows[number - 1], why):
+        print("This one is not only words: it is an act, what the project says of itself, or something else.", file=sys.stderr)  # fmt: skip
+        return 3
     case.save()
     return 0
 
@@ -293,7 +313,7 @@ def _wrong(options: argparse.Namespace) -> int:
     case = _case(options)
     given = case.verdict.answer if case.verdict else "check"
     if nature.established(case) and learning.ORDER.index(answer) < learning.ORDER.index(given):
-        print("A cheat, a spoofer or a driver loader keeps its answer: working well does not make it less risky. Nothing was noted.",
+        print("A tool that is risky by nature keeps its answer: working well does not make it less risky. Nothing was noted.",
               file=sys.stderr)  # fmt: skip
         return 3
     print(f"Noted: lesson {learning.correct(case, answer, ' '.join(why))}.")

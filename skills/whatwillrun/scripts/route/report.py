@@ -197,7 +197,7 @@ def _answer(told: dict[str, Any], say: Any, moving: bool, over: int, total: int,
 
 
 def _nature(told: dict[str, Any], say: Any) -> str:
-    """A cheat, a spoofer or a driver loader gets two answers: is it malware, and what does it do to the computer?"""
+    """A tool that is risky by nature gets two answers: is it malware, and what does it do to the computer?"""
     own = told["nature"]
     if not own:
         return ""

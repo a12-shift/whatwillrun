@@ -20,7 +20,7 @@ export type Check = {
   apart?: string[] // what was found outside of the steps
   isEarlier?: boolean // from the conversation before /clear, or from another one
   isWorking?: boolean // Claude is in a turn
-  /** For a cheat, a spoofer or a driver loader: whether it is malware, and what it does to the computer, apart. */
+  /** For a tool that is risky by nature: whether it is malware, and what it does to the computer, apart. */
   nature?: {
     malware: 'found' | 'signs' | 'unsettled' | 'none'
     said: string

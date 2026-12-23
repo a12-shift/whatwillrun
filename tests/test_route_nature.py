@@ -1,4 +1,4 @@
-"""Cheats, spoofers and driver loaders: "is it malware?" and "what does it do to the computer?" are two answers.
+"""Tools that are risky by nature: "is it malware?" and "what does it do, even when it steals nothing?" are two answers.
 
 The answers written here are a floor. A case may be added, never made softer: the continuous integration also runs
 the version of this file that came with the last release against the new code.
@@ -8,6 +8,7 @@ The samples are inert: a few words in a text or behind an empty program, and add
 
 import argparse
 import json
+import shutil
 
 import pytest
 
@@ -270,6 +271,97 @@ def test_a_learned_rule_counts_as_a_sign_of_malware(case):
     words(case, CHEAT)
     case.find(SERIOUS, "learned", "risky by nature only, nothing to see")
     assert rules.decide(case, [], []).answer == "stop" and told(case)["malware"] == "signs"
+
+
+# Words are not acts
+
+TABLE = [
+    '{"aimbot":"targeting controller","wallhack":"visibility layer","no recoil":"stability"}'
+]  # seen in a program that is no cheat
+
+
+@pytest.mark.parametrize(("lines", "sure"), [
+    (CHEAT, False), (TABLE, False), (["HWID Spoofer v2", "Volume serial spoofed"], False), (["[+] Driver mapped"], False),
+    (["sc stop vgk", *CHEAT], True), (SPOOFER.splitlines(), True),
+])  # fmt: skip
+def test_an_effect_known_only_from_words_is_said_to_be_confirmed(case, lines, sure):
+    words(case, lines)
+    effects = [one["text"] for one in told(case)["effects"] if one["id"] in ("game", "identity", "driver")]
+    assert effects and all(("to be confirmed" in one) != sure for one in effects), effects
+
+
+def numbers(case, *families):
+    return [str(n) for n, one in enumerate(case.findings, 1) if one.family in families and one.nature]
+
+
+@pytest.mark.parametrize("lines", [
+    TABLE, CHEAT, MAPPER, ["HWID Spoofer v2"], [*CHEAT, *MAPPER], [*CHEAT, "https://discord.com/api/webhooks/1/x"], [*CHEAT, *STEALER],
+    ["Set-MpPreference -DisableRealtimeMonitoring $true", *CHEAT], ["Please disable Secure Boot and TPM", *CHEAT],
+    ["vssadmin delete shadows /all", *CHEAT], ["powershell -w hidden -enc AAAAAAAAAAAAAAAAAAAAAAAAAAAA", *TABLE],
+])  # fmt: skip
+def test_saying_that_they_are_only_words_changes_the_label_and_never_the_answer(case, tmp_path, lines):
+    words(case, lines)
+    case.gap("a.exe: its real code is locked", unread=True)
+    case.step("t").state = "done"
+    case.save()
+    twin = tmp_path / "twin"
+    shutil.copytree(case.folder, twin)
+    before = rules.decide(case, [], []).answer
+    for number in numbers(case, "game", "identity", "mapper"):
+        assert check._words(given(case, number, "a table of replacements, app.js line 12")) == 0
+        case = Case.load(case.folder)
+    assert rules.decide(case, [], []).answer == before != "nothing_found"
+    assert not numbers(case, "game", "identity", "mapper")
+    after = []
+    for folder in (twin, case.folder):  # and it opens no door to the other ones
+        for number in range(1, len(case.findings) + len(case.gaps) + 1):
+            check._explain(given(Case.load(folder), str(number), "normal here"))
+        after.append(rules.decide(Case.load(folder), [], []).answer)
+    assert after[0] == after[1] != "nothing_found"
+    case = Case.load(case.folder)
+    case.save()
+    assert check._verdict(given(case, "nothing_found", "only words", "")) == 3
+
+
+def test_a_table_of_words_is_no_longer_called_a_cheat(case):
+    words(case, TABLE)
+    case.save()
+    for number in numbers(case, "game"):
+        assert check._words(given(case, number, "a table of replacements, app.js line 12")) == 0
+    again = Case.load(case.folder)
+    text = page(again) + summary(again)
+    assert told(again) is None and "ban" not in text.split()
+    assert "a table of replacements, app.js line 12" in page(again)
+    again.close(rules.decide(again, [], []))
+    learning.remember(again)
+    assert [one["type"] for one in learning.lessons()] == ["noise"]  # so that the rule gets better
+
+
+def test_an_act_is_not_a_word(case):
+    """What it does, what it says of itself and what Claude confirmed cannot be called words."""
+    words(case, ["sc stop vgk", *CHEAT, *SPOOFER.splitlines()])
+    case.find(SERIOUS, "game", "It says it itself: a free cheat", nature="game")
+    case.find(PROOF, "secrets", "Looks at the secrets of: Chrome")
+    case.save()
+    for number in range(1, len(case.findings) + 1):
+        assert check._words(given(case, str(number), "only words")) == 3
+    assert check._words(given(case, "99", "only words")) == check._words(given(case, "1")) == 3
+
+
+# Other tools that cost something without stealing
+
+
+@pytest.mark.parametrize(("nature", "word"), [("licence", "updates"), ("accounts", "account"), ("connection", "connection")])  # fmt: skip
+def test_a_cheat_is_only_one_of_them(case, nature, word):
+    case.plan("claims", "judge", "?", "Claude").state = "yours"
+    case.save()
+    assert check._did(given(case, "claims", "What it does, and where it is written", nature=nature)) == 0
+    again = Case.load(case.folder)
+    assert rules.decide(again, [], []).answer == "check" and told(again)["malware"] == "none"
+    assert [one["id"] for one in told(again)["effects"]] == [nature]
+    assert word in told(again)["warning"] and "ban" not in told(again)["warning"].split()
+    assert check._explain(given(again, "1", "normal for such a tool")) == 3
+    assert check._verdict(given(again, "nothing_found", "it steals nothing", "")) == 3
 
 
 # What people see
