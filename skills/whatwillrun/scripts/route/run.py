@@ -74,8 +74,9 @@ def run(
 
 
 def _environment() -> dict[str, str]:
-    """The tools have no use for the keys of the person."""
-    private = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
+    """The tools have no use for the keys of the person. And PowerShell 7 leaves there the way to its own modules, which
+    the PowerShell of Windows cannot load: it then checks no signature at all."""
+    private = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "PSMODULEPATH")
     return {
         name: value for name, value in os.environ.items() if not any(word in name.upper() for word in private)
     }

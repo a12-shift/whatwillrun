@@ -7,8 +7,12 @@ backup tool copies wallets. What counts is the number of groups that go together
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from functools import cache
+from itertools import islice
+from re import _parser  # type: ignore[attr-defined]
+from typing import Any
 
 _NOT_ON = (
     r"(?!.{0,60}(/d|-value|=|dword:)\s*\"?(0x)?0*1\b)"  # the same setting, put back to 1, protects again
@@ -92,7 +96,8 @@ TRACES: dict[str, dict[str, str]] = {
     },
     "mapper": {
         "loader of unsigned drivers": r"\bkdmapper\b|\\\.\\nal\b|\biqvw(32|64)e?\.sys\b|\bcapcom\.sys\b|\bdrvmap\b|\bdriver mapper\b|\bdriver (was )?(successfully )?mapped\b"
-        r"|\bmapp(ed|ing) (the |an? )?(unsigned |kernel )?driver\b",
+        r"|\bmapped (the |an? )?(unsigned |kernel )?driver\b|\bmapping ((the |an? )(unsigned |kernel )?|unsigned |kernel )driver\b"
+        r"|(?<![\w-] )\bmapping driver\b",  # Linux has a "WMI mapping driver", which is the name of an honest one
         "driver known for its hole": r"\bwinring0(x64|_1_2_0)?(\.sys)?\b|\brtcore(32|64)\.sys\b|\bgdrv\d?\.sys\b|\basrdrv\d*\.sys\b|\binpoutx64\.",
     },
     "game": {
@@ -114,11 +119,108 @@ TRACES: dict[str, dict[str, str]] = {
 }  # fmt: skip
 
 OF_NATURE = ("identity", "mapper", "game", "boot")
+
+
+def starts(pattern: str) -> tuple[str, ...]:
+    """The words by which a match can begin, read in the pattern itself so that none is forgotten. Python tries a
+    pattern at each letter of a text: trying it only where one of these words is takes ten times less. Empty: anything."""
+    words = {word for word, _ in _starts(_parser.parse(pattern))}
+    if min(map(len, words)) < 2:
+        return ()
+    return tuple(
+        sorted(word for word in words if not any(word[:end] in words for end in range(1, len(word))))
+    )
+
+
+def _starts(parts: Iterable[tuple[Any, Any]]) -> set[tuple[str, bool]]:
+    """Each beginning, and whether what follows can still make it longer."""
+    found = {("", True)}
+    for part in parts:
+        more = _choices(*part)
+        found = {one for one in found if not one[1]} | {
+            (word + next_, open_ and len(word + next_) < 5)
+            for word, going in found
+            if going
+            for next_, open_ in more
+        }
+        if len(found) > 200 or not any(going for _, going in found):
+            break
+    return found
+
+
+def _choices(kind: Any, told: Any) -> set[tuple[str, bool]]:
+    if kind is _parser.LITERAL:
+        return {(chr(told), True)}
+    if kind in (_parser.AT, _parser.ASSERT, _parser.ASSERT_NOT):  # they take no letter
+        return {("", True)}
+    if kind is _parser.IN and len(told) <= 4 and all(one is _parser.LITERAL for one, _ in told):
+        return {(chr(letter), True) for _, letter in told}
+    if kind is _parser.SUBPATTERN:
+        return _starts(told[3])
+    if kind is _parser.BRANCH:
+        return set().union(*map(_starts, told[1]))
+    if kind is _parser.MAX_REPEAT:
+        least, most, inside = told
+        once = {(word, going and most == 1) for word, going in _starts(inside)}
+        return once if least else once | {("", True)}
+    return {("", False)}
+
+
+def _search(
+    pattern: re.Pattern[str], words: tuple[str, ...], text: str, there: frozenset[str] | None = None
+) -> re.Match[str] | None:
+    """The same answer as pattern.search(text). `there`: the words that the text holds, when it is known."""
+    if words and there is not None:
+        words = tuple(word for word in words if word in there)
+        if not words:
+            return None
+    places: set[int] = set()
+    for word in words:
+        at = text.find(word)
+        while at >= 0:
+            places.add(at)
+            at = text.find(word, at + 1)
+        if len(places) > 1_000 + len(text) // 50:  # so many that the usual way is as fast
+            return pattern.search(text)
+    if not words:
+        return pattern.search(text)
+    return next(filter(None, (pattern.match(text, at) for at in sorted(places))), None)
+
+
 _COMPILED = {
-    group: {name: re.compile(pattern) for name, pattern in names.items()} for group, names in TRACES.items()
+    group: {name: (re.compile(pattern), starts(pattern)) for name, pattern in names.items()}
+    for group, names in TRACES.items()
 }
-_ASCII = re.compile(rb"[\x20-\x7e]{6,}")
-_WIDE = re.compile(rb"(?:[\x20-\x7e]\0){6,}")
+_WORDS = sorted({word for names in _COMPILED.values() for _, words in names.values() for word in words})
+
+
+def _present(text: str) -> frozenset[str] | None:
+    """Which of these words a long text holds, all looked for at once by YARA. None: they are looked for one by one."""
+    compiled = _words_rules() if len(text) > 5_000 else None
+    if not compiled:
+        return None
+    found = compiled.scan(text.encode("utf-8", "replace")).matching_rules
+    return frozenset(_WORDS[int(rule.identifier[1:])] for rule in found)
+
+
+@cache
+def _words_rules() -> Any:
+    try:
+        import yara_x
+    except ImportError:
+        return None
+    shapes = (
+        f"rule w{n} {{ strings: $a = {{ {word.encode().hex(' ')} }} condition: $a }}"
+        for n, word in enumerate(_WORDS)
+    )
+    return yara_x.compile("\n".join(shapes))
+
+
+# Python finds a text that starts with known bytes ten times faster than "six readable letters", so the search is done
+# in a copy where every readable letter is an "a". In the second way of Windows, a zero follows each letter.
+_READABLE = bytes(0x61 if 0x20 <= byte <= 0x7E else 0 for byte in range(256))
+_ASCII = re.compile(rb"aaaaaaa*")
+_WIDE = re.compile(rb"\0(?:[\x20-\x7e]\0){5,}")
 _URL = re.compile(r"(?i)\bhttps?://[a-z0-9][\w.-]*\.[a-z]{2,}(?::\d+)?(?:/[^\s\"'<>\\^`{|}]*)?|"
                   r"\bhttps?://\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:/[^\s\"'<>\\^`{|}]*)?")  # fmt: skip
 
@@ -132,9 +234,16 @@ class Trace:
 
 def strings(data: bytes, limit: int = 400_000) -> list[str]:
     """The readable text of a program, in the two ways that Windows writes it."""
-    found = [match[0].decode("ascii") for match in _ASCII.finditer(data)]
-    found += [match[0][::2].decode("ascii") for match in _WIDE.finditer(data)]
-    return found[:limit]
+    runs = _ASCII.finditer(data.translate(_READABLE))
+    found = [data[run.start() : run.end()].decode("ascii") for run in islice(runs, limit)]
+    return found + list(islice(_wide(data), limit - len(found)))
+
+
+def _wide(data: bytes) -> Iterator[str]:
+    for run in _WIDE.finditer(data):
+        start = run.start() - 1 if _READABLE[data[run.start() - 1]] and run.start() else run.start() + 1
+        if run.end() - start >= 12:
+            yield data[start : run.end() : 2].decode("ascii")
 
 
 def look(lines: Iterable[str]) -> list[Trace]:
@@ -143,10 +252,10 @@ def look(lines: Iterable[str]) -> list[Trace]:
     plain = text.lower()
     if len(plain) != len(text):  # a few letters change size
         text = plain
-    seen = []
+    seen, there = [], _present(plain)
     for group, names in _COMPILED.items():
-        for name, pattern in names.items():
-            match = pattern.search(plain)
+        for name, (pattern, words) in names.items():
+            match = _search(pattern, words, plain, there)
             if match:
                 start = max(text.rfind("\n", 0, match.start()) + 1, match.start() - 40)
                 end = text.find("\n", match.end())

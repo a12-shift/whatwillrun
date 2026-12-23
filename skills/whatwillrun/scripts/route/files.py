@@ -6,7 +6,8 @@ import json
 import re
 import shutil
 import sys
-from collections.abc import Callable, Iterable
+import time
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
@@ -28,10 +29,14 @@ from .tools import Tool, catalogue
 from .unpack import Item
 
 _FREE = ("traces", "document", "script")  # the steps that wait for no other one
+# What a program holds in its code is read by tools that take minutes: they start as soon as the programs to read are known.
+_AFTER = {"dotnet": ("abilities",), "capa": ("abilities", "dotnet"), "floss": ("abilities", "dotnet", "capa")}
 ASKED = 4  # files asked to VirusTotal: a free key allows four questions a minute
 SHOWN = 3
 MOST_FRAMES = 2_000  # compressed files taken out of the data of one program
 ALONE, CONTENT = 420, 150  # seconds that capa gets: for what was given, and for what an installer carries
+SMALL = 50_000_000  # bytes that an archive may hold to be opened before its turn
+PROGRAMS = ("PE", "ELF", "COFF", "MachO", "Mach-O", "Ihex", "")  # what 7-Zip calls the formats of programs
 READABLE = ("script", "web_page", "svg", "text", "web_shortcut")
 DOCUMENTS = ("ole", "ooxml", "rtf", "pdf", "onenote", "shortcut", "web_shortcut", "svg", "web_page", "mail")
 
@@ -43,8 +48,10 @@ class FileRoute:
         self.tools: dict[str, Tool] = catalogue()
         self.items: list[Item] = []
         self.programs: dict[int, program.Program] = {}
+        self.known: dict[int, program.Program] = {}  # the same, as soon as one step has read them
         self.vouched: dict[int, str] = {}  # files that somebody I can name guarantees
         self.unread: set[int] = set()  # programs whose real code could not be read
+        self.ahead: dict[int, Future[tuple[str, list[unpack.Listed], unpack.Out | None]]] = {}
         self.links: list[str] = []  # web addresses found on the way
         self.to_read: dict[str, list[str]] = {}  # what Claude has to read, and why
         self.room = unpack.MOST_BYTES  # how much may still be written on the disk
@@ -99,6 +106,8 @@ class FileRoute:
         watch = system.plan_guard(self.case)
         self.items = [unpack.describe(1, path, name or path.name)]
         main = self.items[0]
+        if main.kind == "text" and kinds.is_code(rules.decode(main.data), main.name):
+            main.kind = "script"
         self.case.kind = main.kind
         self._show_items()
         with ThreadPoolExecutor(8) as pool:
@@ -126,8 +135,8 @@ class FileRoute:
                              ("script", self._scripts), ("dotnet", self._dotnet), ("capa", self._capa), ("floss", self._floss)):  # fmt: skip
                 step = self.case.step(id)
                 if step:  # what a program is able to do is weighed with its signature, and its code is read after both
-                    first_ones = [sure, *made.values()] if id in ("dotnet", "capa", "floss") else [sure]
-                    made[id] = pool.submit(self._after, first_ones if id not in _FREE else [], step, work)
+                    before = [sure] + [made[one] for one in _AFTER.get(id, ()) if one in made]
+                    made[id] = pool.submit(self._after, before if id not in _FREE else [], step, work)
             jobs += made.values()
             for job in jobs:
                 job.result()
@@ -354,10 +363,9 @@ class FileRoute:
     def _show_items(self) -> None:
         rows = []
         for item in self.items:
-            row = asdict(item)
-            row.pop("path")
-            row["vouched"] = self.vouched.get(item.number, "")
-            rows.append(row)
+            row = {name: value for name, value in vars(item).items() if name not in ("path", "kept")}
+            row |= {"disguises": list(item.disguises), "notes": dict(item.notes)}
+            rows.append(row | {"vouched": self.vouched.get(item.number, "")})
         self.case.items = rows
         self.case.save()
 
@@ -461,30 +469,42 @@ class FileRoute:
     def _open(self, step: Step) -> None:
         say, main = self.case.say, self.items[0]
         seven = self._seven()
-        waiting, told = [main], []
-        while waiting:
-            item = waiting.pop(0)
-            if item.depth >= unpack.DEEPEST or len(self.items) > unpack.MOST_FILES:
-                self.case.gap(
-                    say(
-                        f"{item.name}: too many levels, not opened",
-                        f"{item.name} : trop de niveaux, pas ouvert",
-                    ),
-                    step,
-                    unread=True,
-                )
-                continue
-            before = len(self.items)
-            try:
-                form = self._open_one(item, seven, step)
-            except Exception as error:  # a damaged archive must not hide the next ones
-                form = ""
-                self._closed(item, step, f"{type(error).__name__}")
-            new = self.items[before:]
-            if form and new:
-                told.append(f"{form} ({len(new)})")
-            waiting += [one for one in new if self._worth_opening(one)]
-            self._show_items()
+        waiting, told, shown = [main], [], time.monotonic()
+        self.ahead = {}
+        with ThreadPoolExecutor(8) as pool:
+            while waiting:
+                for one in waiting[:16] if seven else ():  # an installer can hold a thousand small archives
+                    if (
+                        one.number not in self.ahead
+                        and one.kind in kinds.OPENS
+                        and one.depth < unpack.DEEPEST
+                    ):
+                        self.ahead[one.number] = pool.submit(self._take_out, one, seven)
+                item = waiting.pop(0)
+                if item.depth >= unpack.DEEPEST or len(self.items) > unpack.MOST_FILES:
+                    self.case.gap(
+                        say(
+                            f"{item.name}: too many levels, not opened",
+                            f"{item.name} : trop de niveaux, pas ouvert",
+                        ),
+                        step,
+                        unread=True,
+                    )
+                    continue
+                before = len(self.items)
+                try:
+                    form = self._open_one(item, seven, step)
+                except Exception as error:  # a damaged archive must not hide the next ones
+                    form = ""
+                    self._closed(item, step, f"{type(error).__name__}")
+                new = self.items[before:]
+                if form and new:
+                    told.append(f"{form} ({len(new)})")
+                waiting += [one for one in new if self._worth_opening(one)]
+                if new and time.monotonic() - shown > 1:  # for the panel. All the files are written each time
+                    self._show_items()
+                    shown = time.monotonic()
+        self._show_items()
         inside = self.items[1:]
         if not inside:
             step.result = say("nothing to open", "rien à ouvrir")
@@ -534,16 +554,12 @@ class FileRoute:
                 return "Electron"
         if item.kind == "windows_program" and item.size < unpack.READ:
             data = item.data
-            for name, body in unpack.pyinstaller(data):
-                item.notes["made_with"] = "PyInstaller"
-                if name.lower().endswith(".pyz") and "modules" not in item.notes:
-                    item.notes["modules"] = " ".join(unpack.pyz(body))[:200_000]
-                if not self._keep(item, folder, name, body):
-                    break
+            self._keep_all(item, folder, _python(item, data))
             if item.notes.get("made_with"):
                 return "PyInstaller"
-            for name, body in program.read(data).inside:
-                self._keep(item, folder, name, body)
+            told = self._program(item, data)
+            self._keep_all(item, folder, told.inside)
+            told.inside = [(name, b"") for name, _ in told.inside]  # they are on the disk now
             carried = "zstd" if self._unfold(item, data, folder, seven, step) else ""
         if item.kind == "mail":
             self._keep_all(item, folder, attachments(item.data))
@@ -558,16 +574,9 @@ class FileRoute:
                     step,
                 )
             return ""
-        form, listed = unpack.contents(seven, item.path, self.password)
-        if form in (
-            "PE",
-            "ELF",
-            "COFF",
-            "MachO",
-            "Mach-O",
-            "Ihex",
-            "",
-        ):  # the sections of a program are not files
+        early = self.ahead.pop(item.number, None)
+        form, listed, out = early.result() if early else self._take_out(item, seven)
+        if form in PROGRAMS:  # the sections of a program are not files
             if item.kind in kinds.OPENS:
                 self._closed(item, step)
             return carried
@@ -589,16 +598,19 @@ class FileRoute:
             if not only:
                 return form
         draft = folder / "out"
-        out = unpack.extract(seven, item.path, draft, self.password, only, self.room)
+        if out and (only or out.too_much):
+            shutil.rmtree(draft, ignore_errors=True)
+            out = None
+        out = out or unpack.extract(seven, item.path, draft, self.password, only, self.room)
         alone = out.count == 1 and item.kind in ("gzip", "bzip2", "xz", "zstd", "archive")
+        taken = []
         for path in sorted(draft.rglob("*")):
-            if path.is_file() and not path.is_symlink():
-                self.room -= path.stat().st_size
-                name = str(path.relative_to(draft)).replace("\\", "/")
-                ending = kinds.extension(name)
-                if alone and ending == kinds.extension(item.name):  # setup.bat.xz holds setup.bat
-                    name = name.rpartition(".")[0] + (".tar" if ending in ("tgz", "txz", "tbz2") else "")
-                self._adopt(item, path, name)
+            name = str(path.relative_to(draft)).replace("\\", "/")
+            ending = kinds.extension(name)
+            if alone and ending == kinds.extension(item.name):  # setup.bat.xz holds setup.bat
+                name = name.rpartition(".")[0] + (".tar" if ending in ("tgz", "txz", "tbz2") else "")
+            taken.append((path, name))
+        self.room -= self._adopt(item, taken)
         if item.kind == "windows_program":
             return (
                 form  # an installer keeps its program outside of its archive: nobody guarantees it for that
@@ -615,6 +627,15 @@ class FileRoute:
         elif item.kind == "tar" and only is None and not links and unpack.only_files(Path(item.path)):
             item.notes["opened"] = "whole"  # a tar adds nothing to its files: they are read one by one
         return form
+
+    def _take_out(self, item: Item, seven: str) -> tuple[str, list[unpack.Listed], unpack.Out | None]:
+        """What 7-Zip sees inside, and its files when the archive is small: a big one is weighed first."""
+        form, listed = unpack.contents(seven, item.path, self.password)
+        small = len(listed) <= 1_000 and sum(one.size for one in listed) <= SMALL
+        if form in (*PROGRAMS, "locked") or not small or any(one.locked for one in listed):
+            return form, listed, None
+        folder = self.case.folder / "files" / str(item.number) / "out"
+        return form, listed, unpack.extract(seven, item.path, folder, self.password, None, SMALL)
 
     def _unfold(self, item: Item, data: bytes, folder: Path, seven: str, step: Step) -> int:
         """Take out the files that a program keeps compressed in its own data. How many could be read.
@@ -633,6 +654,7 @@ class FileRoute:
                 (draft / f"{number}.zst").write_bytes(data[start:end])
             out = unpack.extract(seven, str(draft / "*.zst"), folder / "unfolded", room=self.room)
             shutil.rmtree(draft, ignore_errors=True)
+            taken = []
             for number in range(1, len(places) + 1):
                 path = folder / "unfolded" / str(number)
                 if not path.is_file():
@@ -640,9 +662,9 @@ class FileRoute:
                 if str(number) in out.failed or out.too_much or not path.stat().st_size:
                     path.unlink(missing_ok=True)
                     continue
-                self.room -= path.stat().st_size
-                self._adopt(item, path, f"{Path(item.name).stem}-{number}")
-                opened += 1
+                taken.append((path, f"{Path(item.name).stem}-{number}"))
+            self.room -= self._adopt(item, taken)
+            opened = len(taken)
         if out and out.too_much:
             self._closed(item, step, self.case.say("it becomes too big", "il devient trop gros"))
         elif opened < len(places):
@@ -651,6 +673,12 @@ class FileRoute:
                 f"{item.name}: {count} compressed piece(s) of its data could not be opened",
                 f"{item.name} : {count} morceau(x) compressé(s) de ses données n'ont pas pu être ouverts")))  # fmt: skip
         return opened
+
+    def _program(self, item: Item, data: bytes | None = None) -> program.Program:
+        """Four steps ask for the same one, and a big one takes seconds."""
+        if item.number not in self.known:
+            self.known[item.number] = program.read(item.data if data is None else data)
+        return self.known[item.number]
 
     def _closed(self, item: Item, step: Step, why: str = "") -> None:
         """An archive of which a part stayed closed: nobody looked at what is there."""
@@ -665,41 +693,58 @@ class FileRoute:
         )
 
     def _keep_all(self, parent: Item, folder: Path, parts: Iterable[tuple[str, bytes]]) -> None:
-        for name, body in parts:
-            if not self._keep(parent, folder, name, body):
-                return
-
-    def _keep(self, parent: Item, folder: Path, name: str, body: bytes) -> bool:
-        if len(self.items) > unpack.MOST_FILES or len(body) > self.room:
-            self.case.gap(self.case.say(f"{parent.name} holds too many files, or too big: the rest was not read",
-                                        f"{parent.name} contient trop de fichiers, ou trop gros : le reste n'a pas été lu"))  # fmt: skip
-            return False
-        self.room -= len(body)
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{len(self.items) + 1}.part"
-        path.write_bytes(body)
-        self._adopt(parent, path, name)
-        return True
-
-    def _adopt(self, parent: Item, path: Path, name: str) -> None:
-        """Take a file in, under a name that a double click cannot start."""
-        safe = path if path.suffix == ".part" else path.with_name(path.name + ".part")
+        """Write what my own readers took out of a file, then take it in."""
+        written: list[tuple[Path, str]] = []
         try:
-            if safe != path:
-                path.rename(safe)
-            self.items.append(
-                unpack.describe(len(self.items) + 1, safe, name, parent.number, parent.depth + 1)
-            )
-        except OSError as error:
-            if getattr(error, "winerror", 0) in (
-                225,
-                226,
-            ):  # Windows refuses to open a file that holds a virus
-                self.case.find(PROOF, "antivirus", self.case.say(
-                    "The antivirus of this PC removed this file when it was taken out",
-                    "L'antivirus de ce PC a retiré ce fichier dès sa sortie"), None, name)  # fmt: skip
-            else:
-                self.case.gap(self.case.say(f"{name} could not be read", f"{name} n'a pas pu être lu"))
+            for name, body in parts:
+                number = len(self.items) + len(written) + 1
+                if number > unpack.MOST_FILES + 1 or len(body) > self.room:
+                    self.case.gap(self.case.say(f"{parent.name} holds too many files, or too big: the rest was not read",
+                                                f"{parent.name} contient trop de fichiers, ou trop gros : le reste n'a pas été lu"))  # fmt: skip
+                    return
+                self.room -= len(body)
+                folder.mkdir(parents=True, exist_ok=True)
+                path = folder / f"{number}.part"
+                path.write_bytes(body)
+                written.append((path, name))
+        finally:  # what came out before a damaged part is looked at too
+            self._adopt(parent, written)
+
+    def _adopt(self, parent: Item, taken: list[tuple[Path, str]]) -> int:
+        """Take files in, under a name that a double click cannot start. How many bytes they hold.
+
+        Several at once: Windows scans each file when it is opened, and an installer holds thousands of them.
+        """
+
+        def one(told: tuple[Path, str]) -> Item | OSError | None:
+            path, name = told
+            try:
+                if path.is_symlink() or not path.is_file():
+                    return None
+                safe = path if path.suffix == ".part" else path.with_name(path.name + ".part")
+                if safe != path:
+                    path.rename(safe)
+                return unpack.describe(0, safe, name, parent.number, parent.depth + 1)
+            except OSError as error:
+                return error
+
+        size = 0
+        with ThreadPoolExecutor(8) as pool:
+            for (_, name), item in zip(taken, pool.map(one, taken), strict=True):
+                if isinstance(item, Item):
+                    item.number = len(self.items) + 1
+                    self.items.append(item)
+                    size += item.size
+                elif getattr(item, "winerror", 0) in (
+                    225,
+                    226,
+                ):  # Windows refuses to open a file that holds a virus
+                    self.case.find(PROOF, "antivirus", self.case.say(
+                        "The antivirus of this PC removed this file when it was taken out",
+                        "L'antivirus de ce PC a retiré ce fichier dès sa sortie"), None, name)  # fmt: skip
+                elif item:
+                    self.case.gap(self.case.say(f"{name} could not be read", f"{name} n'a pas pu être lu"))
+        return size
 
     # Known
 
@@ -908,7 +953,7 @@ class FileRoute:
         github = github_of(self.web)
         names: tuple[str, ...] = ()
         if main.kind == "windows_program" and main.size < unpack.READ:
-            own = program.read(main.data).told
+            own = self._program(main).told
             names = tuple(
                 own[label]
                 for label in ("ProductName", "CompanyName", "FileDescription", "ProductVersion")
@@ -957,7 +1002,7 @@ class FileRoute:
             if item.size > unpack.READ:
                 self.unread.add(item.number)
                 continue
-            told = program.read(item.data)
+            told = self._program(item)
             self.programs[item.number] = told
             rules.judge_program(self.case, step, item, told, item.notes.get("signed", ""))
             if (
@@ -991,11 +1036,9 @@ class FileRoute:
                 or item.notes.get("opened")
             ):
                 continue
-            text = (
-                traces.strings(item.data)
-                if item.kind not in READABLE or b"\0" in item.data[:4096]
-                else rules.decode(item.data).splitlines()
-            )
+            data = item.data
+            readable = item.kind in READABLE and b"\0" not in data[:4096]
+            text = rules.decode(data).splitlines() if readable else traces.strings(data)
             seen = traces.look([*text, item.notes.get("modules", "")])
             lies, said = traces.misleads(text)
             if lies:
@@ -1071,7 +1114,7 @@ class FileRoute:
         if not path:
             return
         chosen = [item for item in self.runnable if item.kind == "windows_program" and item.size < unpack.READ and not item.notes.get("signed")
-                  and program.read(item.data).dotnet][:3]  # fmt: skip
+                  and self._program(item).dotnet][:3]  # fmt: skip
         if not chosen:
             self.case.skip(step, say("no .NET program to read", "aucun programme .NET à relire"))
             return
@@ -1214,6 +1257,14 @@ class FileRoute:
                 + (f" ({', '.join(one.name for one in seen[:SHOWN])})" if seen else "")
             )
         step.result = " · ".join(lines)
+
+
+def _python(item: Item, data: bytes) -> Iterator[tuple[str, bytes]]:
+    for name, body in unpack.pyinstaller(data):
+        item.notes["made_with"] = "PyInstaller"
+        if name.lower().endswith(".pyz") and "modules" not in item.notes:
+            item.notes["modules"] = " ".join(unpack.pyz(body))[:200_000]
+        yield name, body
 
 
 def _site(address: str) -> str:

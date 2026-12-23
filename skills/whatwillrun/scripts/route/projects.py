@@ -385,9 +385,9 @@ class ProjectRoute(FileRoute):
     def _holds(self, item: Item) -> bool:
         return item.size > 0 and item.kind in kinds.OPENS - {"help", "msi", "installer"}
 
-    def _adopt(self, parent: Item, path: Path, name: str) -> None:
+    def _adopt(self, parent: Item, taken: list[tuple[Path, str]]) -> int:
         """In a project, a file keeps the name of its archive: it must not take the place of another one."""
-        super()._adopt(parent, path, f"{parent.name}/{name}")
+        return super()._adopt(parent, [(path, f"{parent.name}/{name}") for path, name in taken])
 
     def _show_items(self) -> None:
         """A project may hold thousands of files: the case keeps the programs and the ones to read."""

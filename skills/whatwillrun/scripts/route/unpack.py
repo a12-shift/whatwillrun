@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import struct
@@ -11,6 +12,7 @@ import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import BinaryIO
 
 from . import kinds
 from .case import plain
@@ -43,7 +45,7 @@ class Item:
         if kept is not None:
             return bytes(kept)
         with open(self.path, "rb") as stream:
-            return stream.read(READ)
+            return stream.read(min(READ, _size(stream)))
 
     @property
     def runs(self) -> bool:
@@ -54,11 +56,18 @@ class Item:
                              "apk", "web_shortcut", "help", "wasm")  # fmt: skip
 
 
+def _size(stream: BinaryIO) -> int:
+    """Never ask for more than the file holds: Python reserves all that is asked, even for a file of 2 kB. An installer
+    holds thousands of them, and lost minutes this way."""
+    return os.fstat(stream.fileno()).st_size
+
+
 def fingerprint(path: Path) -> tuple[str, bytes]:
     """The SHA-256 of a file, and its start. In one reading: Windows scans a file each time that it is opened."""
     digest, start = hashlib.sha256(), b""
     with open(path, "rb") as stream:
-        while chunk := stream.read(50_000_000):
+        most = min(50_000_000, _size(stream) + 1)
+        while chunk := stream.read(most):
             digest.update(chunk)
             start = start or chunk
     return digest.hexdigest(), start

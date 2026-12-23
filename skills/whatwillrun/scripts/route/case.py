@@ -101,6 +101,7 @@ class Case:
     def __post_init__(self) -> None:
         self._lock = threading.RLock()
         self._saved = 0.0
+        self._written: tuple[list[dict[str, Any]] | None, str] = (None, "")  # the items, and their text
         self.listen: Callable[[Step], None] | None = None
         self.draw: Callable[[Case], str] | None = None  # writes the page that people keep open
 
@@ -242,6 +243,11 @@ class Case:
     # On the disk
 
     def as_dict(self) -> dict[str, Any]:
+        with self._lock:
+            return self._state() | {"items": [dict(item) for item in self.items]}
+
+    def _state(self) -> dict[str, Any]:
+        """Everything but the files that were met: an installer holds thousands of them."""
         from . import nature
 
         with self._lock:
@@ -251,7 +257,6 @@ class Case:
                 "steps": [asdict(step) for step in self.steps],
                 "findings": [asdict(found) for found in self.findings],
                 "gaps": [asdict(missing) for missing in self.gaps],
-                "items": [dict(item) for item in self.items],
                 "verdict": asdict(self.verdict) if self.verdict else None, "visited": list(self.visited), "nature": nature.look(self),
                 "offer": dict(self.offer),
             }  # fmt: skip
@@ -283,7 +288,7 @@ class Case:
 
     def short(self) -> dict[str, Any]:
         """What the panel beside the conversation draws (hooks/register.tsx)."""
-        told = self.as_dict()
+        told = self._state()
         heavy = [
             found
             for found in told["findings"]
@@ -302,9 +307,13 @@ class Case:
 
     def save(self) -> None:
         with self._lock:
-            state = self.as_dict()
-            text = json.dumps(state, ensure_ascii=False, indent=1)
-            write(self.folder / "case.json", text)
+            if (
+                self._written[0] is not self.items
+            ):  # the list is replaced, never changed: its text is made once
+                rows = ",\n".join(json.dumps(item, ensure_ascii=False) for item in self.items)
+                self._written = (self.items, rows)
+            text = json.dumps(self._state(), ensure_ascii=False, indent=1).removesuffix("\n}")
+            write(self.folder / "case.json", f'{text},\n "items": [\n{self._written[1]}\n ]\n}}')
             if self.session:
                 write(home() / "live" / f"{self.session}.json", json.dumps(self.short(), ensure_ascii=False))
             now = time.monotonic()

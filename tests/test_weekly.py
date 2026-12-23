@@ -94,6 +94,22 @@ def test_a_whole_check(site, tmp_path):
     assert not (tmp_path / "files" / "1").exists()
 
 
+def test_what_was_answered_is_kept_when_the_computer_is_stopped(tmp_path, monkeypatch):
+    """GitHub stops a computer after 50 minutes: the answers of the others must not be lost with the last one."""
+    to = tmp_path / "results.json"
+
+    def check_one(row, number, work, quick):
+        if number == 2:
+            raise KeyboardInterrupt
+        return row | {"answer": "check", "alone": "check"}
+
+    monkeypatch.setattr(weekly, "check_one", check_one)
+    monkeypatch.setattr(weekly.tools, "catalogue", dict)
+    with pytest.raises(KeyboardInterrupt):
+        weekly.check([row(), row(), row()], tmp_path / "work", 1, 1, to=to)
+    assert [one["answer"] for one in json.loads(to.read_text("utf-8"))] == ["check", "check", ""]
+
+
 def test_a_script_that_stops_early_is_a_broken_check_and_not_an_answer(site, tmp_path, monkeypatch):
     """Python ends with 1 when it breaks, and argparse with 2: the codes of CHECK FIRST and STOP."""
     web = site({"/tool.exe": b"x"})

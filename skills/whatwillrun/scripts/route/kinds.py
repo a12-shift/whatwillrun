@@ -9,6 +9,8 @@ import zipfile
 from io import BytesIO
 from pathlib import PurePosixPath
 
+from whatwillrun.sniff import script_language
+
 # What Windows runs or opens with a program when somebody double-clicks on it.
 RUNS = {
     "exe", "scr", "com", "pif", "cpl", "msi", "msix", "appx", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf",
@@ -150,6 +152,35 @@ def _zip(data: bytes, ending: str) -> str:
     if "AppxManifest.xml" in names or ending in ("msix", "appx", "msixbundle", "appxbundle"):
         return "installer"
     return "" if not names and ending in SCRIPTS else "zip"  # PK=1 is also the start of a script
+
+
+_TEXTS = {
+    "txt",
+    "md",
+    "rst",
+    "log",
+    "csv",
+    "tsv",
+    "json",
+    "xml",
+    "yml",
+    "yaml",
+    "ini",
+    "cfg",
+    "conf",
+    "toml",
+    "tex",
+    "srt",
+}
+_CODE = re.compile(
+    r"(?im)\bfunction\s*\w*\s*\(|\b(?:var|let|const)\s+[\w$]+\s*=|=>\s*\{|\beval\s*\(|\bwscript\.|\bactivexobject\b|\bcreateobject\s*\("
+    r"|^\s*(?:dim \w+|on error resume next|import \w[\w.]*\s*$|from \w[\w.]* import |def \w+\()"
+)
+
+
+def is_code(text: str, name: str) -> bool:
+    """A script that lost the end of its name: "i", or a fingerprint. A name that announces a text is believed."""
+    return extension(name) not in _TEXTS and bool(script_language(text, "") or _CODE.search(text[:200_000]))
 
 
 def extension(name: str) -> str:

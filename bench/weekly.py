@@ -30,6 +30,7 @@ import random
 import re
 import shutil
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -268,10 +269,13 @@ def read(case: Case) -> Row:
             "failed": failed, "kind": items[0].kind, "nature": bool(case.as_dict()["nature"])}  # fmt: skip
 
 
-def check(rows: list[Row], work: Path, at_once: int, minutes: float, quick: bool = False) -> list[Row]:
+def check(
+    rows: list[Row], work: Path, at_once: int, minutes: float, quick: bool = False, to: Path | None = None
+) -> list[Row]:
     """`quick`: without capa and FLOSS, which take minutes for each program.
 
-    `minutes`: no check starts after that. The rows that are left are counted as not done."""
+    `minutes`: no check starts after that. The rows that are left are counted as not done.
+    `to`: written after each answer, because GitHub stops a computer that takes too long."""
     if any(row["side"] == "malicious" for row in rows):
         _only_on_a_lost_computer()
     work.mkdir(parents=True, exist_ok=True)
@@ -279,23 +283,29 @@ def check(rows: list[Row], work: Path, at_once: int, minutes: float, quick: bool
     for tool in tools.catalogue().values():
         if tool.asset and not tool.path():
             print(f"{tool.name}: {tools.install(tool) or 'ready'}", flush=True)
-    end = time.monotonic() + minutes * 60
+    end, lock = time.monotonic() + minutes * 60, threading.Lock()
+    results = [row | {"answer": "", "left_out": "no time left"} for row in rows]
 
-    def one(numbered: tuple[int, Row]) -> Row:
-        number, row = numbered
+    def one(number: int) -> None:
+        row = rows[number]
         if time.monotonic() > end:
-            return row | {"answer": "", "left_out": "no time left"}
+            return
         try:
             told = check_one(row, number, work, quick)
         except Exception as error:  # one file must not lose the answers of the others
             told = row | {"answer": "broken", "reason": f"{type(error).__name__}: {error}"[:200]}
         print(f"{told['answer'] or 'left out':<14} {told.get('alone', ''):<14} {told.get('seconds', 0):>4} s  "
               f"{row['about'][:40]:<40} {told.get('reason') or told.get('left_out', '')}"[:200], flush=True)  # fmt: skip
-        return told
+        with lock:
+            results[number] = told
+            if to:
+                to.write_text(json.dumps(results, indent=1, ensure_ascii=False), "utf-8")
 
-    first = [one((0, rows[0]))] if rows else []  # alone, so that the rules are compiled once
+    if rows:
+        one(0)  # alone, so that the rules are compiled once
     with ThreadPoolExecutor(at_once) as pool:
-        return first + list(pool.map(one, enumerate(rows[1:], 1)))
+        list(pool.map(one, range(1, len(rows))))
+    return results
 
 
 # What to tell
@@ -399,6 +409,7 @@ def main() -> int:
                 options.at_once,
                 options.minutes,
                 options.quick,
+                options.to,
             )
             text = json.dumps(done, indent=1, ensure_ascii=False)
     options.to.write_text(text, "utf-8")

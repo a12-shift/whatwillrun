@@ -388,6 +388,12 @@ def _written(code: str) -> list[str]:
     return found
 
 
+# Invoices that come as a web page are most often traps, and these ones hold no password box: it is on the next page.
+_GOES = re.compile(
+    r"(?i)<script\b[^>]*\bsrc\s*=|<meta\b[^>]*http-equiv\s*=\s*['\"]?refresh|<iframe\b|<form\b[^>]*\baction\s*=\s*['\"]?https?:"
+)
+
+
 def _page(case: Case, step: Step, item: Item, text: str) -> tuple[str, list[str]]:
     say, page = case.say, read_page(text)
     code = "\n".join(page.scripts)
@@ -400,6 +406,11 @@ def _page(case: Case, step: Step, item: Item, text: str) -> tuple[str, list[str]
             r"\bunescape\s*\(|\batob\s*\(|fromCharCode|decodeURIComponent\s*\(", code):  # fmt: skip
         case.gap(say(f"{item.name} writes itself with a script, which is not run here",
                      f"{item.name} s'écrit elle-même avec un script, que je n'exécute pas"), step)  # fmt: skip
+    elif (
+        item.number == 1 and item.kind == "web_page" and (page.scripts or page.handlers or _GOES.search(text))
+    ):
+        case.gap(say(f"{item.name} runs code or leaves for another site when it opens: what it does must be read",
+                     f"{item.name} lance du code ou part vers un autre site à l'ouverture : il faut lire ce qu'elle fait"), step)  # fmt: skip
     if smuggled(text) or (re.search(r"new Blob\s*\(|msSaveOrOpenBlob|createObjectURL", code) and re.search(r"\batob\s*\(|charCodeAt|fromCharCode", code)
                           and re.search(r"\.download\b|\bdownload=|msSaveOrOpenBlob", text)):  # fmt: skip
         case.find(PROOF, "smuggling", say("This page builds a file by itself and makes the browser download it, to get past mail filters",

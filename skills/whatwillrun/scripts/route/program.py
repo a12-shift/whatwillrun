@@ -61,8 +61,11 @@ class Program:
 
 
 def entropy(data: bytes) -> float:
+    """From 0 to 8. One byte out of three, five or more is enough for a big section, and counting them all took 14 s for
+    200 MB. The step is odd, because what programs hold is aligned on even places."""
     if not data:
         return 0.0
+    data = data[:: len(data) // 4_000_000 | 1]
     size = len(data)
     return -sum(count / size * math.log2(count / size) for count in Counter(data).values())
 

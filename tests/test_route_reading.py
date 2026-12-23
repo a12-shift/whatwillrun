@@ -1,12 +1,16 @@
 """What is read in files and projects, without any tool nor any network."""
 
+import hashlib
 import io
 import json
+import random
 import re
 import struct
 import tarfile
+import tracemalloc
 import zipfile
 from pathlib import Path
+from re import _parser
 
 import pytest
 
@@ -53,6 +57,66 @@ def test_secrets_and_a_drop_together_are_a_proof(tmp_path, monkeypatch):
     source = Case.open("a", "file", "b", "en")
     rules.judge_traces(source, source.plan("t", "read", "", ""), found, source=frozenset({"a.exe"}))
     assert {one.weight for one in source.findings} == {"serious", "note"}
+
+
+def _example(parts, chance):
+    """A text that a pattern accepts, drawn from the pattern itself."""
+    out = ""
+    for kind, told in parts:
+        name = str(kind)
+        if name == "LITERAL":
+            out += chr(told)
+        elif name == "SUBPATTERN":
+            out += _example(told[3], chance)
+        elif name == "BRANCH":
+            out += _example(chance.choice(told[1]), chance)
+        elif name == "MAX_REPEAT":
+            least, most, inside = told
+            out += "".join(
+                _example(inside, chance) for _ in range(chance.randint(least, min(most, least + 3)))
+            )
+        elif name == "IN":
+            what, one = chance.choice([each for each in told if str(each[0]) != "NEGATE"])
+            if str(what) == "RANGE":
+                out += chr(chance.randint(*one))
+            else:
+                out += chr(one) if str(what) == "LITERAL" else " " if "SPACE" in str(one) else "7"
+        elif name == "ANY":
+            out += chance.choice("ab (")
+    return out
+
+
+def test_traces_are_found_as_if_every_pattern_was_tried_everywhere():
+    """The search only tries a pattern where one of its first words is. This must never lose a trace."""
+    chance, met = random.Random(3), 0
+    for group, names in traces._COMPILED.items():
+        for name, (pattern, words) in names.items():
+            assert words, f"{group}, {name}: tried at each letter of the text"
+            for number in range(40):
+                text = _example(_parser.parse(traces.TRACES[group][name]), chance)
+                text = f"{chance.choice(['', 'a', ' ', '(', words[0]])}{text}{chance.choice(['', 'x', ' ', words[-1]])}"
+                text = (
+                    text + "\n" + "some words " * 600 * (number % 2)
+                ).lower()  # a long one is first read by YARA
+                usual, found = (
+                    pattern.search(text),
+                    traces._search(pattern, words, text, traces._present(text)),
+                )
+                assert (usual and usual.span()) == (found and found.span()), (group, name, text[:200])
+                met += bool(usual)
+    assert met > 1_200
+
+
+def test_the_readable_text_of_a_program_is_all_found():
+    usual, wide = re.compile(rb"[\x20-\x7e]{6,}"), re.compile(rb"(?:[\x20-\x7e]\0){6,}")
+    chance = random.Random(4)
+    pieces = [b"\0", b"a", b"a\0", b"\0\0", b"xyz", b"h\0e\0l\0l\0o\0 \0", b"abcdef", b"\x01", b"\xff"]
+    for _ in range(3_000):
+        data = b"".join(chance.choice(pieces) for _ in range(chance.randrange(60)))
+        expected = [one[0].decode() for one in usual.finditer(data)]
+        expected += [one[0][::2].decode() for one in wide.finditer(data)]
+        assert traces.strings(data) == expected
+        assert traces.strings(data, 2) == expected[:2]
 
 
 def test_usual_addresses_are_left_out():
@@ -154,6 +218,24 @@ def test_an_archive_cannot_write_outside_its_folder(tmp_path):
         archive.addfile(one, io.BytesIO(b"x"))
     assert registries.unpack(data.getvalue(), tmp_path / "b")
     assert not (tmp_path / "out.txt").exists()
+
+
+def test_a_small_file_is_read_with_little_memory(tmp_path):
+    """Python reserves at once all that a reading asks for. An installer holds thousands of small files, and minutes were lost."""
+    path = tmp_path / "a.js"
+    path.write_bytes(b"let a = 1;" * 200)
+    big = tmp_path / "b.js"
+    big.write_bytes(
+        b"let a = 1;" * 60_000
+    )  # bigger than what is kept in memory, so that `data` reads it again
+    tracemalloc.start()
+    try:
+        item = unpack.describe(1, path, "a.js")
+        assert unpack.describe(2, big, "b.js").data == big.read_bytes()
+        assert tracemalloc.get_traced_memory()[1] < 5_000_000
+    finally:
+        tracemalloc.stop()
+    assert (item.sha256, item.data) == (hashlib.sha256(path.read_bytes()).hexdigest(), path.read_bytes())
 
 
 def test_the_table_of_an_electron_application():

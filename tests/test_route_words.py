@@ -99,3 +99,13 @@ def test_a_rule_that_only_recognises_an_ordinary_part_does_not_weigh(route, tmp_
     monkeypatch.setattr(rules, "yara", lambda tool, items: (3, hits, []))
     route(case)._yara(case.plan("yara", "known", "?", "YARA"))
     assert [one.weight for one in case.findings] == [NOTE, SERIOUS, PROOF]
+
+
+@pytest.mark.parametrize(("line", "seen"), [
+    ("[+] Mapping driver...", True), ("Mapping driver at 0x1000", True), ("mapping the driver", True), ("now mapping an unsigned driver", True),
+    ("Successfully mapped driver", True), ("mapped the kernel driver", True), ("User API methods for ACPI-WMI mapping driver", False),
+    ("the pwm mapping driver of the board", False),
+])  # fmt: skip
+def test_the_name_of_an_honest_driver_is_not_the_loading_of_one(line, seen):
+    """The headers of Linux come with Zig, and gave STOP to an installer together with one other sign."""
+    assert ("mapper" in {one.group for one in traces.look([line])}) == seen
