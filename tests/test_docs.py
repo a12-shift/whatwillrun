@@ -17,6 +17,10 @@ ROOT = Path(__file__).parent.parent
 sys.path.append(str(ROOT / "docs"))
 
 import build  # noqa: E402
+import trap  # noqa: E402
+from panel import CHECKS  # noqa: E402
+from route import rules, traces  # noqa: E402
+from route.case import Case  # noqa: E402
 
 
 @pytest.mark.parametrize("name", [*build.pages()])
@@ -45,3 +49,14 @@ def test_the_links_of_the_pages_lead_somewhere():
         text = page.read_text(encoding="utf-8")
         for link in re.findall(r"(?:\]\(|src=\"|srcset=\")(?!https?://|#)([^)\"#]+)", text):
             assert (page.parent / link).exists(), f"{page.name}: {link}"
+
+
+@pytest.mark.parametrize("language", ["en", "fr"])
+def test_the_check_of_the_first_picture_still_gives_this_answer(language, tmp_path, monkeypatch):
+    monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
+    case = Case.open("my-game.zip", "file", "my-game.zip", language)
+    step = case.plan("traces", "read", "", "")
+    rules.judge_traces(case, step, {"play.js": [vars(one) for one in traces.look([trap.GAME])]})
+    assert rules.decide(case, [], []).answer == CHECKS[language]["verdict"]["answer"] == "stop"
+    told = [one["text"] for one in CHECKS[language]["findings"]]
+    assert {one.text for one in case.findings} <= set(told)

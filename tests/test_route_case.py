@@ -205,3 +205,14 @@ def test_a_path_with_an_accent_is_found_and_a_wrong_one_is_said(tmp_path):
         capture_output=True,
     )
     assert ran.returncode == 41, ran.stderr.decode()
+
+
+def test_a_step_that_claude_could_not_settle_has_no_good_sign(case, monkeypatch):
+    case.plan("project", "origin", "Qui le publie ?", "Claude").state = "yours"
+    case.save()
+    monkeypatch.setattr(
+        "sys.argv", ["check.py", "--case", str(case.folder), "--weight", "gap", "did", "project", "personne"]
+    )
+    assert check.main() == 0
+    again = Case.load(case.folder)
+    assert (again.steps[0].tone, again.gaps[0].text) == ("odd", "personne")

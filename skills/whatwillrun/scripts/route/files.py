@@ -458,7 +458,7 @@ class FileRoute:
         running = sum(item.runs for item in inside)
         step.result = say(
             f"{len(inside)} file(s), {running} that can run",
-            f"{len(inside)} fichier(s), dont {running} qui peuvent se lancer",
+            f"{len(inside)} fichier(s), dont {running} qui se lance(nt)",
         )
         step.result += f" · {' > '.join(dict.fromkeys(told))}"
         for item in inside:
@@ -724,7 +724,7 @@ class FileRoute:
                 self.case.find(weight, "reputation", say(f"{bad} of {count} engines: reported",
                                f"{bad} antivirus sur {count} le signale(nt)"), step, item.name)  # fmt: skip
         if unknown:
-            lines.append(say(f"{unknown} never seen", f"{unknown} jamais vu(s)"))
+            lines.append(say(f"{unknown} file(s) never seen there", f"{unknown} fichier(s) jamais vu(s)"))
         silent += max(0, len(self.runnable) - len(asked))
         if silent:
             lines.append(say(f"{silent} without an answer", f"{silent} sans réponse"))
@@ -775,7 +775,7 @@ class FileRoute:
                     item.name,
                 )
         if silent:
-            lines.append(say(f"{silent} never seen", f"{silent} jamais vu(s)"))
+            lines.append(say(f"{silent} file(s) never seen there", f"{silent} fichier(s) jamais vu(s)"))
         if len(self.runnable) > len(asked):
             lines.append(
                 say(

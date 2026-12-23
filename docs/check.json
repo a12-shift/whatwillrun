@@ -1,0 +1,394 @@
+{
+ "en": {
+  "name": "my-game.zip",
+  "verdict": {
+   "answer": "stop",
+   "reason": "This \"game\" takes the passwords saved in your browser and sends them to a Discord channel. No antivirus knows it yet.",
+   "by": "claude",
+   "advice": "Do not open it, and warn your friend by another way: their account may be stolen."
+  },
+  "steps": [
+   {
+    "id": "type",
+    "stage": "identify",
+    "title": "What is this file really?",
+    "by": "Detect It Easy",
+    "result": "ZIP archive, 484 B",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "came",
+    "stage": "identify",
+    "title": "Where did it come from?",
+    "by": "Windows",
+    "result": "no trace of its origin",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "signed",
+    "stage": "identify",
+    "title": "Who signed it?",
+    "by": "Authenticode",
+    "result": "this kind of file is not signed",
+    "tone": "plain",
+    "state": "skipped"
+   },
+   {
+    "id": "open",
+    "stage": "open",
+    "title": "What does it contain?",
+    "by": "7-Zip",
+    "result": "2 files, 1 that can run · zip (2)",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "antivirus",
+    "stage": "known",
+    "title": "What does the antivirus of this PC say?",
+    "by": "Microsoft Defender",
+    "result": "no threat",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "yara",
+    "stage": "known",
+    "title": "Does it look like a known malware?",
+    "by": "YARA Forge (11 873 rules)",
+    "result": "no known family in 3 files",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "cymru",
+    "stage": "known",
+    "title": "Is it in the register of malware?",
+    "by": "Team Cymru",
+    "result": "1 fingerprint, none is there",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "filescan",
+    "stage": "known",
+    "title": "What do 16 other engines say?",
+    "by": "Filescan.io (OPSWAT)",
+    "result": "1 file never seen there",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "virustotal",
+    "stage": "known",
+    "title": "What do 70 antivirus engines say?",
+    "by": "VirusTotal",
+    "result": "2 files never seen there",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "bazaar",
+    "stage": "known",
+    "title": "Has it been collected as malware?",
+    "by": "MalwareBazaar",
+    "result": "1 fingerprint, none is there",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "winget",
+    "stage": "known",
+    "title": "Is it the official file?",
+    "by": "winget",
+    "result": "not in the catalogue",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "before",
+    "stage": "known",
+    "title": "Was it already checked here?",
+    "by": "My earlier checks",
+    "result": "no",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "traces",
+    "stage": "read",
+    "title": "Does it look for passwords or accounts?",
+    "by": "My list of traces",
+    "result": "looks at the secrets of: Chrome, Edge, Brave, Firefox · can send to: Discord webhook",
+    "tone": "bad",
+    "state": "done"
+   },
+   {
+    "id": "script",
+    "stage": "read",
+    "title": "What does this script do?",
+    "by": "whatwillrun, GuardDog",
+    "result": "1 file for Claude to read",
+    "tone": "odd",
+    "state": "done"
+   },
+   {
+    "id": "project",
+    "stage": "origin",
+    "title": "Who publishes it, and is this the real one?",
+    "by": "Claude",
+    "result": "nobody: no name, no page, no older version",
+    "tone": "odd",
+    "state": "done"
+   },
+   {
+    "id": "claims",
+    "stage": "judge",
+    "title": "Does what it does fit what it says it is?",
+    "by": "Claude",
+    "result": "it calls itself a game, and there is no game inside",
+    "tone": "odd",
+    "state": "done"
+   },
+   {
+    "id": "reading",
+    "stage": "judge",
+    "title": "Read the places that the route points at",
+    "by": "Claude",
+    "result": "takes the saved passwords and sends them to a Discord channel",
+    "tone": "bad",
+    "state": "done"
+   }
+  ],
+  "findings": [
+   {
+    "weight": "proof",
+    "family": "secrets",
+    "text": "Looks at the secrets of: Chrome, Edge, Brave, Firefox",
+    "item": "my-game/play.js"
+   },
+   {
+    "weight": "serious",
+    "family": "drops",
+    "text": "Can send to: Discord webhook",
+    "item": "my-game/play.js"
+   },
+   {
+    "weight": "serious",
+    "family": "starts",
+    "text": "Detects hardcoded messaging platform tokens/webhooks used for data exfiltration",
+    "item": "my-game/play.js"
+   },
+   {
+    "weight": "serious",
+    "family": "reading",
+    "text": "it calls itself a game, and there is no game inside",
+    "item": ""
+   },
+   {
+    "weight": "proof",
+    "family": "reading",
+    "text": "takes the saved passwords and sends them to a Discord channel",
+    "item": ""
+   }
+  ]
+ },
+ "fr": {
+  "name": "my-game.zip",
+  "verdict": {
+   "answer": "stop",
+   "reason": "Ce « jeu » prend les mots de passe enregistrés dans votre navigateur et les envoie dans un salon Discord. Aucun antivirus ne le connaît encore.",
+   "by": "claude",
+   "advice": "Ne l'ouvrez pas, et prévenez votre ami par un autre moyen : on lui a peut-être volé son compte."
+  },
+  "steps": [
+   {
+    "id": "type",
+    "stage": "identify",
+    "title": "Quel fichier est-ce vraiment ?",
+    "by": "Detect It Easy",
+    "result": "archive ZIP, 484 o",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "came",
+    "stage": "identify",
+    "title": "D'où est-il arrivé ?",
+    "by": "Windows",
+    "result": "aucune trace de son origine",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "signed",
+    "stage": "identify",
+    "title": "Qui l'a signé ?",
+    "by": "Authenticode",
+    "result": "ce genre de fichier ne se signe pas",
+    "tone": "plain",
+    "state": "skipped"
+   },
+   {
+    "id": "open",
+    "stage": "open",
+    "title": "Que contient-il ?",
+    "by": "7-Zip",
+    "result": "2 fichiers, dont 1 qui se lance · zip (2)",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "antivirus",
+    "stage": "known",
+    "title": "Que dit l'antivirus de ce PC ?",
+    "by": "Microsoft Defender",
+    "result": "aucune menace",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "yara",
+    "stage": "known",
+    "title": "Ressemble-t-il à un malware connu ?",
+    "by": "YARA Forge (11 873 règles)",
+    "result": "aucune famille connue dans 3 fichiers",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "cymru",
+    "stage": "known",
+    "title": "Est-il au registre des malwares ?",
+    "by": "Team Cymru",
+    "result": "1 empreinte, aucune n'y est",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "filescan",
+    "stage": "known",
+    "title": "Que disent 16 autres antivirus ?",
+    "by": "Filescan.io (OPSWAT)",
+    "result": "1 fichier jamais vu",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "virustotal",
+    "stage": "known",
+    "title": "Que disent 70 antivirus ?",
+    "by": "VirusTotal",
+    "result": "2 fichiers jamais vus",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "bazaar",
+    "stage": "known",
+    "title": "A-t-il été collecté comme malware ?",
+    "by": "MalwareBazaar",
+    "result": "1 empreinte, aucune n'y est",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "winget",
+    "stage": "known",
+    "title": "Est-ce le fichier officiel ?",
+    "by": "winget",
+    "result": "pas dans le catalogue",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "before",
+    "stage": "known",
+    "title": "Déjà vérifié ici ?",
+    "by": "Mes vérifications passées",
+    "result": "non",
+    "tone": "plain",
+    "state": "done"
+   },
+   {
+    "id": "traces",
+    "stage": "read",
+    "title": "Cherche-t-il des mots de passe ou des comptes ?",
+    "by": "Ma liste de traces",
+    "result": "regarde les secrets de : Chrome, Edge, Brave, Firefox · peut envoyer vers : salon Discord (webhook)",
+    "tone": "bad",
+    "state": "done"
+   },
+   {
+    "id": "script",
+    "stage": "read",
+    "title": "Que fait ce script ?",
+    "by": "whatwillrun, GuardDog",
+    "result": "1 fichier à lire par Claude",
+    "tone": "odd",
+    "state": "done"
+   },
+   {
+    "id": "project",
+    "stage": "origin",
+    "title": "Qui le publie, et est-ce le vrai ?",
+    "by": "Claude",
+    "result": "personne : ni nom, ni page, ni ancienne version",
+    "tone": "odd",
+    "state": "done"
+   },
+   {
+    "id": "claims",
+    "stage": "judge",
+    "title": "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
+    "by": "Claude",
+    "result": "il se dit un jeu, et il n'y a pas de jeu dedans",
+    "tone": "odd",
+    "state": "done"
+   },
+   {
+    "id": "reading",
+    "stage": "judge",
+    "title": "Lire les passages que la route désigne",
+    "by": "Claude",
+    "result": "prend les mots de passe enregistrés et les envoie dans un salon Discord",
+    "tone": "bad",
+    "state": "done"
+   }
+  ],
+  "findings": [
+   {
+    "weight": "proof",
+    "family": "secrets",
+    "text": "Regarde les secrets de : Chrome, Edge, Brave, Firefox",
+    "item": "my-game/play.js"
+   },
+   {
+    "weight": "serious",
+    "family": "drops",
+    "text": "Peut envoyer vers : salon Discord (webhook)",
+    "item": "my-game/play.js"
+   },
+   {
+    "weight": "serious",
+    "family": "starts",
+    "text": "Detects hardcoded messaging platform tokens/webhooks used for data exfiltration",
+    "item": "my-game/play.js"
+   },
+   {
+    "weight": "serious",
+    "family": "reading",
+    "text": "il se dit un jeu, et il n'y a pas de jeu dedans",
+    "item": ""
+   },
+   {
+    "weight": "proof",
+    "family": "reading",
+    "text": "prend les mots de passe enregistrés et les envoie dans un salon Discord",
+    "item": ""
+   }
+  ]
+ }
+}

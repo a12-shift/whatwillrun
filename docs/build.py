@@ -2,7 +2,8 @@
 
     python docs/build.py
 
-Writes the pictures, the whole answer and signals.md. A test compares them with what the tool says today.
+Writes the pictures, the whole answer and signals.md. A test compares them with what the tool says today. The first
+picture tells a check that was recorded: see trap.py.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from pathlib import Path
 DOCS = Path(__file__).parent
 sys.path[:0] = [str(DOCS.parent / "src"), str(DOCS.parent / "tests")]
 
+import panel  # noqa: E402
 from picture import NARROW, WIDE, Format, film  # noqa: E402
 from test_chain import SITE, Engines, check, infection  # noqa: E402
 from whatwillrun.messages import RULES as TEXTS  # noqa: E402
@@ -70,6 +72,10 @@ def signals() -> str:
 
 def pages() -> dict[str, str]:
     return {
+        "check.svg": panel.scene("en", panel.WIDE),
+        "check.fr.svg": panel.scene("fr", panel.WIDE),
+        "check-phone.svg": panel.scene("en", panel.NARROW),
+        "check-phone.fr.svg": panel.scene("fr", panel.NARROW),
         "demo.svg": picture("en", WIDE),
         "demo.fr.svg": picture("fr", WIDE),
         "demo-phone.svg": picture("en", NARROW),

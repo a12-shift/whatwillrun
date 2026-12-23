@@ -49,7 +49,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "src")]
 
 from route import commands, files, learning, links, nature, projects, rules, setup, sources, tools  # noqa: E402
-from route.case import DONE, SERIOUS, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
+from route.case import DONE, ODD, SERIOUS, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
 from route.keys import key  # noqa: E402
 from route.report import page, summary  # noqa: E402
 from whatwillrun import target as reader  # noqa: E402
@@ -209,6 +209,7 @@ def _did(options: argparse.Namespace) -> int:
     step.result, step.link = result, options.link
     if options.weight == "gap":
         case.gap(result, step)
+        step.tone = ODD
     elif options.weight:
         case.find(options.weight, options.family, result, step)
     if options.nature:

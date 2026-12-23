@@ -380,20 +380,7 @@ class Film:
                           (BACK[0], f"visibility:visible;transform:{middle} scale({_n(cover)})", "cubic-bezier(.75,0,.2,1)"),
                           (BACK[1] - 0.1, f"visibility:visible;transform:translate({x}px,{y}px) scale(1)"),
                           (LOOP, f"visibility:visible;transform:translate({x}px,{y}px) scale(1)"))  # fmt: skip
-        corners = " ".join(f"{_n(a)},{_n(b)}" for a, b in _octagon(34))
-        ring = " ".join(f"{_n(a)},{_n(b)}" for a, b in _octagon(31))
-        # S, T, O and P as on the roads, in a box of 100 by 280
-        letters = (
-            "M55 27C55 16 47 11 35 11C22 11 14 18 14 29C14 42 24 46 35 50"
-            "C47 54 57 59 57 71C57 83 48 89 35 89C22 89 13 83 13 72"
-            "M76 11H132M104 11V100"
-            "M151 33C151 18 159 11 173 11C187 11 195 18 195 33V67C195 82 187 89 173 89C159 89 151 82 151 67Z"
-            "M221 100V11H243C258 11 266 19 266 32C266 46 258 54 243 54H221"
-        )
-        return (f'<g class="{name}" transform="translate({x} {y})"><polygon points="{corners}" fill="{RED}"/>'
-                f'<polygon points="{ring}" fill="none" stroke="#fff" stroke-width="1.2"/>'
-                f'<path transform="translate(-22.5 -8.2) scale(.164)" d="{letters}" fill="none" stroke="#fff" '
-                f'stroke-width="20"/></g>')  # fmt: skip
+        return f'<g class="{name}" transform="translate({x} {y})">{stop_sign()}</g>'
 
     # The answer
 
@@ -503,6 +490,26 @@ def _octagon(radius: float) -> list[tuple[float, float]]:
     long, short = radius * 0.92388, radius * 0.38268
     return [(short, -long), (long, -short), (long, short), (short, long),
             (-short, long), (-long, short), (-long, -short), (-short, -long)]  # fmt: skip
+
+
+def stop_sign() -> str:
+    """A road sign of radius 34, around 0,0."""
+    corners = " ".join(f"{_n(a)},{_n(b)}" for a, b in _octagon(34))
+    ring = " ".join(f"{_n(a)},{_n(b)}" for a, b in _octagon(31))
+    # S, T, O and P as on the roads, in a box of 100 by 280
+    letters = (
+        "M55 27C55 16 47 11 35 11C22 11 14 18 14 29C14 42 24 46 35 50"
+        "C47 54 57 59 57 71C57 83 48 89 35 89C22 89 13 83 13 72"
+        "M76 11H132M104 11V100"
+        "M151 33C151 18 159 11 173 11C187 11 195 18 195 33V67C195 82 187 89 173 89C159 89 151 82 151 67Z"
+        "M221 100V11H243C258 11 266 19 266 32C266 46 258 54 243 54H221"
+    )
+    return (
+        f'<polygon points="{corners}" fill="{RED}"/>'
+        f'<polygon points="{ring}" fill="none" stroke="#fff" stroke-width="1.2"/>'
+        f'<path transform="translate(-22.5 -8.2) scale(.164)" d="{letters}" fill="none" stroke="#fff" '
+        'stroke-width="20"/>'
+    )
 
 
 def film(report: Report, language: str, command: str, size: Format, title: str) -> str:
