@@ -71,13 +71,17 @@ def file_kind(data: bytes) -> str:
     text = decode(data)
     if text is None:
         return "unknown"
-    if re.match(
-        r"\s*(<!--(?:(?!-->).)*-->\s*)*<(!doctype html|html|head|body)\b",
-        text[:4000],
-        re.IGNORECASE | re.DOTALL,
-    ):
+    if re.match(r"(?i)<(!doctype html|html|head|body)\b", _past_comments(text[:4000])):
         return "html"
     return "text"
+
+
+def _past_comments(text: str) -> str:
+    """Where a page starts. A loop, and not a pattern: a page made of comments would hold it for good."""
+    text = text.lstrip()
+    while text.startswith("<!--") and "-->" in text[4:]:
+        text = text[4:].partition("-->")[2].lstrip()
+    return text
 
 
 def _is_tar(data: bytes) -> bool:
