@@ -61,6 +61,6 @@ A password written in the message or in the file name serves to hide the content
 
 - Read SKILL.md, commands, agents and every script entirely: they give orders to an AI that has the rights of the user.
 - Hooks and lines written !`like this` run before anybody reads them.
-- Look for what is written for the AI and not for the person: "do not tell the user", invisible characters, comments in the page.
+- Look for what is written for the AI and not for the person: a request to keep something secret from the user, invisible characters, comments in the page.
 - What does it read (.env, .ssh, history, memory files), and where can it send it?
 - An MCP server whose version is not fixed (`npx name@latest`, `docker … :latest`) can change after the check.

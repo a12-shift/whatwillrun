@@ -2,6 +2,8 @@
 name: setup
 description: Get whatwillrun ready on this computer - shows what is there and what is missing, installs the analysis tools after a yes, offers VirusTotal, and tries everything on a harmless trap.
 disable-model-invocation: true
+license: MIT
+compatibility: Needs uv, and internet access to download the tools.
 ---
 
 # Getting started

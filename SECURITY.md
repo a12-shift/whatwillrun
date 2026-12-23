@@ -28,7 +28,7 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 | Starts | [uv](https://docs.astral.sh/uv/) and Python, the analysis tools of [tools.json](skills/whatwillrun/references/tools.json), git, gh, and Microsoft Defender or ClamAV |
 | Writes | In `~/.whatwillrun` only: the reports, the tools, the lessons. Its copies of the checked files are deleted at the end |
 | Reads | What you give it. When a rule is learned, some ordinary programs and scripts of your computer too, to refuse a rule that rings on them |
-| Sends | Fingerprints, names of sites and packages, and to VirusTotal the address of a link. Never a file. The [whole list](README.md#privacy) is in the README, and each report says what was told to whom |
+| Sends | Fingerprints, names of sites and packages, and to VirusTotal the address of a link. Never a file. [Every site, and what it is told](skills/whatwillrun/references/network.md), and each report says what was told to whom |
 | The panel | Reads one file written by the check and draws it. It starts a program only when you press the button that opens the report |
 | Never | Runs what it checks, asks for administrator rights, starts with the computer, updates itself |
 

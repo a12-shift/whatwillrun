@@ -60,3 +60,14 @@ def test_the_check_of_the_first_picture_still_gives_this_answer(language, tmp_pa
     assert rules.decide(case, [], []).answer == CHECKS[language]["verdict"]["answer"] == "stop"
     told = [one["text"] for one in CHECKS[language]["findings"]]
     assert {one.text for one in case.findings} <= set(told)
+
+
+def test_every_site_that_the_scripts_know_is_on_the_page_about_the_network():
+    told = (ROOT / "skills/whatwillrun/references/network.md").read_text(encoding="utf-8")
+    code = [*(ROOT / "skills/whatwillrun/scripts").rglob("*.py")]
+    code += [ROOT / "src/whatwillrun" / name for name in ("catalog.py", "github.py", "reputation.py")]
+    known = set()
+    for file in code:
+        known |= set(re.findall(r"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)", file.read_text(encoding="utf-8")))
+    known = {host for host in known if not host.endswith(".example")}
+    assert not {host for host in known if f"`{host}`" not in told}
