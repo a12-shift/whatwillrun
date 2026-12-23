@@ -84,7 +84,9 @@ def test_a_locked_program_cannot_be_nothing_found(case):
 
 def given(case, *words, **more):
     return argparse.Namespace(
-        words=list(words), case=case.folder, link="", weight=None, nature=None, family="reading", **more
+        **({"link": "", "weight": None, "nature": None, "family": "reading"} | more),
+        words=list(words),
+        case=case.folder,
     )
 
 
@@ -125,7 +127,81 @@ def test_the_copies_are_removed_with_the_answer(case):
     assert not (case.folder / "files").exists()
 
 
+# The colors
+
+
+def test_green_is_only_for_a_step_that_looked_for_something_and_met_nothing(case):
+    steps = [case.plan(id, "known", id, "Tool") for id in ("clean", "note", "gap", "late", "serious")]
+    _, note, gap, late, serious = steps
+    case.find(NOTE, "x", "one engine alone", note)
+    case.gap("one file was not read", gap)
+    case.find(SERIOUS, "x", "odd", serious)
+    for step in steps:
+        case.good(step)
+    case.find(NOTE, "x", "found afterwards", late)
+    assert [step.tone for step in steps] == ["good", "plain", "odd", "plain", "odd"]
+    case.find(PROOF, "x", "a proof", serious)
+    case.worsen(serious, "plain")
+    assert serious.tone == "bad"
+
+
+def test_a_source_that_only_informs_does_not_ring_when_it_is_silent(case):
+    quiet, loud = case.plan("seen", "open", "?", "urlscan.io"), case.plan("cymru", "known", "?", "Team Cymru")
+    case.fail(quiet, "no answer", matters=False)
+    case.fail(loud, "no answer")
+    assert (quiet.tone, loud.tone) == ("plain", "odd")
+
+
+def test_the_panel_gets_the_reasons_of_each_step_without_what_was_explained(case, tmp_path):
+    step = case.plan("traces", "read", "?", "My list")
+    for place, weight in enumerate((SERIOUS, SERIOUS, SERIOUS, PROOF)):
+        case.find(weight, f"f{place}", f"reason {place}", step, case.name)
+    other = case.plan("script", "read", "?", "GuardDog")
+    case.find(SERIOUS, "starts", "a normal update", other)
+    case.find(SERIOUS, "antivirus", "removed when it was taken out", None, "a.exe")
+    case.findings[4].explained = "read by hand"
+    case.save()
+    live = json.loads((tmp_path / "live" / "talk.json").read_text("utf-8"))
+    told = {one["id"]: one for one in live["steps"]}
+    assert told["traces"]["why"][0] == "reason 3" and len(told["traces"]["why"]) == 3
+    assert (told["script"]["tone"], told["script"]["why"]) == ("plain", [])
+    assert len(live["apart"]) == 1 and "a.exe" in live["apart"][0]
+    case.gap("three files had no answer", other)
+    assert case.color(other) == "odd" and case.reasons(other) == ["three files had no answer"]
+
+
+def test_claude_can_say_that_a_step_is_good_but_not_against_a_finding(case):
+    for id in ("project", "claims"):
+        case.for_claude(id, "judge", "?").state = "yours"
+    case.find(SERIOUS, "reading", "odd", case.step("claims"))
+    case.save()
+    assert check._did(given(case, "project", "the official site", weight="good")) == 0
+    assert check._did(given(case, "claims", "fine", weight="good")) == 0
+    again = Case.load(case.folder)
+    assert [one.tone for one in again.steps] == ["good", "odd"]
+    assert check._did(given(case, "project", "not so sure")) == 0
+    assert Case.load(case.folder).steps[0].tone == "plain"
+
+
 # The page
+
+
+def test_the_page_says_the_sources_and_what_claude_still_has_to_check(case):
+    step = case.plan("yara", "known", "?", "YARA Forge")
+    step.result, step.state = "aucune famille connue", "done"
+    case.good(step)
+    case.for_claude("project", "origin", "Qui le publie ?").state = "yours"
+    case.verdict = Verdict("nothing_found", "rien")
+    text = page(case)
+    assert 'class="step good"' in text and "Source : YARA Forge" in text
+    assert "Vérification par Claude : en attente" in text
+    assert "answer nothing_found over" not in text
+    case.step("project").state, case.step("project").result = "done", "le vrai"
+    case.close(Verdict("nothing_found", "rien", "claude"))
+    text = page(case)
+    assert (
+        "answer nothing_found over" in text and "Vérifié par Claude" in text and "Source : Claude" not in text
+    )
 
 
 def test_the_page_obeys_nothing_that_it_shows(case):

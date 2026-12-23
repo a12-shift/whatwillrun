@@ -18,7 +18,7 @@ from whatwillrun.reputation import MalwareBazaar, registry_share
 from whatwillrun.sniff import script_language
 
 from . import kinds, learning, program, rules, system, traces, unpack
-from .case import NOTE, ODD, PROOF, SERIOUS, YOURS, Case, Step, plain
+from .case import DONE, NOTE, ODD, PLAIN, PROOF, SERIOUS, YOURS, Case, Step, plain
 from .commands import read_script
 from .documents import attachments, look_document
 from .keys import key
@@ -95,6 +95,7 @@ class FileRoute:
             "winget", "known", say("Is it the official file?", "Est-ce le fichier officiel ?"), "winget"
         )
 
+        self._plan_claude()
         watch = system.plan_guard(self.case)
         self.items = [unpack.describe(1, path, name or path.name)]
         main = self.items[0]
@@ -135,6 +136,7 @@ class FileRoute:
     def follow_fingerprint(self, sha256: str) -> None:
         """Without the file, only the registers can answer."""
         say, plan = self.case.say, self.case.plan
+        self._plan_claude()
         self.items = [Item(1, sha256, "unknown", 1, sha256, "")]
         self.case.gap(
             say(
@@ -184,24 +186,30 @@ class FileRoute:
             for job in [pool.submit(self._do, step, work) for step, work in steps]:
                 job.result()
 
+    def _plan_claude(self) -> list[Step]:
+        """What a program cannot do."""
+        say, ask = self.case.say, self.case.for_claude
+        return [
+            ask(
+                "project",
+                "origin",
+                say("Who publishes it, and is this the real one?", "Qui le publie, et est-ce le vrai ?"),
+            ),
+            ask(
+                "claims",
+                "judge",
+                say(
+                    "Does what it does fit what it says it is?",
+                    "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
+                ),
+            ),
+        ]
+
     def close(self) -> None:
         """Leave to Claude what a program cannot do, then give the answer of the rules."""
-        say, plan = self.case.say, self.case.plan
-        plan(
-            "project",
-            "origin",
-            say("Who publishes it, and is this the real one?", "Qui le publie, et est-ce le vrai ?"),
-            "Claude",
-        ).state = YOURS
-        plan(
-            "claims",
-            "judge",
-            say(
-                "Does what it does fit what it says it is?",
-                "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
-            ),
-            "Claude",
-        ).state = YOURS
+        say = self.case.say
+        for step in self._plan_claude():
+            step.state = YOURS
         self.case.contacted(self.web)
         covered = {item.number for item in self.items if item.number in self.vouched}
         for item in self.items:
@@ -218,13 +226,13 @@ class FileRoute:
         if self.items[0].runs:
             own = [item for item in own if item.number == 1]  # the rest comes with it
         unread = [item for item in own if item.number in self.unread]
+        self._doubt(own, unread)
         self.case.keep("links.txt", "\n".join(dict.fromkeys(self.links)))
         if self.to_read:
-            plan(
+            self.case.for_claude(
                 "reading",
                 "judge",
                 say("Read the places that the route points at", "Lire les passages que la route désigne"),
-                "Claude",
             ).state = YOURS
         self._keep_reading()
         learning.recall(self.case, self.items)
@@ -232,6 +240,20 @@ class FileRoute:
             self.case, [item.name for item in own], [item.name for item in unread][:5]
         )
         self.case.save()
+
+    def _doubt(self, own: list[Item], unread: list[Item]) -> None:
+        """`own`: files that nobody guarantees. The steps that could have done it show it, and so explain the answer."""
+        step = self.case.step
+        if any(item.kind in ("windows_program", "msi") and not item.notes.get("signed") for item in own):
+            self._warn(step("signed"))
+        if any(item.notes.get("virustotal") == "unknown" for item in own):
+            self._warn(step("virustotal"))
+        if unread:  # finding no trace in a code that nobody can read says nothing
+            self.case.worsen(step("traces"), PLAIN)
+
+    def _warn(self, step: Step | None) -> None:
+        if step and step.state == DONE:
+            self.case.worsen(step, ODD)
 
     def _read_later(self, path: str, why: str) -> None:
         path, why = plain(path), plain(why)
@@ -431,6 +453,8 @@ class FileRoute:
                 if unsigned
                 else ""
             )
+            if main.notes.get("signed") or not unsigned:
+                self.case.good(step)
 
     # Open
 
@@ -695,6 +719,7 @@ class FileRoute:
             if guard and guard.age > system.STALE:
                 step.tone = ODD
                 step.result += say(f", but its lists are {guard.age} days old", f", mais ses listes ont {guard.age} jours")  # fmt: skip
+            self.case.good(step)
         elif state == "none":
             self.case.skip(step, say(f"{step.by} is switched off: the other steps do the work",
                                      f"{step.by} est coupé : les autres étapes font le travail")
@@ -729,6 +754,7 @@ class FileRoute:
             self.case.gap(
                 say(f"{item.name}: too slow to compare", f"{item.name} : comparaison trop lente"), step
             )
+        self.case.good(step)
 
     def _yara_weight(self, item: Item, score: int) -> str:
         return PROOF if score >= 85 else SERIOUS if score >= 70 else NOTE
@@ -753,6 +779,7 @@ class FileRoute:
         step.result = ", ".join(
             f"{Path(item.name).name} : {share} %" for item, share in known[:SHOWN]
         ) or say(f"{len(asked)} fingerprint(s), none is there", f"{len(asked)} empreinte(s), aucune n'y est")
+        self.case.good(step)
 
     def _filescan(self, step: Step) -> None:
         say = self.case.say
@@ -784,6 +811,9 @@ class FileRoute:
         if silent:
             lines.append(say(f"{silent} without an answer", f"{silent} sans réponse"))
         step.result = " · ".join(lines)
+        given = next((told for item, told in zip(asked, answers, strict=True) if item.number == 1), None)
+        if (given and given[1]) or not (unknown or silent):
+            self.case.good(step)
 
     def _virustotal(self, step: Step) -> None:
         say, main = self.case.say, self.items[0]
@@ -795,7 +825,7 @@ class FileRoute:
         asked = list({item.number: item for item in [main, *self.runnable]}.values())[
             : ASKED if not engine.token else 40
         ]
-        lines, silent = [], 0
+        lines, silent, clean = [], 0, set()
         for item in asked:
             told = engine.look_up(item.sha256)
             name = Path(item.name).name
@@ -819,8 +849,10 @@ class FileRoute:
                 self.case.find(PROOF if told.state == "malware" else SERIOUS, "reputation", say(
                     f"{told.malicious} of {told.engines} engines report it{family}",
                     f"{told.malicious} antivirus sur {told.engines} le signalent{family}"), step, item.name)  # fmt: skip
-            elif told.state == "clean" and told.sources >= 10 and not told.closed:
-                self.vouched[item.number] = "VirusTotal"
+            elif told.state == "clean" and not told.closed:
+                clean.add(item.number)
+                if told.sources >= 10:
+                    self.vouched[item.number] = "VirusTotal"
             if told.revoked:
                 self.case.find(
                     SERIOUS,
@@ -839,6 +871,8 @@ class FileRoute:
                 )
             )
         step.result = " · ".join(lines)
+        if main.number in clean or len(clean) == len({one.number for one in [main, *self.runnable]}):
+            self.case.good(step)
 
     def _bazaar(self, step: Step) -> None:
         say = self.case.say
@@ -859,6 +893,8 @@ class FileRoute:
             step.result = ", ".join(told.family or item.name for item, told in known) or say(
                 f"{len(asked)} fingerprint(s), none is there", f"{len(asked)} empreinte(s), aucune n'y est"
             )
+            if all(told.state == "unknown" for told in answers):
+                self.case.good(step)
 
     def _winget(self, step: Step) -> None:
         say, main = self.case.say, self.items[0]
@@ -898,6 +934,8 @@ class FileRoute:
             )
         else:
             step.result = say("not in the catalogue", "pas dans le catalogue")
+        if main.number in self.vouched and told.state in ("file", "site"):
+            self.case.good(step)
 
     # Read
 
@@ -978,6 +1016,7 @@ class FileRoute:
                 f" · {told}" if told else ""
             )
         step.result = told or say("no known trace", "aucune trace connue")
+        self.case.good(step)
 
     def _scripts(self, step: Step) -> None:
         """PowerShell, batch and shell are followed line by line. For the others, GuardDog shows Claude where to read."""
@@ -1016,7 +1055,10 @@ class FileRoute:
                 self._read_later(item.path, item.name)
         if texts:
             lines.append(
-                say(f"{len(texts)} file(s) for Claude to read", f"{len(texts)} fichier(s) à lire par Claude")
+                say(
+                    f"{len(texts)} file(s) for Claude to check",
+                    f"{len(texts)} fichier(s) à vérifier par Claude",
+                )
             )
         step.result = " · ".join(lines[:4])
 
@@ -1075,6 +1117,8 @@ class FileRoute:
         step.result = " · ".join(lines) or self.case.say(
             "nothing starts by itself", "rien ne se lance tout seul"
         )
+        if not lines:
+            self.case.good(step)
 
     def _slow(self) -> list[Item]:
         """The programs worth several minutes: those that nobody guarantees and whose code can be read."""

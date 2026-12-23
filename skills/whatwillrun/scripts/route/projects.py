@@ -16,7 +16,7 @@ from whatwillrun.github import Origin
 from whatwillrun.render import to_json
 
 from . import history, kinds, learning, nature, registries, rules, startup, system, traces, unpack
-from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
+from .case import NOTE, ODD, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import Target, chain, weigh
 from .files import FileRoute
 from .registries import Got
@@ -112,6 +112,7 @@ class ProjectRoute(FileRoute):
         words = plan("traces", "read", say("Does it look for passwords or accounts?", "Cherche-t-il des mots de passe ou des comptes ?"),
                      say("My list of traces", "Ma liste de traces"))  # fmt: skip
 
+        self._plan_claude()
         with self.case.working(got):
             self._copy(got, target)
         if not self.items:
@@ -211,36 +212,41 @@ class ProjectRoute(FileRoute):
                 self._do(slow, self._capa)
         self._show_items()
 
+    def _plan_claude(self) -> list[Step]:
+        say, ask = self.case.say, self.case.for_claude
+        return [
+            ask(
+                "project",
+                "origin",
+                say("Is it the real one, and not a copy?", "Est-ce le vrai, et pas une copie ?"),
+            ),
+            ask(
+                "claims",
+                "judge",
+                say(
+                    "Does what it does fit what it says it is?",
+                    "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
+                ),
+            ),
+        ]
+
     def finish(self) -> None:
-        say, plan = self.case.say, self.case.plan
-        plan(
-            "project",
-            "origin",
-            say("Is it the real one, and not a copy?", "Est-ce le vrai, et pas une copie ?"),
-            "Claude",
-        ).state = YOURS
+        say = self.case.say
+        for step in self._plan_claude():
+            step.state = YOURS
         if self.items:
-            plan(
+            self.case.for_claude(
                 "reading",
                 "judge",
                 say("Read the places that the route points at", "Lire les passages que la route désigne"),
-                "Claude",
             ).state = YOURS
-        plan(
-            "claims",
-            "judge",
-            say(
-                "Does what it does fit what it says it is?",
-                "Ce qu'il fait colle-t-il avec ce qu'il dit être ?",
-            ),
-            "Claude",
-        ).state = YOURS
         self.case.contacted(self.web)
         self._keep_reading()
         self.case.keep("links.txt", "\n".join(dict.fromkeys(self.links)))
         unknown = [
             item for item in self.runnable if item.number not in self.vouched and not item.notes.get("signed")
         ]
+        self._doubt(unknown, [])
         learning.recall(self.case, self.items)
         self.case.verdict = rules.decide(self.case, [item.name for item in unknown], [])
         self.case.save()
@@ -551,6 +557,9 @@ class ProjectRoute(FileRoute):
             )
         step.result = ", ".join(bad) or (say(f"no malware, {len(ids)} known hole(s)", f"pas de malware, {len(ids)} faille(s) connue(s)") if ids
                                          else say("not reported", "pas signalé"))  # fmt: skip
+        if ids and not bad:
+            self.case.worsen(step, ODD)
+        self.case.good(step)
 
     def _carried(self, step: Step) -> None:
         say = self.case.say
@@ -590,6 +599,7 @@ class ProjectRoute(FileRoute):
                 if away or silent
                 else say("it brings nothing", "il n'amène rien")
             )
+            self.case.good(step)
             return
         known, bad, weak = sorted(exact), [], 0
         for start in range(0, len(known), 1000):
@@ -614,6 +624,8 @@ class ProjectRoute(FileRoute):
             name for name, *_ in bad)  # fmt: skip
         if weak and not bad:
             step.result += say(f", {weak} with a known hole", f", {weak} avec une faille connue")
+        elif not bad:
+            self.case.good(step)
 
     def _latest(self, one: tuple[str, str]) -> str:
         system, name = one
@@ -673,6 +685,8 @@ class ProjectRoute(FileRoute):
         step.result = ", ".join(f"{count} {when[name]}" for name, count in groups.items()) or say(
             "nothing", "rien"
         )
+        if not groups:
+            self.case.good(step)
 
     def _hidden(self, step: Step) -> None:
         say = self.case.say
@@ -723,6 +737,7 @@ class ProjectRoute(FileRoute):
         counts = {what: sum(one.what == what for one in found) for what in said}
         step.result = ", ".join(f"{say(*said[what][:2])} ({count})" for what, count in counts.items() if count) or say(
             f"none in {len(self.texts)} text(s)", f"aucun dans {len(self.texts)} texte(s)")  # fmt: skip
+        self.case.good(step)
 
     def _code(self, step: Step) -> None:
         """These rules also ring on honest packages (pip, npm, Pylance): alone, they only say where to read."""
@@ -753,6 +768,8 @@ class ProjectRoute(FileRoute):
             if places
             else say("none stands out", "aucun ne ressort")
         )
+        if not places:
+            self.case.good(step)
 
     def _traces(self, step: Step) -> None:
         """In a source code, these words are pointers: the file that holds them goes to the reading list."""
@@ -781,6 +798,7 @@ class ProjectRoute(FileRoute):
         step.result = rules.judge_traces(self.case, step, everything, source=source) or say(
             "no known trace", "aucune trace connue"
         )
+        self.case.good(step)
 
     def _yara_weight(self, item: Item, score: int) -> str:
         """A text that can be read is not condemned by a rule alone: security projects are full of samples."""
@@ -895,6 +913,8 @@ class ProjectRoute(FileRoute):
             if proven == len(origins)
             else say(", no proof", ", sans preuve")
         )
+        if proven == len(origins):
+            self.case.good(step)
         step.link = f"https://github.com/{self.repository}/releases"
         if proven < len(origins) and "[bot]" not in hands:
             self.case.find(NOTE, "origin", say("Nobody can check that the published files were made from this code",
@@ -907,6 +927,8 @@ class ProjectRoute(FileRoute):
         if everywhere:
             said.insert(0, say("read and change every page", "lire et modifier toutes les pages"))
         step.result = ", ".join(said) or say("nothing sensitive", "rien de sensible")
+        if not said:
+            self.case.good(step)
         if everywhere and {"cookies", "webRequest", "debugger"} & set(asked):
             self.case.find(
                 NOTE,

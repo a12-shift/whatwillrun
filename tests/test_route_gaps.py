@@ -755,6 +755,33 @@ def test_hundreds_of_pieces_that_nobody_can_open_cost_one_call_and_one_line(case
     assert read == ["tool.exe", "tool-601"] and case.verdict.answer == "stop"  # the only good one was read
 
 
+def test_the_steps_that_could_have_guaranteed_a_program_show_why_the_answer_is_not_better(case, tmp_path):
+    (tmp_path / "tool.exe").write_bytes(b"MZ" + b"\0" * 5_000)
+    route = files.FileRoute(case, quick=True, web=FakeWeb())
+    route.follow(tmp_path / "tool.exe")
+    for id, state, tone in (
+        ("signed", "done", "plain"),
+        ("virustotal", "done", "plain"),
+        ("traces", "done", "good"),
+    ):
+        case.step(id).state, case.step(id).tone = state, tone
+    route.items[0].notes["virustotal"] = "unknown"
+    route.unread.add(1)
+    route.close()
+    assert [case.step(id).tone for id in ("signed", "virustotal", "traces")] == ["odd", "odd", "plain"]
+    assert case.step("yara").tone == "good" and case.verdict.answer == "check"
+
+
+def test_what_claude_has_to_do_is_on_the_route_from_the_start(case, tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        system, "scan", lambda path: seen.append(case.step("project").state) or ("clean", [], runner.Ran(0))
+    )
+    (tmp_path / "a.txt").write_text("hello")
+    look(case, tmp_path / "a.txt")
+    assert seen == ["waiting"] and case.step("project").state == "yours"
+
+
 def test_what_a_guaranteed_program_keeps_closed_is_not_an_alarm(case, tmp_path, monkeypatch):
     route = files.FileRoute(case, quick=True, web=FakeWeb())
     if not route._seven():

@@ -1,6 +1,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fafafa,#0c0c0d);--card:light-dark(#fff,#151517);--ink:light-dark(#18181b,#ededef);
 --soft:light-dark(#5f5f68,#a0a0ab);--line:light-dark(#e4e4e7,#2a2a2e);--red:light-dark(#c2261b,#ff6b5e);--redbg:light-dark(#fdf0ee,#2b1513);
---amber:light-dark(#9a5b00,#f2ae49);--amberbg:light-dark(#fdf5e6,#2a1f0d);--blue:light-dark(#1f5fd6,#7aa8ff)}
+--amber:light-dark(#9a5b00,#f2ae49);--amberbg:light-dark(#fdf5e6,#2a1f0d);--blue:light-dark(#1f5fd6,#7aa8ff);
+--green:light-dark(#1a7037,#5fc97e);--greenbg:light-dark(#edf7f0,#10231a)}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif}
 main{max-width:860px;margin:0 auto;padding:40px 24px 80px}
@@ -20,11 +21,12 @@ section{margin-top:36px}
 .answer .advice{margin-top:10px;font-weight:600}
 .answer.stop{background:var(--redbg);border-color:color-mix(in srgb,var(--red) 35%,transparent)}.answer.stop .label{color:var(--red)}
 .answer.check,.answer.incomplete{background:var(--amberbg);border-color:color-mix(in srgb,var(--amber) 35%,transparent)}.answer.check .label,.answer.incomplete .label{color:var(--amber)}
+.answer.over.nothing_found,.answer.over.ready{background:var(--greenbg);border-color:color-mix(in srgb,var(--green) 35%,transparent)}.answer.over.nothing_found .label,.answer.over.ready .label{color:var(--green)}
 .bar{height:4px;border-radius:2px;background:var(--line);margin-top:14px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
 .nature{display:grid;grid-template-columns:1fr 1.4fr;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .nature>div{padding:16px 22px 18px}.nature>div+div{border-left:1px solid var(--line)}
 .nature h2{font-size:13px;color:var(--soft);margin:0 0 4px}.nature .said{font-weight:600}.nature .where{font-size:13px;overflow-wrap:anywhere}
-.nature .found .said{color:var(--red)}.nature .signs .said,.nature .unsettled .said{color:var(--amber)}
+.nature .found .said{color:var(--red)}.nature .none .said{color:var(--green)}.nature .signs .said,.nature .unsettled .said{color:var(--amber)}
 .nature li+li{margin-top:8px}.nature .warning{margin-top:12px;font-weight:600}
 .stage{position:relative;padding:0 0 22px 30px}
 .stage:before{content:"";position:absolute;left:7px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 4px var(--bg);z-index:1}
@@ -39,7 +41,8 @@ section{margin-top:36px}
 .step .got{color:var(--soft);overflow-wrap:anywhere;font-size:14px}
 .step .by{font-size:13px;text-align:right;overflow-wrap:anywhere}.step .by span{display:block;font-variant-numeric:tabular-nums}
 .dot{width:16px;height:16px;margin-top:3px;border-radius:50%;display:grid;place-items:center;font:700 11px/1 "Segoe UI",sans-serif}
-.dot:before{content:"✓";color:var(--soft)}
+.dot:before{content:"•";color:var(--soft)}
+.good .dot{background:var(--green)}.good .dot:before{content:"✓";color:var(--card)}.good .got{color:var(--green)}
 .odd .dot{background:var(--amber)}.odd .dot:before{content:"!";color:var(--card)}
 .bad .dot{background:var(--red)}.bad .dot:before{content:"✕";color:var(--card);font-size:9px}
 .odd .got{color:var(--amber)}.bad .got{color:var(--red)}

@@ -17,7 +17,7 @@ from whatwillrun.render import to_json
 from whatwillrun.sniff import script_language
 
 from . import kinds, learning, nature, rules, sites
-from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
+from .case import GOOD, NOTE, PLAIN, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import chain, weigh
 from .files import SHOWN, FileRoute
 from .sites import Address
@@ -123,6 +123,8 @@ class LinkRoute:
             "popular", "origin", say("Is it a well known site?", "Est-ce un site connu ?"), "Tranco"
         )
 
+        self._plan_claude()
+
         self._do(first, lambda step: self._read(step, url))
         host = self.address.host
         code = re.search(r"(?i)^https?://(?:www\.)?(?:discord\.gg|discord(?:app)?\.com/invite)/([\w-]+)", url)
@@ -143,17 +145,16 @@ class LinkRoute:
         self._do(page, self._page)
         self._do(linked, self._linked)
 
+    def _plan_claude(self) -> list[Step]:
+        say, ask = self.case.say, self.case.for_claude
+        return [
+            ask("project", "origin", say("Is it the official address?", "Est-ce l'adresse officielle ?")),
+            ask("claims", "judge", say("Is what it asks for normal?", "Ce qu'il demande est-il normal ?")),
+        ]
+
     def close(self) -> None:
-        say, plan = self.case.say, self.case.plan
-        plan(
-            "project", "origin", say("Is it the official address?", "Est-ce l'adresse officielle ?"), "Claude"
-        ).state = YOURS
-        plan(
-            "claims",
-            "judge",
-            say("Is what it asks for normal?", "Ce qu'il demande est-il normal ?"),
-            "Claude",
-        ).state = YOURS
+        for step in self._plan_claude():
+            step.state = YOURS
         self.case.contacted(self.web)
         known = bool(self.place) or (self.days or 0) >= 365
         if self.file:
@@ -262,6 +263,7 @@ class LinkRoute:
             lines.append(say("the site no longer answers to this name", "ce nom ne mène plus nulle part"))
             self.case.gap(say("The site no longer exists", "Le site n'existe plus"), step)
         step.result = (step.result + " · " if step.result else "") + " · ".join(dict.fromkeys(lines))
+        self.case.good(step)
 
     def _lists(self, step: Step, addresses: list[Address]) -> None:
         say = self.case.say
@@ -299,6 +301,7 @@ class LinkRoute:
             self.case.gap(
                 say(f"The list of {name} could not be read", f"La liste {name} n'a pas pu être lue"), step
             )
+        self.case.good(step)
 
     def _engines(self, step: Step) -> None:
         say, told = self.case.say, self.address
@@ -324,6 +327,8 @@ class LinkRoute:
         if worst.malicious >= 2:
             self.case.find(PROOF if worst.malicious >= 5 else SERIOUS, "reputation", say(
                 f"{worst.malicious} of {worst.engines} services report it", f"{worst.malicious} services sur {worst.engines} le signalent"), step)  # fmt: skip
+        elif not worst.malicious:
+            self.case.good(step)
 
     def _linked(self, step: Step) -> None:
         """A download can hide behind a login: VirusTotal may already know what the site gives.
@@ -360,6 +365,8 @@ class LinkRoute:
         step.result = " · ".join(
             f"{one.name}{colon}{one.told.malicious}/{one.told.engines}" for one in found[:SHOWN]
         ) or say("none", "aucun")
+        if found and not any(one.told.malicious for one in found):
+            case.good(step)
 
     # Origin
 
@@ -397,6 +404,8 @@ class LinkRoute:
                 ),
                 step,
             )
+        elif self.days >= 365:
+            self.case.good(step)
 
     def _popular(self, step: Step) -> None:
         say, told = self.case.say, self.address
@@ -411,6 +420,7 @@ class LinkRoute:
         elif self.place:
             shown = f"{self.place:,}".replace(",", " ")
             step.result = say(f"number {shown} in the world", f"n° {shown} au monde")
+            self.case.good(step)
         else:
             step.result = say("not in the first million", "pas dans le premier million")
 
@@ -526,7 +536,10 @@ class LinkRoute:
         if final.site != self.address.site and not (gives_file and self.address.site not in sites.SHORTENERS):
             self.address = final
             for id, work in (("age", self._age), ("popular", self._popular)):
-                self._do(self.case.step(id), work)  # type: ignore[arg-type]
+                again = self.case.step(id)
+                if again:
+                    again.tone = PLAIN if again.tone == GOOD else again.tone
+                    self._do(again, work)
 
     def _look(self, step: Step, page: Fetched, text: str) -> None:
         say, case = self.case.say, self.case
@@ -674,6 +687,8 @@ class LinkRoute:
                 if count > 0 or found
                 else say("no", "non")
             )
+            if count <= 0:
+                self.case.good(step)
 
     def _download(self, step: Step, page: Fetched) -> None:
         """The link gives a file: it goes on the route of the files, in the same check."""

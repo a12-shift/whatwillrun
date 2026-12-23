@@ -89,7 +89,8 @@ def record(language: str, folder: Path) -> dict:
     return {
         "name": case["name"],
         "verdict": case["verdict"],
-        "steps": [{key: step[key] for key in KEPT} for step in case["steps"]],
+        # what "guard" says is about the computer that records, not about the game
+        "steps": [{key: step[key] for key in KEPT} for step in case["steps"] if step["id"] != "guard"],
         "findings": [{key: one[key] for key in ("weight", "family", "text", "item")} for one in case["findings"]],
     }  # fmt: skip
 

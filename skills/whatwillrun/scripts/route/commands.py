@@ -94,6 +94,20 @@ def follow(case: Case, target: Target) -> None:
     )
     known = plan("programs", "known", say("Who knows the programs that it brings?", "Qui connaît les programmes qu'elle ramène ?"),
                  "VirusTotal, Team Cymru, winget")  # fmt: skip
+    by_hand = [
+        case.for_claude(
+            "project",
+            "origin",
+            say("Is it the address of the real project?", "Est-ce l'adresse du vrai projet ?"),
+        ),
+        case.for_claude(
+            "claims",
+            "judge",
+            say(
+                "Does each step fit what is announced?", "Chaque étape colle-t-elle avec ce qui est annoncé ?"
+            ),
+        ),
+    ]
     report = Report("")
     with case.working(read):
         web = Fetcher()
@@ -115,20 +129,12 @@ def follow(case: Case, target: Target) -> None:
                 for s in reported[:3]
                 if s.reputation
             )
+        elif programs and good == len(programs):
+            case.good(known)
     _hosts(case, report)
     _keep_scripts(case, report)
-    plan(
-        "project",
-        "origin",
-        say("Is it the address of the real project?", "Est-ce l'adresse du vrai projet ?"),
-        "Claude",
-    ).state = YOURS
-    plan(
-        "claims",
-        "judge",
-        say("Does each step fit what is announced?", "Chaque étape colle-t-elle avec ce qui est annoncé ?"),
-        "Claude",
-    ).state = YOURS
+    for step in by_hand:
+        step.state = YOURS
     learning.recall(case)
     if read.state == DONE:
         order = ("nothing_found", "check", "stop")
@@ -185,7 +191,7 @@ def _hosts(case: Case, report: Report) -> None:
         "RDAP",
     )
     with case.working(age):
-        lines = []
+        lines, old = [], True
         for one in {one.site: one for one in chosen}.values():
             if one.platform:
                 continue
@@ -193,6 +199,7 @@ def _hosts(case: Case, report: Report) -> None:
             days = (datetime.now(UTC).date() - day).days if day else None
             shown = say(f"{day:%Y-%m-%d}", f"{day:%d/%m/%Y}") if day else say("unknown", "inconnu")
             lines.append(f"{one.site} : {shown}")
+            old = old and (days or 0) >= 365
             if days is not None and days < 32:
                 case.find(
                     SERIOUS,
@@ -205,6 +212,8 @@ def _hosts(case: Case, report: Report) -> None:
                     one.host,
                 )
         age.result = " · ".join(lines) or say("shared platforms only", "seulement des plateformes partagées")
+        if lines and old:
+            case.good(age)
 
 
 def _keep_scripts(case: Case, report: Report) -> None:
@@ -228,11 +237,8 @@ def _keep_scripts(case: Case, report: Report) -> None:
             step.result = judge_traces(case, step, {name: found for name, found in seen.items() if found})
     if kept:
         case.keep("to-read.txt", "\n".join(kept))
-        case.plan(
-            "reading",
-            "judge",
-            case.say("Read the scripts that it brings", "Lire les scripts qu'elle ramène"),
-            "Claude",
+        case.for_claude(
+            "reading", "judge", case.say("Read the scripts that it brings", "Lire les scripts qu'elle ramène")
         ).state = YOURS
 
 

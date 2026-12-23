@@ -50,7 +50,7 @@
     "title": "What does the antivirus of this PC say?",
     "by": "Microsoft Defender",
     "result": "no threat",
-    "tone": "plain",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -59,7 +59,7 @@
     "title": "Does it look like a known malware?",
     "by": "YARA Forge (11 873 rules)",
     "result": "no known family in 3 files",
-    "tone": "plain",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -68,7 +68,7 @@
     "title": "Is it in the register of malware?",
     "by": "Team Cymru",
     "result": "1 fingerprint, none is there",
-    "tone": "plain",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -86,7 +86,7 @@
     "title": "What do 70 antivirus engines say?",
     "by": "VirusTotal",
     "result": "2 files never seen there",
-    "tone": "plain",
+    "tone": "odd",
     "state": "done"
    },
    {
@@ -95,7 +95,7 @@
     "title": "Has it been collected as malware?",
     "by": "MalwareBazaar",
     "result": "1 fingerprint, none is there",
-    "tone": "plain",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -130,7 +130,7 @@
     "stage": "read",
     "title": "What does this script do?",
     "by": "whatwillrun, GuardDog",
-    "result": "1 file for Claude to read",
+    "result": "1 file for Claude to check",
     "tone": "odd",
     "state": "done"
    },
@@ -246,7 +246,7 @@
     "title": "Que dit l'antivirus de ce PC ?",
     "by": "Microsoft Defender",
     "result": "aucune menace",
-    "tone": "plain",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -255,7 +255,7 @@
     "title": "Ressemble-t-il à un malware connu ?",
     "by": "YARA Forge (11 873 règles)",
     "result": "aucune famille connue dans 3 fichiers",
-    "tone": "plain",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -264,7 +264,7 @@
     "title": "Est-il au registre des malwares ?",
     "by": "Team Cymru",
     "result": "1 empreinte, aucune n'y est",
-    "tone": "plain",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -282,7 +282,7 @@
     "title": "Que disent 70 antivirus ?",
     "by": "VirusTotal",
     "result": "2 fichiers jamais vus",
-    "tone": "plain",
+    "tone": "odd",
     "state": "done"
    },
    {
@@ -291,7 +291,7 @@
     "title": "A-t-il été collecté comme malware ?",
     "by": "MalwareBazaar",
     "result": "1 empreinte, aucune n'y est",
-    "tone": "plain",
+    "tone": "good",
     "state": "done"
    },
    {
@@ -326,7 +326,7 @@
     "stage": "read",
     "title": "Que fait ce script ?",
     "by": "whatwillrun, GuardDog",
-    "result": "1 fichier à lire par Claude",
+    "result": "1 fichier à vérifier par Claude",
     "tone": "odd",
     "state": "done"
    },

@@ -31,7 +31,7 @@ _WEIGHTS = (
 )
 _STATES = {
     "waiting": ("waiting", "en attente"), "running": ("in progress", "en cours"), "skipped": ("not done", "pas fait"),
-    "failed": ("no answer", "sans réponse"), "yours": ("Claude reads", "lecture de Claude"), "done": ("done", "fait"),
+    "failed": ("no answer", "sans réponse"), "yours": ("waiting", "en attente"), "done": ("done", "fait"),
 }  # fmt: skip
 # What each step tells to somebody else. An empty name: the sources written in the step.
 _PRINTS, _PROGRAM = ("fingerprints", "des empreintes"), ("the name of the program", "le nom du programme")
@@ -125,7 +125,7 @@ def page(case: Case) -> str:
     def say(english: str, french_words: str) -> str:
         return french_words if french else english
 
-    steps = told["steps"]
+    steps = [step | {"tone": case.color(one)} for step, one in zip(told["steps"], case.steps, strict=True)]
     finished = bool(told["finished"])
     machine = [step for step in steps if step["state"] in ("waiting", "running")]
     over = [step for step in steps if step["state"] in ("done", "skipped", "failed")]
@@ -183,14 +183,16 @@ def _answer(told: dict[str, Any], say: Any, moving: bool, over: int, total: int,
         ""
         if verdict["by"] == "claude"
         else (
-            f'<p class="small">{say("Answer of the rules. Claude still has to read and conclude.", "Réponse des règles. Claude doit encore lire et conclure.")}</p>{bar}'
+            f'<p class="small">{say("Answer so far: Claude still checks, then concludes.", "Réponse provisoire : Claude vérifie encore, puis conclut.")}</p>{bar}'
         )
     )
     advice = f'<p class="advice">{_e(verdict["advice"])}</p>' if verdict["advice"] else ""
     count = tidy(
         say(f"{done} check(s) done out of {total}", f"{done} contrôle(s) fait(s) sur {total}"), told["lang"]
     )
-    return (f'<section class="answer {verdict["answer"]}"><p class="label">{say(label, etiquette)}</p><p class="phrase">{say(english, french)}</p>'
+    # Nothing is green before the end: a first "nothing found" is not an answer yet.
+    over = " over" if verdict["by"] == "claude" or verdict["answer"] == "ready" else ""
+    return (f'<section class="answer {verdict["answer"]}{over}"><p class="label">{say(label, etiquette)}</p><p class="phrase">{say(english, french)}</p>'
             f'<p class="reason">{_e(verdict["reason"])}</p>{advice}<p class="small">{count}</p>{waiting}</section>')  # fmt: skip
 
 
@@ -218,12 +220,16 @@ def _step(step: dict[str, Any], french: bool) -> str:
     state, tone = step["state"], step["tone"]
     look = tone if state == "done" else state
     said = _STATES[state][french]
+    claude = step["by"] == "Claude"
+    if claude and state != "done":
+        said = f"{'Vérification par Claude :' if french else 'Check by Claude:'} {said}"
     result = _e(step["result"]) or (f'<span class="quiet">{said}</span>' if state != "done" else "")
     link = _safe(step["link"])
+    who = f"{'Source :' if french else 'Source:'} {step['by']}" if step["by"] else ""
+    if claude:
+        who = ("Vérifié par Claude" if french else "Checked by Claude") if state == "done" else ""
     tool = (
-        f'<a href="{_e(link)}" rel="noreferrer noopener" target="_blank">{_e(step["by"])}</a>'
-        if link
-        else _e(step["by"])
+        f'<a href="{_e(link)}" rel="noreferrer noopener" target="_blank">{_e(who)}</a>' if link else _e(who)
     )
     seconds = _time(step["seconds"], french) if step["seconds"] >= 0.05 else ""
     return (f'<li class="step {look}"><span class="dot" role="img" aria-label="{said}"></span><div><p class="ask">{_e(step["title"])}</p>'

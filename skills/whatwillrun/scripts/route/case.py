@@ -19,7 +19,9 @@ from urllib.parse import urlsplit
 # The order of the route. The four last ones are the first route, which prepares the computer (setup.py).
 STAGES = ("identify", "open", "known", "read", "origin", "judge", "computer", "install", "sources", "ready")
 WAITING, RUNNING, DONE, SKIPPED, FAILED, YOURS = "waiting", "running", "done", "skipped", "failed", "yours"
-PLAIN, ODD, BAD = "plain", "odd", "bad"
+# The color of an answer. "good" means one thing: this step looked for something bad and met none. Never "safe".
+GOOD, PLAIN, ODD, BAD = "good", "plain", "odd", "bad"
+_WORSE = (GOOD, PLAIN, ODD, BAD)
 PROOF, SERIOUS, NOTE = "proof", "serious", "note"
 
 
@@ -143,10 +145,28 @@ class Case:
 
         `matters`: no for a source that only informs, and could not have changed the answer.
         """
-        step.result, step.tone = why, ODD
+        step.result = why
+        self.worsen(step, ODD if matters else PLAIN)
         self._set(step, FAILED)
         if matters:
             self.gap(missing or f"{step.by}{' : ' if self.lang == 'fr' else ': '}{step.result}", step)
+
+    def good(self, step: Step | None) -> None:
+        """This step looked for something bad and met none. Refused as soon as it found or missed something."""
+        if (
+            step
+            and step.tone == PLAIN
+            and not any(one.step == step.id for one in (*self.findings, *self.gaps))
+        ):
+            step.tone = GOOD
+
+    def worsen(self, step: Step | None, tone: str) -> None:
+        if step:
+            step.tone = max(step.tone, tone, key=_WORSE.index)
+
+    def for_claude(self, id: str, stage: str, title: str) -> Step:
+        """A step that only Claude can do. It waits in the route until the script is over."""
+        return self.plan(id, stage, title, "Claude")
 
     def _set(self, step: Step, state: str) -> None:
         with self._lock:
@@ -179,9 +199,7 @@ class Case:
             )
             if found not in self.findings:
                 self.findings.append(found)
-        if step:
-            worst = BAD if weight == PROOF else ODD if weight == SERIOUS else step.tone
-            step.tone = BAD if BAD in (step.tone, worst) else worst
+        self.worsen(step, {PROOF: BAD, SERIOUS: ODD}.get(weight, PLAIN))
 
     def gap(self, text: str, step: Step | None = None, item: str = "", unread: bool = False) -> None:
         with self._lock:
@@ -193,6 +211,7 @@ class Case:
             )
             if missing not in self.gaps:
                 self.gaps.append(missing)
+        self.worsen(step, ODD)
 
     def keep(self, name: str, data: str | bytes) -> str:
         """Write a raw answer in the folder of the case, so that anybody can check what a step said."""
@@ -232,6 +251,31 @@ class Case:
                 "verdict": asdict(self.verdict) if self.verdict else None, "visited": list(self.visited), "nature": nature.look(self),
             }  # fmt: skip
 
+    def color(self, step: Step) -> str:
+        """The color that people see: what Claude read and explained no longer rings."""
+        from . import nature
+
+        rows: list[Finding | Gap] = [
+            one for one in self.findings if one.step == step.id and one.weight != NOTE
+        ]
+        rows += [one for one in self.gaps if one.step == step.id]
+        return PLAIN if rows and not any(nature.stands(self, one) for one in rows) else step.tone
+
+    def reasons(self, step: Step | None) -> list[str]:
+        """Why a step rings, the proofs first. Without a step: what was found outside of the steps."""
+        from . import nature
+
+        known, own = {one.id for one in self.steps}, step.id if step else ""
+        rows = [one for one in self.findings if one.weight != NOTE and nature.stands(self, one)
+                and (one.step if one.step in known else "") == own and (step or not one.nature)]  # fmt: skip
+        rows.sort(key=lambda one: one.weight != PROOF)
+        colon = self.say(": ", " : ")
+        said = [(f"{Path(one.item).name}{colon}" if one.item and one.item != self.name and one.item not in one.text else "") + one.text[:240]
+                for one in rows]  # fmt: skip
+        if step:  # what it could not look at
+            said += [one.text[:240] for one in self.gaps if one.step == own and nature.stands(self, one)]
+        return list(dict.fromkeys(said))
+
     def short(self) -> dict[str, Any]:
         """What the panel beside the conversation draws (hooks/register.tsx)."""
         told = self.as_dict()
@@ -241,12 +285,14 @@ class Case:
             if found["weight"] in (PROOF, SERIOUS) and not found["explained"] and not found["nature"]
         ]
         heavy.sort(key=lambda found: found["weight"] != PROOF)
-        kept = ("id", "stage", "title", "by", "state", "result", "tone", "seconds")
+        kept = ("id", "stage", "title", "by", "state", "result")
         return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict", "nature")} | {
-            "steps": [{name: step[name][:300] if isinstance(step[name], str) else step[name] for name in kept} for step in told["steps"]],
+            "steps": [{name: getattr(step, name)[:300] for name in kept} | {"tone": self.color(step), "why": _first(self.reasons(step), 2, self.lang)}
+                      for step in list(self.steps)],
             "found": [{"weight": weight, "text": text} for weight, text in
                       dict.fromkeys((found["weight"], (f"{Path(found['item']).name} : " if found["item"] and found["item"] not in found["text"] else "")
                                      + found["text"][:240]) for found in heavy)][:8],
+            "apart": _first(self.reasons(None), 4, self.lang),
         }  # fmt: skip
 
     def save(self) -> None:
@@ -285,6 +331,14 @@ class Case:
         case.session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
         case.save()
         return case
+
+
+def _first(rows: list[str], most: int, lang: str) -> list[str]:
+    left = len(rows) - most
+    return [
+        *rows[:most],
+        *([f"+ {left} {'dans le rapport' if lang == 'fr' else 'in the report'}"] if left > 0 else []),
+    ]
 
 
 def tidy(text: str, lang: str) -> str:

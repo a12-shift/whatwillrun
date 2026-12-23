@@ -12,7 +12,7 @@ from whatwillrun.reputation import registry_share
 from whatwillrun.target import parse
 
 from . import rules, sites, sources, system, tools
-from .case import DONE, ODD, Case, Step, Verdict
+from .case import DONE, GOOD, ODD, Case, Step, Verdict
 from .commands import chain
 from .keys import key
 from .run import find
@@ -76,6 +76,8 @@ def follow(case: Case, install: bool = False) -> None:
             found += say(", but the real-time protection is off: nothing stops a program when it is opened",
                          ", mais la protection en temps réel est coupée : rien n'arrête un programme à l'ouverture")  # fmt: skip
         guard.result = found or say("none, the other steps do the work", "aucun, les autres étapes font le travail")  # fmt: skip
+        if found:
+            case.good(guard)
     missing = [tool for id, tool in known.items() if not _tool(case, steps[id], tool, install)]
     with case.working(free):
         _sources(case, free)
@@ -88,7 +90,7 @@ def follow(case: Case, install: bool = False) -> None:
     with case.working(trial):
         answer = chain(Fetcher(offline=True)).follow(parse(TRAP)).answer
         trial.result = "STOP" if answer == "stop" else say("no, something is wrong", "non, quelque chose ne va pas")  # fmt: skip
-        trial.tone = trial.tone if answer == "stop" else ODD
+        trial.tone = GOOD if answer == "stop" else ODD
     if trial.tone == ODD or trial.state != DONE:
         case.close(Verdict("incomplete", say("The trial did not give STOP", "L'essai n'a pas donné STOP")))
     elif missing:
@@ -108,13 +110,13 @@ def _tool(case: Case, step: Step, tool: tools.Tool, install: bool) -> bool:
     size = rules.size(tool.asset.get("size", 0), case.lang)
     with case.working(step):
         if tool.path():
-            step.result = say("ready", "prêt")
+            step.result, step.tone = say("ready", "prêt"), GOOD
         elif not install:
             step.result, step.tone = say(f"missing, {size}", f"manquant, {size}"), ODD
         else:
             problem = tools.install(tool)
             step.result = problem or say(f"installed, {size}", f"installé, {size}")
-            step.tone = ODD if problem else step.tone
+            step.tone = ODD if problem else GOOD
     return bool(tool.path())
 
 
@@ -131,7 +133,7 @@ def _sources(case: Case, step: Step) -> None:
     silent = ", ".join(name for name, answered in answers.items() if not answered)
     step.by = ", ".join(asked)
     step.result = case.say(f"no answer from {silent}", f"pas de réponse de {silent}") if silent else case.say("yes", "oui")  # fmt: skip
-    step.tone = ODD if silent else step.tone
+    step.tone = ODD if silent else GOOD
 
 
 def _optional(case: Case, step: Step, connected: bool, otherwise: str) -> None:
@@ -139,4 +141,4 @@ def _optional(case: Case, step: Step, connected: bool, otherwise: str) -> None:
         case.skip(step, otherwise)
         return
     with case.working(step):
-        step.result = case.say("connected", "connecté")
+        step.result, step.tone = case.say("connected", "connecté"), GOOD

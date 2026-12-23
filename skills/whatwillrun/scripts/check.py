@@ -17,6 +17,7 @@ check.py setup [install]                            what is ready on this comput
 check.py run [--password X] [--quick] < target     follow the whole route
 check.py ask ID "question"                          add a step that Claude does by hand
 check.py did ID "result" [--weight W --family F]    write what this step found
+check.py did ID "result" --weight good              it speaks for the thing: shown in green, changes no answer
 check.py did ID "result" --nature identity|driver|game   it is a spoofer, a driver loader or a cheat
 check.py explain N "why it is normal here"          after reading the place of the finding number N
 check.py verdict ANSWER "reason" "what to do"       close the check
@@ -50,13 +51,13 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "src")]
 
 from route import commands, files, learning, links, nature, projects, rules, setup, sources, tools  # noqa: E402
-from route.case import DONE, ODD, SERIOUS, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
+from route.case import DONE, GOOD, PLAIN, SERIOUS, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
 from route.keys import key  # noqa: E402
 from route.report import page, summary  # noqa: E402
 from whatwillrun import target as reader  # noqa: E402
 from whatwillrun.messages import INFECTED, Speaker  # noqa: E402
 
-MARKS = {"plain": " ", "odd": "?", "bad": "!"}
+MARKS = {"good": "+", "plain": " ", "odd": "?", "bad": "!"}
 
 
 def main() -> int:
@@ -93,7 +94,7 @@ def main() -> int:
         "--visit", action="store_true", help="open a link even when it was made for one person"
     )
     parser.add_argument("--quick", action="store_true", help="without the steps that take minutes")
-    parser.add_argument("--weight", choices=("proof", "serious", "note", "gap"))
+    parser.add_argument("--weight", choices=("proof", "serious", "note", "gap", "good"))
     parser.add_argument("--family", default="reading")
     parser.add_argument("--nature", choices=("identity", "driver", "game"))
     parser.add_argument("--link", default="")
@@ -194,7 +195,7 @@ def _case(options: argparse.Namespace) -> Case:
 def _ask(options: argparse.Namespace) -> int:
     case = _case(options)
     id, question = options.words
-    case.plan(id, "judge", question, "Claude").state = "running"
+    case.for_claude(id, "judge", question).state = YOURS
     case.save()
     return 0
 
@@ -210,9 +211,12 @@ def _did(options: argparse.Namespace) -> int:
         )
         return 3
     step.result, step.link = result, options.link
+    if step.tone == GOOD:  # said again: the last word counts
+        step.tone = PLAIN
     if options.weight == "gap":
         case.gap(result, step)
-        step.tone = ODD
+    elif options.weight == "good":
+        case.good(step)
     elif options.weight:
         case.find(options.weight, options.family, result, step)
     if options.nature:

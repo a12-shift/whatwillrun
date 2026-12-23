@@ -6,7 +6,8 @@ import type { Check, Step } from '../types'
 const PANE = 'whatwillrun'
 const EVERY = 500
 const STAYS = 180_000
-const check = atom({ plugin: 'whatwillrun', key: 'check' } as const, null, { shape: 'check-1' })
+const check = atom({ plugin: 'whatwillrun', key: 'check' } as const, null, { shape: 'check-2' })
+const whole = atom({ plugin: 'whatwillrun', key: 'whole' } as const, false) // every step, or only those that matter
 
 const STAGES: [id: string, english: string, french: string][] = [
   ['identify', 'Identify', 'Identifier'],
@@ -23,31 +24,34 @@ const STAGES: [id: string, english: string, french: string][] = [
 const ANSWERS = {
   stop: { color: 'error', english: 'STOP: do not run it', french: 'STOP : ne le lancez pas' },
   check: { color: 'warning', english: 'CHECK FIRST: not proven safe', french: "À VÉRIFIER : rien ne prouve qu'il est sûr" },
-  nothing_found: { color: undefined, english: 'NOTHING FOUND', french: "RIEN TROUVÉ : rien n'est ressorti" },
-  ready: { color: undefined, english: 'READY', french: 'PRÊTE' },
+  nothing_found: { color: 'success', english: 'NOTHING FOUND', french: "RIEN TROUVÉ : rien n'est ressorti" },
+  ready: { color: 'success', english: 'READY', french: 'PRÊTE' },
   incomplete: { color: 'warning', english: 'SOMETHING IS MISSING', french: 'IL MANQUE QUELQUE CHOSE' },
 } as const
-const MALWARE = { found: 'error', signs: 'warning', unsettled: 'warning', none: undefined } as const
+const MALWARE = { found: 'error', signs: 'warning', unsettled: 'warning', none: 'success' } as const
+
+/** How a step looks, the most urgent first: a stage takes the look of its most urgent step. */
+const LOOKS = {
+  bad: { sign: '✕', color: 'error' },
+  odd: { sign: '!', color: 'warning' },
+  now: { sign: '●', color: 'claude' },
+  next: { sign: '○', color: undefined },
+  good: { sign: '✓', color: 'success' },
+  plain: { sign: '•', color: undefined },
+  skipped: { sign: '–', color: undefined },
+} as const
+type Look = keyof typeof LOOKS
+const URGENT = Object.keys(LOOKS) as Look[]
 
 const isOver = (step: Step) => step.state === 'done' || step.state === 'skipped' || step.state === 'failed'
 
-/** The sign in front of a step, and its color. The words beside it say the same thing. */
-function sign(step: Step): { text: string; color?: 'error' | 'warning' | 'claude' } {
-  if (step.state === 'running') return { text: '●', color: 'claude' }
-  if (step.state === 'yours') return { text: '○', color: 'claude' }
-  if (step.state === 'waiting') return { text: '○' }
-  if (step.state === 'skipped') return { text: '–' }
-  if (step.state === 'failed') return { text: '?', color: 'warning' }
-  if (step.tone === 'bad') return { text: '✕', color: 'error' }
-  if (step.tone === 'odd') return { text: '!', color: 'warning' }
-  return { text: '✓' }
-}
-
-function time(seconds: number, isFrench: boolean): string {
-  if (seconds < 0.05) return ''
-  if (seconds >= 60) return `${Math.floor(seconds / 60)} min ${String(Math.floor(seconds % 60)).padStart(2, '0')} s`
-  const text = `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`
-  return isFrench ? text.replace('.', ',') : text
+/** `doing`: the step that Claude is on. The words beside a sign always say the same thing as its color. */
+function look(step: Step, doing?: Step): Look {
+  if (step.state === 'running' || step === doing) return 'now'
+  if (step.state === 'waiting' || step.state === 'yours') return 'next'
+  if (step.tone === 'bad' || step.tone === 'odd') return step.tone
+  if (step.state !== 'done') return 'skipped'
+  return step.tone
 }
 
 const title = (told: Check, isEarlier: boolean) =>
@@ -71,6 +75,11 @@ async function live($: EngineInterface): Promise<string> {
   return `${own ?? `${person}/.whatwillrun`}/live`
 }
 
+/** Whether Claude is at work: only then is one of its steps in progress. */
+async function tell($: EngineInterface, isWorking: boolean): Promise<void> {
+  await update($, check, held => (held && held.isWorking !== isWorking ? { ...held, isWorking } : held))
+}
+
 export const register: Register = on => {
   let seen = '' // the last writing that was drawn
   let opened = '' // the check whose pane was opened
@@ -78,6 +87,19 @@ export const register: Register = on => {
   let earlier = '' // another conversation, whose check stays here until this one has its own
   let isNarrow = false // no room beside the conversation: one line says where the check is
   let leaves = 0 // when that line goes away, once the answer is there
+
+  // Claude does its steps during its turns, and those of its agents. Out of them, a step waits.
+  const turns = new Set<string>()
+  on('turn.start', async ($, e, next) => {
+    turns.add(e.turnId)
+    await tell($, turns.size > 0)
+    return next(e)
+  })
+  on('turn.complete', async ($, e, next) => {
+    turns.delete(e.turnId)
+    await tell($, turns.size > 0)
+    return next(e)
+  })
 
   // /clear gives the conversation a new name and empties its state. The check that was beside it is still true.
   on('session.end', ($, e, next) => {
@@ -112,7 +134,7 @@ export const register: Register = on => {
         return // read again at the next turn of the clock
       }
       const isEarlier = id !== own
-      await update($, check, () => ({ ...told, isEarlier }))
+      await update($, check, () => ({ ...told, isEarlier, isWorking: turns.size > 0 }))
       const isMoved = isEarlier && !held
       seen = mark
       shown = id
@@ -155,11 +177,17 @@ export const register: Register = on => {
       )
     }
 
+    const isWhole = await read($, whole)
     const isFrench = told.lang === 'fr'
     const say = (english: string, french: string) => (isFrench ? french : english)
     const over = told.steps.filter(isOver).length
     const now = told.steps.find(step => step.state === 'running')
     const answer = told.verdict && !now ? ANSWERS[told.verdict.answer] : undefined
+    const isSetup = told.steps.some(step => step.stage === 'install')
+    const isLeft = answer && told.verdict?.by === 'rules' && !isSetup // Claude has not concluded
+    const doing = isLeft && told.isWorking && !told.isEarlier ? told.steps.find(step => step.state === 'yours') : undefined
+    // Nothing is green before the end: a first "nothing found" is not an answer yet.
+    const color = isLeft && told.verdict?.answer === 'nothing_found' ? undefined : answer?.color
     const show = () =>
       void (async () => {
         const report = `${told.folder}/report.html`
@@ -168,13 +196,26 @@ export const register: Register = on => {
         await $.process.run(windows ? ['explorer.exe', report.replaceAll('/', '\\')] : [/darwin/i.test(sysname) ? 'open' : 'xdg-open', report])
       })().catch(() => $.ui.toast(told.folder))
 
+    /** What a step answers, then who says it. */
+    const lines = (step: Step, as: Look): { said: string[]; from: string } => {
+      if (step.by === 'Claude') {
+        if (isOver(step)) return { said: [step.result], from: say('Checked by Claude', 'Vérifié par Claude') }
+        const state = as === 'now' ? say('in progress', 'en cours') : told.isEarlier ? say('not done', 'pas faite') : say('in the queue', "en file d'attente")
+        return { said: [say(`Check by Claude: ${state}`, `Vérification par Claude : ${state}`)], from: '' }
+      }
+      const isMany = step.by.includes(', ')
+      const from = step.by && `${say(isMany ? 'Sources' : 'Source', isMany ? 'Sources ' : 'Source ')}: ${step.by}`
+      if (!isOver(step)) return { said: [], from }
+      return { said: (as === 'bad' || as === 'odd') && step.why?.length && step.state === 'done' ? step.why : [step.result], from }
+    }
+
     return (
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="column">
           <Text weight="semibold">{told.name}</Text>
           {told.isEarlier ? <Text dimColor size="footnote">{say('From an earlier conversation', "D'une conversation précédente")}</Text> : null}
           {answer ? (
-            <Text weight="semibold" color={answer.color}>{say(answer.english, answer.french)}</Text>
+            <Text weight="bold" size="heading" color={color}>{say(answer.english, answer.french)}</Text>
           ) : (
             <Progress
               label={now ? now.title : say('Starting', 'Démarrage')}
@@ -185,9 +226,14 @@ export const register: Register = on => {
           )}
           {answer && told.verdict && <Text>{told.verdict.reason}</Text>}
           {answer && told.verdict?.advice ? <Text weight="medium">{told.verdict.advice}</Text> : null}
-          {answer && told.verdict?.by === 'rules' && !(told.verdict.answer === 'ready' || told.verdict.answer === 'incomplete') ? (
-            <Text dimColor>{say('Answer of the rules. Claude still reads and concludes.', 'Réponse des règles. Claude lit encore, puis conclut.')}</Text>
+          {isLeft ? (
+            <Text dimColor size="footnote">
+              {told.isEarlier
+                ? say('Answer of the rules: Claude did not conclude.', "Réponse des règles : Claude n'a pas conclu.")
+                : say('Answer so far: Claude still checks, then concludes.', 'Réponse provisoire : Claude vérifie encore, puis conclut.')}
+            </Text>
           ) : null}
+          {answer ? told.apart?.map(text => <Text color={told.verdict?.answer === 'stop' ? 'error' : 'warning'}>{text}</Text>) : null}
         </Box>
 
         {told.nature && !now ? (
@@ -207,42 +253,62 @@ export const register: Register = on => {
           </Box>
         ) : null}
 
-        {STAGES.map(([id, english, french]) => {
-          const steps = told.steps.filter(step => step.stage === id)
-          if (!steps.length) return null
-          return (
-            <Box flexDirection="column">
-              <Text weight="semibold" dimColor={steps.every(step => step.state === 'waiting')}>{say(english, french)}</Text>
-              {steps.map(step => {
-                const { text, color } = sign(step)
-                const by = [step.by, time(step.seconds, isFrench)].filter(Boolean).join(' · ')
-                const result = step.state === 'running' ? say('in progress', 'en cours') : step.state === 'yours' ? say('Claude reads', 'à lire par Claude') : step.result
-                return (
-                  <Box flexDirection="row" gap={1}>
-                    <Box width={2} flexShrink={0}>
-                      <Text color={color} dimColor={!color}>{text}</Text>
-                    </Box>
-                    <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-                      <Text dimColor={step.state === 'waiting' || step.state === 'skipped'}>{step.title}</Text>
-                      {result ? <Text dimColor={!color} color={color} size="footnote">{result}</Text> : null}
-                      <Text dimColor size="caption">{by}</Text>
-                    </Box>
+        <Box flexDirection="column">
+          {STAGES.map(([id, english, french]) => {
+            const steps = told.steps.filter(step => step.stage === id).map(step => ({ step, as: look(step, doing) }))
+            if (!steps.length) return null
+            const count = (as: Look) => steps.filter(one => one.as === as).length
+            const worst = URGENT.find(as => count(as)) ?? 'plain'
+            const parts: [Look, string][] = []
+            if (count('bad')) parts.push(['bad', `${count('bad')} ${say('alert', 'alerte')}${count('bad') > 1 ? 's' : ''}`])
+            if (count('odd')) parts.push(['odd', `${count('odd')} ${say('to note', 'à noter')}`])
+            if (count('good')) parts.push(['good', `${count('good')} ${isSetup ? say('ready', 'en place') : say('clear', 'sans alerte')}`])
+            if (count('now')) parts.push(['now', say('in progress', 'en cours')])
+            else if (!parts.length) parts.push([worst, worst === 'next' ? say('in the queue', 'en attente') : worst === 'skipped' ? say('not done', 'pas fait') : say('done', 'fait')])
+            const shown = isWhole
+              ? steps
+              : URGENT.slice(0, URGENT.indexOf('next') + 1).flatMap(as => steps.filter(one => one.as === as && one.step.state !== 'waiting'))
+            const mark = (as: Look) => (
+              <Box width={2} flexShrink={0}>
+                <Text color={LOOKS[as].color} dimColor={!LOOKS[as].color}>{LOOKS[as].sign}</Text>
+              </Box>
+            )
+            return (
+              <Box flexDirection="column" marginBottom={shown.length ? 1 : 0}>
+                <Box flexDirection="row" gap={1}>
+                  {mark(worst)}
+                  <Box flexGrow={1} flexShrink={1}>
+                    <Text weight="semibold" dimColor={worst === 'next'}>{say(english, french)}</Text>
                   </Box>
-                )
-              })}
-            </Box>
-          )
-        })}
+                  <Box flexDirection="row" gap={1} flexShrink={0}>
+                    {parts.map(([as, text]) => (
+                      <Text size="footnote" color={LOOKS[as].color} dimColor={!LOOKS[as].color}>{text}</Text>
+                    ))}
+                  </Box>
+                </Box>
+                {shown.map(({ step, as }) => {
+                  const { said, from } = lines(step, as)
+                  const { color } = LOOKS[as]
+                  return (
+                    <Box flexDirection="row" gap={1} marginLeft={2} marginTop={isWhole ? 1 : 0}>
+                      {mark(as)}
+                      <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+                        <Text dimColor={as === 'next' || as === 'skipped'}>{step.title}</Text>
+                        {said.filter(Boolean).map(text => (
+                          <Text color={color} dimColor={!color} size="footnote" maxLines={isWhole ? 12 : 3}>{text}</Text>
+                        ))}
+                        {from ? <Text dimColor size="caption">{from}</Text> : null}
+                      </Box>
+                    </Box>
+                  )
+                })}
+              </Box>
+            )
+          })}
+        </Box>
 
-        {told.found.length > 0 && (
-          <Box flexDirection="column">
-            <Text weight="semibold">{say('What came out', 'Ce qui est ressorti')}</Text>
-            {told.found.map(one => (
-              <Text color={one.weight === 'proof' ? 'error' : 'warning'}>{one.text}</Text>
-            ))}
-          </Box>
-        )}
-        <Box flexDirection="row">
+        <Box flexDirection="row" gap={1}>
+          <Button key="whole" label={isWhole ? say('Show less', 'Réduire') : say('Show every step', 'Voir toutes les étapes')} onPress={() => update($, whole, is => !is)} />
           <Button key="report" label={say('Open the full report', 'Ouvrir le rapport complet')} onPress={show} />
         </Box>
       </Box>

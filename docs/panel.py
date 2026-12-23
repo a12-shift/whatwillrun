@@ -22,13 +22,14 @@ LOOP, FADE = 20.0, 19.2
 GROUND, CARD, EDGE, DANGER = "#11141c", "#191e2b", "#2c3447", "#33121c"
 STYLE = f"""
 text{{font:14px M,ui-monospace,Menlo,Consolas,monospace;fill:#e9ecf2;white-space:pre}}
-.d{{fill:#98a1b3}}.w{{fill:#ffbe55}}.r{{fill:#ff7b80}}.b{{fill:#9fd8ff}}
+.d{{fill:#98a1b3}}.w{{fill:#ffbe55}}.r{{fill:#ff7b80}}.b{{fill:#9fd8ff}}.g{{fill:#6fdc8c}}
 .i{{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}
 .m{{animation-duration:{LOOP:g}s;animation-iteration-count:infinite;animation-timing-function:linear}}
 @media(prefers-reduced-motion:reduce){{.m{{animation:none}}}}
 """
 SIGNS = {  # the drawing in front of a step: the same signs as in the panel
-    "plain": ("#8fa0b8", "M-5 .5L-1.5 4L5-4.5"),
+    "good": ("#6fdc8c", "M-5 .5L-1.5 4L5-4.5"),
+    "plain": ("#8fa0b8", "M0 0V.2"),
     "odd": ("#ffbe55", "M0-5.5V1M0 5V5.2"),
     "bad": ("#ff5a62", "M-4.5-4.5L4.5 4.5M4.5-4.5L-4.5 4.5"),
 }
@@ -42,6 +43,8 @@ WORDS = {
         "sent": "where they are sent",
         "stop": "Do not open it.",
         "answer": "STOP: do not run it",
+        "source": "Source: ",
+        "claude": "Checked by Claude",
         "stages": {"identify": "Identify", "open": "Open", "known": "Already known?", "read": "Read inside",
                    "origin": "Where it comes from", "judge": "Judge"},
     },
@@ -54,6 +57,8 @@ WORDS = {
         "sent": "là où ils sont envoyés",
         "stop": "Ne l'ouvrez pas.",
         "answer": "STOP : ne le lancez pas",
+        "source": "Source : ",
+        "claude": "Vérifié par Claude",
         "stages": {"identify": "Identifier", "open": "Ouvrir", "known": "Déjà connu ?", "read": "Lire dedans",
                    "origin": "D'où ça vient", "judge": "Juger"},
     },
@@ -199,15 +204,11 @@ class Scene:
             color, sign = SIGNS[step["tone"]]
             title, after = self.rows(left + 24, y, step["title"], room - 24, size.title)
             dot = f'<circle cx="{left + 7}" cy="{_n(y - 4.5)}" r="4" fill="#9fd8ff"/>'
-            kind = {"plain": "d", "odd": "w", "bad": "r"}[step["tone"]]
-            by = (
-                ""
-                if step["by"] in ("Claude", steps["traces"]["by"])
-                else f"{step['by']} : "
-                if words is WORDS["fr"]
-                else f"{step['by']}: "
-            )
-            said, low = self.rows(left + 24, after, by + _short(step["result"]), room - 24, size.result, kind)
+            kind = {"good": "g", "plain": "d", "odd": "w", "bad": "r"}[step["tone"]]
+            said, low = self.rows(left + 24, after, _short(step["result"]), room - 24, size.result, kind)
+            who = words["claude"] if step["by"] == "Claude" else words["source"] + step["by"]
+            by, low = self.rows(left + 24, low, who, room - 24, size.result - 1.5, "d")
+            said += by
             if step["tone"] == "bad":
                 back = f'<rect x="{x + 1}" y="{_n(y - 17)}" width="{width - 2}" height="{_n(low - y + 8)}" fill="{DANGER}"/>'
                 out.append(self.show(back, end, move="none"))

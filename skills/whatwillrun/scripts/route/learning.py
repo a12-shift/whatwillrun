@@ -267,6 +267,7 @@ def _compare(case: Case, step: Step, known: dict[str, Path], items: Iterable[Ite
             case.find(NOTE if told.get("weight") == "note" else SERIOUS, "learned",
                       f"{rule}{' : ' if case.lang == 'fr' else ': '}{clean(told.get('description', ''), 140)}", step, name)  # fmt: skip
     step.result = ", ".join(dict.fromkeys(names)) or say("no", "non")
+    case.good(step)
 
 
 def _compile(known: dict[str, Path]) -> tuple[Any, list[str]]:

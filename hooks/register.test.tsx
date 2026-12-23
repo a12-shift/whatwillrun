@@ -3,11 +3,11 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Check, Step } from '../types'
 
 const step = (id: string, stage: string, state: Step['state'], more: Partial<Step> = {}): Step => ({
-  id, stage, state, title: `Question ${id}`, by: 'Tool', result: '', tone: 'plain', seconds: 0, ...more,
+  id, stage, state, title: `Question ${id}`, by: 'Tool', result: '', tone: 'plain', ...more,
 })
 const RUNNING: Check = {
   folder: 'C:/cases/one', name: 'setup.exe', lang: 'fr', finished: 0, verdict: null, found: [],
-  steps: [step('type', 'identify', 'done', { result: 'programme Windows', seconds: 2.5 }), step('yara', 'known', 'running'), step('claims', 'judge', 'waiting')],
+  steps: [step('type', 'identify', 'done', { result: 'programme Windows' }), step('yara', 'known', 'running'), step('claims', 'judge', 'waiting')],
 }
 const OVER: Check = {
   ...RUNNING, finished: 1,
@@ -37,6 +37,8 @@ function engine(on: any, file: { now: Check | null; size: number }, talk = { id:
     return { value: { kind: 'file', size: file.size, mtimeMs: file.size, isLink: false } }
   })
   on('fs.list', () => ({ value: [{ name: `${talk.withFile}.json`, kind: 'file', size: 1, mtimeMs: 1, isLink: false }] }))
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
   on('ui.panes', () => ({ value: opened.length ? [{ id: 'whatwillrun', title: '', isShown: true, isFocused: false, isPlaced: true }] : [] }))
   on('fs.read', () => ({ value: JSON.stringify(file.now) }))
   on('ui.open', (_: any, e: any) => {
@@ -65,7 +67,8 @@ test('the pane opens with the check, follows it, and ends on the answer', async 
   expect(opened).toEqual(['whatwillrun'])
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: /programme Windows/ }))?.text).toBe('programme Windows')
+    expect(await ui.find({ type: 'Text', text: /programme Windows/ })).toBeUndefined() // nothing to note: one line is enough
+    expect(await ui.find({ type: 'Text', text: /^Source : Tool$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Déjà connu/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /STOP/ })).toBeUndefined()
     await ui.unmount()
@@ -181,6 +184,64 @@ test('the first route is drawn like a check', async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   for (const text of [/^PRÊTE$/, /Outils d'analyse/, /Premier essai/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Claude lit encore/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+const RULED: Check = {
+  ...RUNNING, finished: 0,
+  steps: [
+    step('type', 'identify', 'done', { result: 'programme Windows' }),
+    step('signed', 'identify', 'done', { result: 'personne', tone: 'odd', by: 'Authenticode' }),
+    step('yara', 'known', 'done', { result: 'aucune famille', tone: 'good' }),
+    step('traces', 'read', 'done', { result: 'regarde', tone: 'bad', why: ['Regarde les secrets de : Chrome'] }),
+    step('project', 'origin', 'yours', { by: 'Claude' }),
+    step('claims', 'judge', 'yours', { by: 'Claude' }),
+  ],
+  verdict: { answer: 'nothing_found', reason: 'Rien', by: 'rules', advice: '' },
+}
+
+test('what is fine is one green line, what is not is said with its source, and one press shows the rest', async ($, on) => {
+  const clock = mock.clock(on)
+  engine(on, { now: RULED, size: 1 })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect((await ui.find({ type: 'Text', text: /^1 sans alerte$/ }))?.props.color).toBe('success')
+  expect((await ui.find({ type: 'Text', text: /^personne$/ }))?.props.color).toBe('warning')
+  expect((await ui.find({ type: 'Text', text: /secrets de : Chrome/ }))?.props.color).toBe('error')
+  expect(await ui.find({ type: 'Text', text: /^Source : Authenticode$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /aucune famille/ })).toBeUndefined()
+  await ui.press({ key: 'whole' })
+  expect((await ui.find({ type: 'Text', text: /aucune famille/ }))?.props.color).toBe('success')
+  expect((await ui.find({ type: 'Text', text: /programme Windows/ }))?.props.color).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the steps of Claude are in progress only while Claude works, and nothing is green before its answer', async ($, on) => {
+  const clock = mock.clock(on)
+  const file = { now: RULED as Check | null, size: 1 }
+  engine(on, file)
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  const said = async (state: string) => (await ui.findAll({ type: 'Text', text: `Vérification par Claude : ${state}` })).length
+  expect([await said('en cours'), await said("en file d'attente")]).toEqual([0, 2])
+  await $.turn.start({ text: '', turnId: 'one' })
+  expect([await said('en cours'), await said("en file d'attente")]).toEqual([1, 1])
+  await $.turn.complete({ turnId: 'one', text: '', reason: 'answer' } as any)
+  expect([await said('en cours'), await said("en file d'attente")]).toEqual([0, 2])
+  expect((await ui.find({ type: 'Text', text: /^RIEN TROUVÉ/ }))?.props.color).toBeUndefined()
+
+  file.now = {
+    ...RULED, finished: 1, verdict: { ...RULED.verdict!, by: 'claude' },
+    steps: RULED.steps.map(one => (one.by === 'Claude' ? { ...one, state: 'done', tone: 'good', result: 'le vrai site' } : one)),
+  }
+  file.size = 2
+  await clock.advance(1000)
+  expect((await ui.find({ type: 'Text', text: /^RIEN TROUVÉ/ }))?.props.color).toBe('success')
+  expect(await ui.find({ type: 'Text', text: /provisoire/ })).toBeUndefined()
+  await ui.press({ key: 'whole' })
+  expect((await ui.findAll({ type: 'Text', text: 'Vérifié par Claude' })).length).toBe(2)
   await ui.unmount()
 })
 

@@ -73,6 +73,8 @@ Claude peut rendre la réponse plus sévère. Pour écarter un signe, il doit en
 | Un terminal (2.1.287 ou plus récent), y compris dans VS Code ou JetBrains | Le même panneau si la fenêtre fait 144 colonnes. Dans une plus petite, une ligne dit où en est l'analyse, et `/route` ouvre le panneau |
 | `claude -p`, l'Agent SDK, certaines sessions dans le cloud | Pas de panneau. La réponse, et le rapport sous forme de page |
 
+Le panneau montre d'abord ce qui compte : en rouge ce qui ne va pas, en orange ce qui mérite un coup d'œil, avec la source à chaque fois, et en vert le nombre d'étapes qui ont cherché un problème sans en trouver. Vert ne veut jamais dire sûr. Un bouton montre toutes les étapes.
+
 Partout, la route entière est gardée dans une page, `report.html`, avec les preuves et la liste de ce qui a quitté votre ordinateur. Le panneau reste après un `/clear`, et `/route` le rouvre.
 
 ### Cheats, spoofers et pilotes

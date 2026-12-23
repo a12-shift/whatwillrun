@@ -2,6 +2,22 @@
 
 ## 0.4.1
 
+**A panel that is quick to read**
+
+- The panel shows first what is wrong or worth a look. The steps that met nothing are counted on one line for each stage, and a button shows them all.
+- Colors say what goes well and what does not: green for a step that looked for something bad and met nothing, amber for what is worth a look, red for an alert. Green never means safe, and NOTHING FOUND only turns green once Claude has concluded.
+- Each answer names its source, under the answer.
+- What Claude has to check is on the route from the start, in the queue, in progress or done.
+- When nobody guarantees a program, the steps that explain it, such as a missing signature, are in amber.
+- The report has the same colors and the same words.
+
+**Two ways to block a check, closed**
+
+- A page made of hundreds of small comments, or an awk pattern full of brackets, could block the check for good. CodeQL found both.
+- Connections older than TLS 1.2 are refused by the code itself, and no longer only by the settings of Python.
+
+**Big installers**
+
 - The check of a very big installer no longer takes more than ten minutes. One of 208 MB took 662 seconds, and now takes 415. Programs made with Bun hold hundreds of small compressed pieces: they are taken out in one go, and what stays closed makes one line in the report.
 - What could not be read inside an installer is said, and forbids NOTHING FOUND.
 - A tar whose files were all taken out is not searched a second time, unless something hides in it: after its end, between two files or in its notes.

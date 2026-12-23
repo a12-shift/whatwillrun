@@ -73,6 +73,8 @@ Claude may make the answer stricter. To set aside a sign, it must write the reas
 | A terminal (2.1.287 or later), also inside VS Code or JetBrains | The same panel if the window has 144 columns. In a smaller one, a line says where the check is, and `/route` opens the panel |
 | `claude -p`, the Agent SDK, some cloud sessions | No panel. The answer, and the report as a page |
 
+The panel shows what matters first: in red what is wrong, in amber what is worth a look, each with its source, and in green the number of steps that looked for something bad and met nothing. Green never means safe. A button shows every step.
+
 Everywhere, the whole route is kept as a page, `report.html`, with the evidence and the list of what left your computer. The panel stays after `/clear`, and `/route` brings it back.
 
 ### Cheats, spoofers and drivers

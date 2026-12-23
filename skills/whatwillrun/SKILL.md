@@ -46,11 +46,13 @@ While it runs, start the search of part 3. Do not write in the check before it i
 
 ## 3. Do your steps
 
-The output ends with the steps left to you. Do each of them, then write what you found:
+The output ends with the steps left to you. Do them in this order, because the panel shows the first one as in progress, and write what you found as soon as each one is over:
 
 ```sh
-CHECK did project "The official site is 7-zip.org, and the file comes from its GitHub releases" --link https://github.com/ip7z/7zip
+CHECK did project "The official site is 7-zip.org, and the file comes from its GitHub releases" --weight good --link https://github.com/ip7z/7zip
 ```
+
+`--weight good` when it speaks for the thing: the step is shown in green, and no answer changes. Nothing when it only informs.
 
 `--weight proof|serious|note` when you found something against it (`--family` in one word), `--weight gap` when you could not find out. A step of your own: `CHECK ask ID "question"`, then `did`.
 

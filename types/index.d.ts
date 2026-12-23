@@ -6,8 +6,8 @@ export type Step = {
   by: string
   state: 'waiting' | 'running' | 'done' | 'skipped' | 'failed' | 'yours'
   result: string
-  tone: 'plain' | 'odd' | 'bad'
-  seconds: number
+  tone: 'good' | 'plain' | 'odd' | 'bad' // good: it looked for something bad and met none. Never "safe"
+  why?: string[] // what makes it odd or bad
 }
 
 export type Check = {
@@ -17,7 +17,9 @@ export type Check = {
   finished: number
   steps: Step[]
   found: { weight: string; text: string }[]
+  apart?: string[] // what was found outside of the steps
   isEarlier?: boolean // from the conversation before /clear, or from another one
+  isWorking?: boolean // Claude is in a turn
   /** For a cheat, a spoofer or a driver loader: whether it is malware, and what it does to the computer, apart. */
   nature?: {
     malware: 'found' | 'signs' | 'unsettled' | 'none'
@@ -31,6 +33,6 @@ export type Check = {
 
 declare module 'claude-code' {
   interface PluginState {
-    whatwillrun: { check: Shaped<Check | null> }
+    whatwillrun: { check: Shaped<Check | null>; whole: boolean }
   }
 }
