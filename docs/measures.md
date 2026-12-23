@@ -4,7 +4,7 @@ The commands were measured on 21 December 2026 with version 0.1.0, the programs 
 
 **Version 0.4.0**, measured on 23 December 2026 without any key, gives the same answers as the corrected rows below: 88 NOTHING FOUND and 15 CHECK FIRST for the 103 install commands, 44 STOP and 11 CHECK FIRST for the 55 attacks, 66 NOTHING FOUND and 34 CHECK FIRST for the 100 Windows installers, 7 STOP and 93 CHECK FIRST for the 100 recent malware.
 
-All of this is about the `whatwillrun` command. The plugin adds the reading of the files themselves, which these lists do not measure: they hold commands and fingerprints, not files.
+All of this is about the `whatwillrun` command. The plugin adds the reading of the files themselves, which these lists do not measure: they hold commands and fingerprints, not files. It has [its own measure](#the-plugin-on-the-files-of-the-week).
 
 ## What was measured
 
@@ -153,6 +153,33 @@ I did not change the rule. A stolen account that publishes an infected version l
 
 The raw results are in [`keys.json`](../bench/results/first/keys.json) and [`windows.json`](../bench/results/first/windows.json).
 
+## The plugin, on the files of the week
+
+On 23 December 2026 I drew 100 installers among the new versions that winget had received in the last seven days, one for each publisher. The list was written before the first answer. Each file was downloaded and checked by the plugin as somebody without any key would, then erased. These are the answers of the rules, before Claude reads anything. Only honest files were measured this time.
+
+| | Files | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| Without capa and FLOSS, **first try** | 80 | 4 | 58 | 18 |
+| Without capa and FLOSS, corrected | 80 | 1 | 61 | 18 |
+| 24 of them with the whole route, **first try** | 24 | 1 | 17 | 6 |
+| 24 of them with the whole route, corrected | 24 | 0 | 17 | 7 |
+
+For the corrected rows, I checked again the files that had a sign, and not the others.
+
+**20 files have no answer.** Four were bigger than 300 MB, one had changed since the list, one took more than 15 minutes, and I stopped before the last 14. Most of these are big, so the table says more about small installers than about big ones.
+
+**Three signs rang for nothing**, and two of them together were enough for STOP:
+
+- The list of PowerShell words that every program that colours code holds, where `iex` is close to `irm`, was taken for a command that runs a script of the web.
+- capa saw a webcam in the uninstaller of NSIS, because of one number that it sends to a window.
+- A public YARA rule recognises `UAC.dll`, an ordinary module of NSIS.
+
+**The STOP that is left** is Fabric. Its program knows where Discord, SSH and cloud keys are kept, and its README asks to paste `iwr … | iex`, as a trap would. I did not soften this one: I first want to see what the same change does to real malware.
+
+**Why so many CHECK FIRST.** For most of them the only reason is that nobody guarantees this version yet: it is a few days old, and VirusTotal was not asked.
+
+The raw results are in [`week-quick.json`](../bench/results/first/week-quick.json) and [`week-full.json`](../bench/results/first/week-full.json).
+
 ## What is still not followed
 
 | Installer | Answer | Why |
@@ -185,6 +212,8 @@ python bench/run.py windows                    # without a key, about a minute
 python bench/run.py windows --cache answers    # with the keys, 55 minutes
 python bench/run.py keys --cache answers       # with the keys, 30 minutes
 ```
+
+For the files of the week, which are never the same: [CONTRIBUTING.md](../CONTRIBUTING.md#try-it-on-the-files-of-the-week).
 
 Set `GITHUB_TOKEN` first: without it, GitHub stops answering after 60 questions.
 

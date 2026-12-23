@@ -12,7 +12,7 @@
 
 **Fewer alarms for nothing**
 
-- Programs that colour code hold the list of PowerShell words, where `iex` is close to `irm`. It was taken for a command that runs a script of the web at once. Together with one other sign it gave STOP to honest installers: two out of the first 72 that I drew.
+- Programs that colour code hold the list of PowerShell words, where `iex` is close to `irm`. It was taken for a command that runs a script of the web at once. Together with one other sign it gave STOP to honest installers: two out of the first 80 that I drew.
 - "Its code is able to film with the webcam" was said of honest installers because of their NSIS uninstaller: two out of the 24 that I checked with capa. It sees a webcam in one number, which means something else for most windows. The library that a webcam needs must now be there too.
 - `UAC.dll`, a module of NSIS that honest installers carry, counted as a sign of malware because a public rule recognises it. It is now told without any weight.
 
