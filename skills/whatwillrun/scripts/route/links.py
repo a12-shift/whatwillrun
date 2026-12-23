@@ -17,7 +17,7 @@ from whatwillrun.render import to_json
 from whatwillrun.sniff import script_language
 
 from . import kinds, learning, nature, rules, sites
-from .case import GOOD, NOTE, PLAIN, PROOF, SERIOUS, YOURS, Case, Step
+from .case import GOOD, NOTE, ODD, PLAIN, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import chain, weigh
 from .files import SHOWN, FileRoute
 from .sites import Address
@@ -327,7 +327,9 @@ class LinkRoute:
         if worst.malicious >= 2:
             self.case.find(PROOF if worst.malicious >= 5 else SERIOUS, "reputation", say(
                 f"{worst.malicious} of {worst.engines} services report it", f"{worst.malicious} services sur {worst.engines} le signalent"), step)  # fmt: skip
-        elif not worst.malicious:
+        elif worst.malicious:
+            self.case.worsen(step, ODD)
+        else:
             self.case.good(step)
 
     def _linked(self, step: Step) -> None:

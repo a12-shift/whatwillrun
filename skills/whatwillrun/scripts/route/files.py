@@ -805,6 +805,7 @@ class FileRoute:
                 )  # one engine alone is only a hint
                 self.case.find(weight, "reputation", say(f"{bad} of {count} engines: reported",
                                f"{bad} antivirus sur {count} le signale(nt)"), step, item.name)  # fmt: skip
+                self.case.worsen(step, ODD)
         if unknown:
             lines.append(say(f"{unknown} file(s) never seen there", f"{unknown} fichier(s) jamais vu(s)"))
         silent += max(0, len(self.runnable) - len(asked))
@@ -849,6 +850,8 @@ class FileRoute:
                 self.case.find(PROOF if told.state == "malware" else SERIOUS, "reputation", say(
                     f"{told.malicious} of {told.engines} engines report it{family}",
                     f"{told.malicious} antivirus sur {told.engines} le signalent{family}"), step, item.name)  # fmt: skip
+            elif told.state == "doubt":  # one or two engines: no proof, and worth a look
+                self.case.worsen(step, ODD)
             elif told.state == "clean" and not told.closed:
                 clean.add(item.number)
                 if told.sources >= 10:

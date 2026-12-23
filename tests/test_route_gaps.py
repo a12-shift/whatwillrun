@@ -32,6 +32,7 @@ from route.case import Case
 from route.documents import look_document
 from route.unpack import Item
 from web import FakeWeb
+from whatwillrun.reputation import Reputation
 
 STEALER = r"const a='\\User Data\\Default\\Login Data', b='key4.db', c='https://discord.com/api/webhooks/1/x'"
 
@@ -770,6 +771,20 @@ def test_the_steps_that_could_have_guaranteed_a_program_show_why_the_answer_is_n
     route.close()
     assert [case.step(id).tone for id in ("signed", "virustotal", "traces")] == ["odd", "odd", "plain"]
     assert case.step("yara").tone == "good" and case.verdict.answer == "check"
+
+
+@pytest.mark.parametrize(("state", "count", "tone"), [("clean", 0, "good"), ("doubt", 2, "odd")])
+def test_one_or_two_engines_are_worth_a_look(case, tmp_path, monkeypatch, state, count, tone):
+    class Engine:
+        ready, token = True, "x"
+
+        def look_up(self, print_):
+            return Reputation(state, malicious=count, engines=66, sources=3)
+
+    monkeypatch.setattr(files, "engines", lambda web: Engine())
+    (tmp_path / "tool.exe").write_bytes(b"MZ" + b"\0" * 5_000)
+    look(case, tmp_path / "tool.exe")
+    assert case.step("virustotal").tone == tone and f"{count}/66" in case.step("virustotal").result
 
 
 def test_what_claude_has_to_do_is_on_the_route_from_the_start(case, tmp_path, monkeypatch):
