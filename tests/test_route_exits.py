@@ -431,3 +431,10 @@ def test_the_silence_of_one_service_does_not_make_every_file_doubtful(tmp_path, 
     made.close()
     assert case.verdict.answer == answer
     assert all(case.step(id).state == ("done" if spoke else "failed") for id, spoke in answers.items())
+
+
+@pytest.mark.parametrize("line", [coded(HOOK), coded("x" + HOOK), coded("xy" + HOOK), coded(coded(BOT)), coded("z " + coded(BOT)), base64.b64encode(HOOK.encode("utf-16-le")).decode(),
+                                  base64.b64encode(zlib.compress(HOOK.encode() * 3)).decode()])  # fmt: skip
+def test_a_big_program_hides_it_no_better(line):
+    found = exits.find(["ordinary text of a program"] * 100_000 + [line])
+    assert found and found[0].kind in ("discord", "telegram")
