@@ -13,7 +13,7 @@ from html import escape
 from pathlib import Path
 
 from picture import ADVANCE, FONT, OUT, _n, _wrap, stop_sign
-from trap import PASSWORDS, SENT_TO
+from trap import LOOKED_AT, SENT_TO
 
 CHECKS = json.loads((Path(__file__).parent / "check.json").read_text(encoding="utf-8"))
 SHOWN = ("type", "open", "antivirus", "virustotal", "traces", "project", "reading")
@@ -137,7 +137,7 @@ class Scene:
             x + 16, top + 24, "my-game/play.js", "d", 12
         )
         out.append(self.show(inside, 8.0))
-        for line, note, time in ((PASSWORDS, "passwords", 8.3), (SENT_TO, "sent", 9.0)):
+        for line, note, time in ((LOOKED_AT, "passwords", 8.3), (SENT_TO, "sent", 9.0)):
             at = top + 53 + step
             mark = (f'<rect x="{x + 12}" y="{_n(at - 14)}" width="{_n(len(line) * code * ADVANCE + 8)}" height="20" rx="3" '
                     'fill="#ffbe55" fill-opacity=".2"/>')  # fmt: skip

