@@ -9,6 +9,8 @@
 - Says when a program or a package writes to the AI that examines it, to deceive it: false conclusions, words chosen to make it refuse. No false alarm on 1,499 ordinary programs, 6,000 files of code and 12 programs of AI applications.
 - Claude can set aside a sign that is not a proof only by writing the reason, which the report shows.
 - A path where there is no file is said, and gets no answer. It was read as a command and got NOTHING FOUND, as did a path with an accent piped on Windows.
+- A program that comes from a folder of another computer, such as `\\server\share\setup.exe`, gets CHECK FIRST. It got NOTHING FOUND. Such a path is never opened to look at it, because Windows would send the account of the person there.
+- A page or a script that starts with thousands of empty lines no longer blocks the tool.
 - Fixes the requests to sites that check their own name strictly: the usual port was added to it, and some answered with another page.
 
 ## 0.2.0

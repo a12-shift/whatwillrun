@@ -19,6 +19,5 @@
     "phishing",
     "mcp",
     "skills"
-  ],
-  "types": "./types/index.d.ts"
+  ]
 }

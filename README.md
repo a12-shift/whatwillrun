@@ -150,7 +150,7 @@ A panel opens beside the conversation and fills up while the check runs: the ste
 3. **Known**: fingerprints and names are compared with public sources.
 4. **Read**: rules and tools read the content, then Claude reads the places that they point at.
 5. **Origin**: who publishes it, since when, and whether this is the real one.
-6. **Judge**: one proof, or two serious signs of different kinds, give STOP. A missing step forbids NOTHING FOUND.
+6. **Judge**: one proof, or two serious signs of different kinds, give STOP. A source that does not answer, or a content that could not be read, forbids NOTHING FOUND.
 
 Claude may make the answer stricter. It cannot make it softer without writing a reason, which you see in the report, and it can never set aside a proof or what antivirus engines say.
 
@@ -164,7 +164,7 @@ The tools are existing ones, in a fixed version. Each download is compared with 
 | [7-Zip](https://www.7-zip.org/) | Opens archives, installers and disk images |
 | [YARA Forge](https://yarahq.github.io/) with [YARA-X](https://github.com/VirusTotal/yara-x) | 11,873 public rules that recognise known malware |
 | [capa](https://github.com/mandiant/capa) and [FLOSS](https://github.com/mandiant/flare-floss) | List what a program is able to do and the text that it hides |
-| [ILSpy](https://github.com/icsharpcode/ILSpy) | Turns a .NET program back into code that can be read |
+| [ILSpy](https://github.com/icsharpcode/ILSpy) | Turns a .NET program back into code that can be read (Windows) |
 | [GuardDog](https://github.com/DataDog/guarddog) | Its rules for traps in packages |
 | [oletools](https://github.com/decalage2/oletools), [pefile](https://github.com/erocarrera/pefile), [LnkParse3](https://github.com/Matmaus/LnkParse3) | Office documents, Windows programs, shortcuts |
 | Microsoft Defender | Scans the file on Windows, when it is there |
@@ -197,7 +197,7 @@ The strongest signals give STOP on their own. The others need two of different k
 4. It compares the fingerprint of each program with VirusTotal, MalwareBazaar or the free register of Team Cymru. If nobody knows the program, it looks in the catalogue of winget for the same file, or for the place where its publisher puts its programs.
 5. It weighs the signals and the missing parts. A step that it could not follow forbids NOTHING FOUND.
 
-The `whatwillrun` command has no code that can start a program or write a file, and a test checks it. The plugin starts the analysis tools of [the list](#tools-and-sources), and never what it checks.
+The `whatwillrun` command has no code that can start a program or write a file, and a test checks it. The plugin starts the analysis tools of [the list](#tools-and-sources), as well as git and the antivirus of the system, and never what it checks.
 
 ## Accuracy
 
@@ -240,7 +240,7 @@ The method, the corrected results and every mistake are in [docs/measures.md](do
 
 There are no statistics, and the `whatwillrun` command writes nothing on your disk. VirusTotal, MalwareBazaar and Team Cymru receive fingerprints, never files. The sites of the command are really contacted, so the owner of a trap can see that somebody looked at it. `--offline` contacts nobody.
 
-The plugin keeps its reports and tools in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints and the names of sites, packages and projects, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
+The plugin keeps its reports and tools in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints, the names of sites, packages and projects, and to VirusTotal the address of a link, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree, and only the name of their site is told. When GitHub stops answering anonymous questions, it asks through `gh`, if you have it and are signed in. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
 
 <details>
 <summary>Who is contacted, with what, and when</summary>

@@ -150,7 +150,7 @@ Un panneau s'ouvre à côté de la conversation et se remplit pendant l'analyse 
 3. **Déjà connu** : les empreintes et les noms sont comparés à des sources publiques.
 4. **Lire** : des règles et des outils lisent le contenu, puis Claude lit les endroits qu'ils désignent.
 5. **Origine** : qui le publie, depuis quand, et si c'est bien le vrai.
-6. **Juger** : une preuve, ou deux signes sérieux de genres différents, donnent STOP. Une étape manquante interdit RIEN TROUVÉ.
+6. **Juger** : une preuve, ou deux signes sérieux de genres différents, donnent STOP. Une source qui ne répond pas, ou un contenu illisible, interdit RIEN TROUVÉ.
 
 Claude peut rendre la réponse plus sévère. Il ne peut pas l'adoucir sans écrire une raison, que vous voyez dans le rapport, et il ne peut jamais écarter une preuve ni l'avis des antivirus.
 
@@ -164,7 +164,7 @@ Ce sont des outils qui existent déjà, dans une version fixe. Chaque téléchar
 | [7-Zip](https://www.7-zip.org/) | Ouvre les archives, les installateurs et les images disque |
 | [YARA Forge](https://yarahq.github.io/) avec [YARA-X](https://github.com/VirusTotal/yara-x) | 11 873 règles publiques qui reconnaissent les malwares connus |
 | [capa](https://github.com/mandiant/capa) et [FLOSS](https://github.com/mandiant/flare-floss) | Dressent la liste de ce qu'un programme sait faire et du texte qu'il cache |
-| [ILSpy](https://github.com/icsharpcode/ILSpy) | Retransforme un programme .NET en code lisible |
+| [ILSpy](https://github.com/icsharpcode/ILSpy) | Retransforme un programme .NET en code lisible (Windows) |
 | [GuardDog](https://github.com/DataDog/guarddog) | Ses règles contre les pièges dans les paquets |
 | [oletools](https://github.com/decalage2/oletools), [pefile](https://github.com/erocarrera/pefile), [LnkParse3](https://github.com/Matmaus/LnkParse3) | Documents Office, programmes Windows, raccourcis |
 | Microsoft Defender | Analyse le fichier sous Windows, quand il est là |
@@ -197,7 +197,7 @@ Les signaux les plus forts donnent STOP à eux seuls. Pour les autres, il en fau
 4. Il compare l'empreinte de chaque programme avec VirusTotal, MalwareBazaar ou le registre gratuit de Team Cymru. Si personne ne connaît le programme, il cherche dans le catalogue de winget le même fichier, ou l'endroit où son éditeur dépose ses programmes.
 5. Il pèse les signaux et ce qui manque. Une étape qu'il n'a pas pu suivre interdit la réponse RIEN TROUVÉ.
 
-La commande `whatwillrun` ne contient aucun code capable de lancer un programme ou d'écrire un fichier, et un test le vérifie. Le plugin lance les outils d'analyse de [la liste](#outils-et-sources), jamais ce qu'il vérifie.
+La commande `whatwillrun` ne contient aucun code capable de lancer un programme ou d'écrire un fichier, et un test le vérifie. Le plugin lance les outils d'analyse de [la liste](#outils-et-sources), git et l'antivirus du système, jamais ce qu'il vérifie.
 
 ## Fiabilité
 
@@ -240,7 +240,7 @@ La méthode, les résultats corrigés et chaque erreur sont dans [docs/measures.
 
 Il n'y a pas de statistiques, et la commande `whatwillrun` n'écrit rien sur votre disque. VirusTotal, MalwareBazaar et Team Cymru reçoivent des empreintes, jamais de fichier. Les sites de la commande sont vraiment contactés, donc le propriétaire d'un piège peut voir que quelqu'un l'a regardé. `--offline` ne contacte personne.
 
-Le plugin garde ses rapports et ses outils dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes et des noms de sites, de paquets et de projets, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
+Le plugin garde ses rapports et ses outils dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
 
 <details>
 <summary>Qui est contacté, avec quoi et quand</summary>

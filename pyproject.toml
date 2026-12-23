@@ -51,7 +51,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "bench", "docs", "README.md", "README.fr.md", "LICENSE", "CHANGELOG.md"]
+include = ["src", "tests", "bench", "docs", "skills", ".claude-plugin", "README.md", "README.fr.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

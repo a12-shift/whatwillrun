@@ -13,7 +13,8 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 
 ## How the tool protects itself
 
-- It has no code that can start a program or write a file, and a test looks for it.
+- The `whatwillrun` command has no code that can start a program or write a file, and a test looks for it.
+- The plugin starts its analysis tools, git, gh and the antivirus of the system, always by their whole path, and never what it checks. git reads the history of a project from a repository of its own, so that the settings of the project are not obeyed.
 - It refuses private addresses, checks the address it connects to, and stops after 5 redirections.
 - It limits the size, the time, the depth and the number of steps.
 - Everything that comes from outside is shown with its control characters written out.

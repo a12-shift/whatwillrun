@@ -44,7 +44,7 @@ The tests need no network. If you change a sentence or a signal, run `uv run pyt
 
 ## Rules I hold to
 
-- What is checked is never run. The package in `src` starts nothing and writes nothing on the disk; the plugin only starts the tools of its list, and never sends a file.
+- What is checked is never run. The package in `src` starts nothing and writes nothing on the disk; the plugin only starts the tools of its list, git, gh and the antivirus of the system, and never sends a file.
 - What could not be followed is said. A gap is not a detail: it forbids NOTHING FOUND.
 - A new signal comes with an attack that needs it, in `bench/attacks.py` or in the tests, and must not give STOP to any installer of `bench/installers.txt`.
 - No real malware in the repository. Copies use `.example` addresses and empty programs.
