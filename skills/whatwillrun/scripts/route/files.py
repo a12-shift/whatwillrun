@@ -588,7 +588,7 @@ class FileRoute:
             self._closed(item, step, say("it becomes too big", "il devient trop gros"))
         elif out.count < (len(only) if only else len(listed) - links) or not (out.whole or links):
             self._closed(item, step)
-        elif item.kind == "tar" and only is None and not links:
+        elif item.kind == "tar" and only is None and not links and unpack.only_files(Path(item.path)):
             item.notes["opened"] = "whole"  # a tar adds nothing to its files: they are read one by one
         return form
 

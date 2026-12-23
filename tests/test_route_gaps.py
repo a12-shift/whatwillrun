@@ -799,3 +799,27 @@ def test_a_tar_is_not_searched_twice_when_all_its_files_were_taken_out(case, tmp
     other = Case.open("cut", "file", "cut", "en")
     look(other, tmp_path / "cut.tar")
     assert "opened" not in other.items[0]["notes"]
+
+
+def _tar(notes=None):
+    held = io.BytesIO()
+    with tarfile.open(fileobj=held, mode="w", format=tarfile.PAX_FORMAT) as archive:
+        one = tarfile.TarInfo("notes/readme.txt")
+        one.size, one.mtime, one.pax_headers = 6, 1_700_000_000.5, notes or {}
+        archive.addfile(one, io.BytesIO(b"Hello\n"))
+    return held.getvalue()
+
+
+@pytest.mark.parametrize(("data", "whole"), [
+    (_tar(), True),
+    (_tar({"comment": "0123456789abcdef0123456789abcdef01234567"}), True),  # what git archive writes
+    (_tar() + STEALER.encode(), False),  # after the end, where nothing takes it out
+    (_tar({"comment": STEALER}), False),  # in its notes
+    (_tar().replace(b"Hello\n\0\0\0\0", b"Hello\nevil"), False),  # between two files
+    (_tar()[:700], False),
+    (_tar()[:600], False),
+    (_tar()[:1100], False),
+])  # fmt: skip
+def test_a_tar_is_put_aside_only_when_it_holds_nothing_besides_its_files(data, whole, tmp_path):
+    (tmp_path / "a.tar").write_bytes(data)
+    assert unpack.only_files(tmp_path / "a.tar") is whole

@@ -186,6 +186,35 @@ def _end_of_frame(data: bytes, at: int) -> int:
     return 0
 
 
+_USUAL = re.compile(
+    rb"\d+ (?:(?:[acm]time|path|linkpath|size|[ug]id|[ug]name)=[^\n]*|comment=[0-9a-f]{40,64})\n"
+)
+
+
+def only_files(path: Path) -> bool:
+    """Whether a tar holds nothing besides its files. Data can hide after its end, between two files or in its notes."""
+    try:
+        with path.open("rb") as file:
+            at = 0
+            while (head := file.read(512)).strip(b"\0"):
+                size, kind = _octal(head[124:136]), head[156:157]
+                if kind in b"xg" and (size > 65_536 or _USUAL.sub(b"", file.read(size))):
+                    return False
+                file.seek(at + 512 + size)
+                padding = file.read(-size % 512)
+                if len(padding) != -size % 512 or padding.strip(b"\0"):
+                    return False
+                at += 512 + size + len(padding)
+            rest = file.read(1_000_001)
+            return len(head) == 512 and len(rest) <= 1_000_000 and not rest.strip(b"\0")
+    except (OSError, ValueError, IndexError):
+        return False
+
+
+def _octal(field: bytes) -> int:
+    return int.from_bytes(field[1:], "big") if field[0] & 0x80 else int(field.strip(b"\0 ") or b"0", 8)
+
+
 _COOKIE = b"MEI\014\013\012\013\016"
 
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- The check of a very big installer no longer takes more than ten minutes. One of 208 MB took 662 seconds, and now takes 415. Programs made with Bun hold hundreds of small compressed pieces: they are taken out in one go, and what stays closed makes one line in the report.
+- What could not be read inside an installer is said, and forbids NOTHING FOUND.
+- A tar whose files were all taken out is not searched a second time, unless something hides in it: after its end, between two files or in its notes.
+
 ## 0.4.0
 
 **Cheats, spoofers and drivers**
