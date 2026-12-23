@@ -1,6 +1,19 @@
 # Changelog
 
-## Next
+## 0.4.3
+
+**Big installers in one to three minutes**
+
+- Without capa and FLOSS, eight big installers of the week took from 2 to more than 15 minutes. They now take from 1 to 3, with the same answers and the same findings. An installer can hold twenty thousand small files, and each one was read with the memory of a very big one.
+- The words that give a program away are looked for all at once, and only where they can begin.
+- Small archives inside an installer are opened several at a time.
+- capa and FLOSS no longer wait for the other readings.
+
+**What the first real malware taught**
+
+- A script that lost the end of its name, such as `i` or a fingerprint, was taken for a text and could get NOTHING FOUND. What it holds now tells that it is a script.
+- A web page received as a file, which runs code or leaves for another site when it opens, is now always CHECK FIRST at least.
+- Started from PowerShell 7, the check could not read any signature: Windows gave no answer, and nothing was said to be signed.
 
 **Measured every week on new files**
 
@@ -14,6 +27,7 @@
 
 - Programs that colour code hold the list of PowerShell words, where `iex` is close to `irm`. It was taken for a command that runs a script of the web at once. Together with one other sign it gave STOP to honest installers: two out of the first 80 that I drew.
 - "Its code is able to film with the webcam" was said of honest installers because of their NSIS uninstaller: two out of the 24 that I checked with capa. It sees a webcam in one number, which means something else for most windows. The library that a webcam needs must now be there too.
+- "mapping driver", which is the name of an honest driver of Linux, was read as the loading of a hidden driver. The files of Linux come with programs such as Zig.
 - `UAC.dll`, a module of NSIS that honest installers carry, counted as a sign of malware because a public rule recognises it. It is now told without any weight.
 
 **Also**

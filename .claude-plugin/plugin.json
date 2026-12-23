@@ -1,7 +1,7 @@
 {
   "name": "whatwillrun",
   "description": "See what will really run before you install something. Checks a file, a link, a command, a project or an extension without running it, and shows each step while it works.",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "author": {
     "name": "stalactite",
     "url": "https://github.com/a12-shift"
