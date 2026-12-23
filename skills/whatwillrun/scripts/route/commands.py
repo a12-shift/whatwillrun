@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -19,11 +19,14 @@ from whatwillrun.render import to_json
 from whatwillrun.reputation import MalwareBazaar
 from whatwillrun.rules import RULES as LEVELS
 
-from . import learning, sites
+from . import learning, sites, traces
 from .case import DONE, PROOF, SERIOUS, YOURS, Case, Step, Verdict
 from .keys import key
-from .rules import decide
+from .rules import decide, judge_traces
 from .sources import engines, github_of
+
+# What a command does to the computer, and which is not a sign of theft by itself (nature.py)
+_NATURE = {"antivirus_off": "antivirus", "antivirus_exclusion": "antivirus", "protection_off": "protections"}
 
 
 @dataclass
@@ -206,13 +209,23 @@ def _hosts(case: Case, report: Report) -> None:
 
 def _keep_scripts(case: Case, report: Report) -> None:
     """Claude reads the scripts that the command brings. They are fetched again, as a text."""
-    kept = []
+    kept, texts = [], {"": case.target}
     web = Fetcher()
     for one in report.steps:
         if one.kind == "script" and one.url.startswith("http") and not one.elsewhere and len(kept) < 8:
             text = web.get(one.url, agent=one.language if one.language in ("powershell",) else "curl").text
             if text:
+                texts[one.url] = text
                 kept.append(f"{case.folder / case.keep(f'script-{one.number}.txt', text)}\n  {one.url}")
+    # A command can bring a cheat or a spoofer: what it does to the computer is said apart.
+    seen = {
+        name: [asdict(one) for one in traces.look(text.splitlines()) if one.group in traces.OF_NATURE]
+        for name, text in texts.items()
+    }
+    if any(seen.values()):
+        step = case.plan("nature", "read", case.say("What does it do to the computer?", "Que fait-elle au PC ?"), case.say("My list of traces", "Ma liste de traces"))  # fmt: skip
+        with case.working(step):
+            step.result = judge_traces(case, step, {name: found for name, found in seen.items() if found})
     if kept:
         case.keep("to-read.txt", "\n".join(kept))
         case.plan(
@@ -245,7 +258,14 @@ def weigh(case: Case, step: Step, report: Report, item: str = "") -> None:
         said = f"{names.get(signal.step, '')} {text}".strip()
         if signal.evidence:
             said += f" : {signal.evidence[:120]}" if french else f": {signal.evidence[:120]}"
-        case.find(rule.level, rule.family, said, step, item or names.get(signal.step, ""))
+        case.find(
+            rule.level,
+            rule.family,
+            said,
+            step,
+            item or names.get(signal.step, ""),
+            nature=_NATURE.get(signal.rule, ""),
+        )
     for gap in report.gaps:
         case.gap(case.say(f"One place was not followed ({gap.reason}): {gap.evidence[:100]}",
                           f"Un passage n'a pas été suivi ({gap.reason}) : {gap.evidence[:100]}"), step, item or names.get(gap.step, ""))  # fmt: skip

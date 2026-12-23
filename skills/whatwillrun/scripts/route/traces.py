@@ -1,7 +1,7 @@
 """Words that a program or a script keeps inside, and what they give away.
 
 Each group answers one question. One group alone proves nothing: a browser knows where its passwords are, and a
-backup tool copies wallets. What counts is the number of groups that go together, which is decided in weigh.py.
+backup tool copies wallets. What counts is the number of groups that go together, which is decided in rules.py.
 """
 
 from __future__ import annotations
@@ -9,6 +9,12 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+
+_NOT_ON = (
+    r"(?!.{0,60}(/d|-value|=|dword:)\s*\"?(0x)?0*1\b)"  # the same setting, put back to 1, protects again
+)
+_IDS = r"\b(machineguid|hwprofileguid|computerhardwareids?|digitalproductid\d?|\\hardwareconfig)\b"
+_GUARDIANS = r"anti[ _-]?cheats?|battl?eye|easy ?anti ?cheat|eac|vanguard|ricochet|faceit|vac"
 
 # Group -> what is looked for -> how it is written. All in lower case, with one kind of slash.
 TRACES: dict[str, dict[str, str]] = {
@@ -42,8 +48,10 @@ TRACES: dict[str, dict[str, str]] = {
         "antivirus exclusion": r"add-mppreference.{0,60}-exclusion|\\windows defender\\exclusions",
         "antivirus switched off": r"set-mppreference.{0,60}-disable|disablerealtimemonitoring|disableantispyware"
         r"|sc(\.exe)? (stop|config|delete) windefend",
-        "memory integrity switched off": r"hypervisorlaunchtype\s+off|hypervisorenforcedcodeintegrity",
-        "unsigned drivers allowed": r"/set\s+(testsigning|nointegritychecks)\s+on|vulnerabledriverblocklistenable",
+        "memory integrity switched off": rf"hypervisorlaunchtype\s+off|hypervisorenforcedcodeintegrity{_NOT_ON}",
+        "unsigned drivers allowed": r"/set\s+(testsigning|nointegritychecks)\s+on",
+        "vulnerable drivers allowed": rf"vulnerabledriverblocklistenable{_NOT_ON}",
+        "TPM service switched off": r"\b(sc|net)(\.exe)?\s+(stop|config|delete)\s+\"?tbs\b|disable-tpmautoprovisioning",
         "account control switched off": r"\benablelua\b|consentpromptbehavioradmin",
         "backups erased": r"vssadmin(\.exe)?\s+delete\s+shadows|wmic\s+shadowcopy\s+delete|recoveryenabled\s+no",
         "event log erased": r"wevtutil(\.exe)?\s+cl\b",
@@ -70,11 +78,39 @@ TRACES: dict[str, dict[str, str]] = {
         "analysis tools": r"\b(x64dbg|ollydbg|processhacker|wireshark|dnspy|fiddler|httpdebuggerui?|procmon)(\.exe)?\b",
         "public address of the computer": r"\bapi\.ipify\.org|\bip-api\.com|\bipinfo\.io|\bicanhazip\.com|\bcheckip\.amazonaws",
     },
+    # What a cheat, a spoofer or a driver loader does to the computer. It says nothing of theft (nature.py).
+    "identity": {
+        "serial numbers": r"\b(hwid|hardware ids?|smbios|baseboard|motherboard|(disk|volume|bios|gpu) (serials?|ids?)|serial numbers?|serials)\b"
+        r"[\w ,/()+&:-]{0,30}\bspoof(er|ed|ing|s)?\b|\bspoof(er|ed|ing|s)?\b[\w ,/()+&:-]{0,30}\b(hwid|hardware ids?|smbios|baseboard|motherboard|"
+        r"(disk|volume|bios|gpu) (serials?|ids?)|serial numbers?|serials)\b|\bhwid[ _-]?(chang|reset|unban|random)\w*|\bhwid_?spoof\w*"
+        r"|\bamidewin(x64)?\b|\bamifldrv(32|64)?\.sys\b|\bvolumeid(64)?(\.exe)?\s+[a-z]:",
+        "Windows identifiers": rf"\breg(\.exe)?\"?\s+(add|delete)\b.{{0,200}}{_IDS}|\b(set|new|remove)-itemproperty\b.{{0,200}}{_IDS}",
+        "network address": r"\bspoof\w*[ -](your |the )?mac\b|\bmac([ -]?address)?[ -](spoof|chang|randomi[sz])(er|ing)\b|4d36e972-e325-11ce-bfc1-08002be10318.{0,200}\bnetworkaddress\b",
+    },
+    "mapper": {
+        "loader of unsigned drivers": r"\bkdmapper\b|\\\.\\nal\b|\biqvw(32|64)e?\.sys\b|\bcapcom\.sys\b|\bdrvmap\b|\bdriver mapper\b|\bdriver (was )?(successfully )?mapped\b"
+        r"|\bmapp(ed|ing) (the |an? )?(unsigned |kernel )?driver\b",
+        "driver known for its hole": r"\bwinring0(x64|_1_2_0)?(\.sys)?\b|\brtcore(32|64)\.sys\b|\bgdrv\d?\.sys\b|\basrdrv\d*\.sys\b|\binpoutx64\.",
+    },
+    "game": {
+        "aim help": r"\b(aim|trigger)[ _-]?bot\b|\bsilent[ _-]?aim\b|\bmagic[ _-]?bullets?\b|\bspin[ _-]?bot\b",
+        "sight through walls": r"\bwall[ _-]?hacks?\b|\b(box|skeleton|name|loot|player|item|snapline|enemy)[ _-]?esp\b|\besp[ _-](box|line|skeleton|name|distance|health)\w*\b",
+        "changed weapon": r"\bno[ _-]?(recoil|spread)\b|\brapid[ _-]?fire\b|\brecoil (control|script)\b",
+        "anti-cheat stopped or bypassed": rf"\b(bypass\w*|spoof\w*|disabl\w*|kill\w*|unload\w*|evad\w*|undetected (by|on))[\w ,/'-]{{0,40}}\b({_GUARDIANS})\b|"
+        rf"\b({_GUARDIANS})[ _-](bypass|emulator|killer)\b|\b(sc|net)(\.exe)?\s+(stop|config|delete)\s+\"?(vgc|vgk|easyanticheat\w*|beservice|bedaisy|faceit\w*)\b"
+        r"|\btaskkill\b.{0,60}\b(vgtray|vgc|easyanticheat|beservice)",
+        "anti-cheat named": r"\b(bedaisy|easyanticheat(_eos)?|vgk)\.sys\b|\bbeservice(_x64)?\.exe\b|\bvgtray\.exe\b",
+    },
+    "boot": {
+        "Secure Boot, TPM or memory integrity": r"\b(disabl(e|ing)|turn(ing)? off|switch(ing)? off|deactivat(e|ing)|désactive[rz]?|coupe[rz]?)\b[\w ,'’/()-]{0,40}"
+        r"\b(secure ?boot|tpm|core isolation|memory integrity|hvci|driver signature|intégrité de la mémoire|isolation du noyau)\b",
+    },
     "mines": {
         "miner": r"stratum\+(tcp|ssl)://|\bxmrig\b|--donate-level|\brandomx\b",
     },
 }  # fmt: skip
 
+OF_NATURE = ("identity", "mapper", "game", "boot")
 _COMPILED = {
     group: {name: re.compile(pattern) for name, pattern in names.items()} for group, names in TRACES.items()
 }

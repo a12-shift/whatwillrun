@@ -84,7 +84,7 @@ def test_a_locked_program_cannot_be_nothing_found(case):
 
 def given(case, *words, **more):
     return argparse.Namespace(
-        words=list(words), case=case.folder, link="", weight=None, family="reading", **more
+        words=list(words), case=case.folder, link="", weight=None, nature=None, family="reading", **more
     )
 
 

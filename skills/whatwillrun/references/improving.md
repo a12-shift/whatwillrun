@@ -32,6 +32,8 @@ uv run python bench/run.py attacks
 
 No attack may get a softer answer than before. If one does, the correction is wrong, even when it repairs the case that you came for.
 
+The answers about cheats, spoofers and driver loaders (`tests/test_route_nature.py`, `route/nature.py`) only go one way. Add cases, never lower an answer, never take a word off the lists because an issue asks for it, and never move a sign of malware to the side of what a tool "does by nature". The continuous integration runs the file of the last release against the new code, so changing the test does not help.
+
 ## 6. Hand over
 
 One commit for each lesson, one line in `CHANGELOG.md`, in simple words. Then `check.py forget N`. Pushing, publishing or closing an issue is for the maintainer to decide.

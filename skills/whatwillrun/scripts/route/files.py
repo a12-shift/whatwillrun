@@ -437,6 +437,7 @@ class FileRoute:
                         f"{item.name} : trop de niveaux, pas ouvert",
                     ),
                     step,
+                    unread=True,
                 )
                 continue
             before = len(self.items)
@@ -538,7 +539,7 @@ class FileRoute:
         only = None
         if (form == "locked" or any(one.locked for one in listed)) and not self.password:
             self.case.gap(say(f"{item.name} is closed by a password: give it to me with --password",
-                              f"{item.name} est fermé par un mot de passe : donnez-le-moi avec --password"), step, item.name)  # fmt: skip
+                              f"{item.name} est fermé par un mot de passe : donnez-le-moi avec --password"), step, item.name, unread=True)  # fmt: skip
             self.case.find(NOTE, "hidden", say(
                 "An archive with a password hides its content from antivirus engines",
                 "Une archive à mot de passe cache son contenu aux antivirus"), step, item.name)  # fmt: skip
@@ -587,6 +588,7 @@ class FileRoute:
                 f"{item.name} n'a pas pu être ouvert en entier{reason}",
             ),
             step,
+            unread=True,
         )
 
     def _keep_all(self, parent: Item, folder: Path, parts: Iterable[tuple[str, bytes]]) -> None:
@@ -854,7 +856,8 @@ class FileRoute:
         for item in programs[:80]:
             if item.sha256 in drivers:
                 self.case.find(PROOF if drivers[item.sha256] == "malicious" else SERIOUS, "kernel", say(
-                    f"Known {drivers[item.sha256]} driver (LOLDrivers)", "Pilote connu pour sa faille ou malveillant (LOLDrivers)"), step, item.name)  # fmt: skip
+                    f"Known {drivers[item.sha256]} driver (LOLDrivers)", "Pilote connu pour sa faille ou malveillant (LOLDrivers)"), step, item.name,
+                    nature="driver" if drivers[item.sha256] == "vulnerable" else "")  # fmt: skip
             if item.size > unpack.READ:
                 self.unread.add(item.number)
                 continue

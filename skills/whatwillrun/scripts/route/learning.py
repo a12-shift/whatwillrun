@@ -192,6 +192,8 @@ def remember(case: Case) -> list[int]:
     steps = {step.id: step for step in case.steps}
     given = []
     for found in case.findings:
+        if found.nature:
+            continue  # what a tool does to the computer is no mistake of the rules
         step = steps.get(found.step)
         if found.weight != NOTE and step and step.by == "Claude":
             given.append(_note(case, "missed", found.family, found.text))

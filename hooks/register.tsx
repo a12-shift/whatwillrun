@@ -5,6 +5,7 @@ import type { Check, Step } from '../types'
 
 const PANE = 'whatwillrun'
 const EVERY = 500
+const STAYS = 180_000
 const check = atom({ plugin: 'whatwillrun', key: 'check' } as const, null, { shape: 'check-1' })
 
 const STAGES: [id: string, english: string, french: string][] = [
@@ -14,12 +15,19 @@ const STAGES: [id: string, english: string, french: string][] = [
   ['read', 'Read inside', 'Lire dedans'],
   ['origin', 'Where it comes from', "D'où ça vient"],
   ['judge', 'Judge', 'Juger'],
+  ['computer', 'This computer', 'Cet ordinateur'],
+  ['install', 'Analysis tools', "Outils d'analyse"],
+  ['sources', 'Sources', 'Sources'],
+  ['ready', 'First try', 'Premier essai'],
 ]
 const ANSWERS = {
   stop: { color: 'error', english: 'STOP: do not run it', french: 'STOP : ne le lancez pas' },
   check: { color: 'warning', english: 'TO CHECK: not proven safe', french: "À VÉRIFIER : rien ne prouve qu'il est sûr" },
   nothing_found: { color: undefined, english: 'NOTHING FOUND', french: "RIEN TROUVÉ : rien n'est ressorti" },
+  ready: { color: undefined, english: 'READY', french: 'PRÊTE' },
+  incomplete: { color: 'warning', english: 'SOMETHING IS MISSING', french: 'IL MANQUE QUELQUE CHOSE' },
 } as const
+const MALWARE = { found: 'error', signs: 'warning', unsettled: 'warning', none: undefined } as const
 
 const isOver = (step: Step) => step.state === 'done' || step.state === 'skipped' || step.state === 'failed'
 
@@ -45,6 +53,17 @@ function time(seconds: number, isFrench: boolean): string {
 const title = (told: Check, isEarlier: boolean) =>
   told.lang === 'fr' ? (isEarlier ? 'Vérification précédente' : 'Vérification') : isEarlier ? 'Earlier check' : 'Check'
 
+/** One line for a terminal that is too narrow to seat the panel by itself. */
+function brief(told: Check): string {
+  const isFrench = told.lang === 'fr'
+  const now = told.steps.find(step => step.state === 'running')
+  const answer = told.verdict && !now ? ANSWERS[told.verdict.answer] : undefined
+  const said = answer
+    ? (isFrench ? answer.french : answer.english).split(/ ?: /)[0]
+    : `${told.steps.filter(isOver).length}/${told.steps.length} ${now?.title ?? ''}`.trim()
+  return `whatwillrun ${said} · /route`
+}
+
 /** Where the scripts write the check of each conversation, one file for each. */
 async function live($: EngineInterface): Promise<string> {
   const own = await $.env.get('WHATWILLRUN_HOME')
@@ -57,6 +76,8 @@ export const register: Register = on => {
   let opened = '' // the check whose pane was opened
   let shown = '' // the conversation whose check is drawn
   let earlier = '' // another conversation, whose check stays here until this one has its own
+  let isNarrow = false // no room beside the conversation: one line says where the check is
+  let leaves = 0 // when that line goes away, once the answer is there
 
   // /clear gives the conversation a new name and empties its state. The check that was beside it is still true.
   on('session.end', ($, e, next) => {
@@ -70,6 +91,11 @@ export const register: Register = on => {
 
     // The scripts write this file at every step. Nothing is drawn that they did not do.
     const look = async () => {
+      if (leaves && (await $.clock.now()) > leaves) {
+        $.ui.status(undefined)
+        leaves = 0
+        isNarrow = false
+      }
       const own = await $.session.id()
       const find = (id: string) => $.fs.stat(`${folder}/${id}.json`).catch(() => undefined)
       const mine = await find(own)
@@ -92,7 +118,11 @@ export const register: Register = on => {
       shown = id
       if (isMoved ? (await $.ui.panes()).some(pane => pane.id === PANE && pane.isShown) : told.folder !== opened && !told.finished) {
         opened = told.folder // closed by the person, it stays closed until the next check
-        await $.ui.open({ id: PANE, title: title(told, isEarlier) })
+        isNarrow = !(await $.ui.open({ id: PANE, title: title(told, isEarlier) })).isPlaced
+      }
+      if (isNarrow && !isEarlier) {
+        $.ui.status(brief(told))
+        leaves = told.finished ? (await $.clock.now()) + STAYS : 0
       }
     }
     $.clock.every(EVERY, () => void look())
@@ -100,6 +130,9 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'route' }, async $ => {
+    if (isNarrow) $.ui.status(undefined)
+    isNarrow = false
+    leaves = 0
     const told = await read($, check)
     if (!told) {
       const files = await $.fs.list(await live($)).catch(() => [])
@@ -113,7 +146,14 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Progress, Text } = $.ui.resolve(e)
     const told = await read($, check)
-    if (!told) return <Text dimColor>No check yet. Give Claude a file, a link, a command or a project.</Text>
+    if (!told) {
+      return (
+        <Box flexDirection="column">
+          <Text>No check yet. Give Claude a file, a link, a command or a project.</Text>
+          <Text dimColor>The first time, type /whatwillrun:setup: it shows what is ready and what is missing.</Text>
+        </Box>
+      )
+    }
 
     const isFrench = told.lang === 'fr'
     const say = (english: string, french: string) => (isFrench ? french : english)
@@ -145,10 +185,27 @@ export const register: Register = on => {
           )}
           {answer && told.verdict && <Text>{told.verdict.reason}</Text>}
           {answer && told.verdict?.advice ? <Text weight="medium">{told.verdict.advice}</Text> : null}
-          {answer && told.verdict?.by === 'rules' ? (
+          {answer && told.verdict?.by === 'rules' && !(told.verdict.answer === 'ready' || told.verdict.answer === 'incomplete') ? (
             <Text dimColor>{say('Answer of the rules. Claude still reads and concludes.', 'Réponse des règles. Claude lit encore, puis conclut.')}</Text>
           ) : null}
         </Box>
+
+        {told.nature && !now ? (
+          <Box flexDirection="column" gap={1}>
+            <Box flexDirection="column">
+              <Text weight="semibold">{say('Is it malware?', 'Est-ce un malware ?')}</Text>
+              <Text color={MALWARE[told.nature.malware]}>{told.nature.said[0]?.toUpperCase() + told.nature.said.slice(1)}</Text>
+              {told.nature.why ? <Text dimColor size="footnote">{told.nature.why}</Text> : null}
+            </Box>
+            <Box flexDirection="column">
+              <Text weight="semibold">{say('What it does to the computer', 'Ce qu’il fait au PC')}</Text>
+              {told.nature.effects.map(one => (
+                <Text color="warning">{one.text}</Text>
+              ))}
+              <Text weight="medium">{`${told.nature.warning}.`}</Text>
+            </Box>
+          </Box>
+        ) : null}
 
         {STAGES.map(([id, english, french]) => {
           const steps = told.steps.filter(step => step.stage === id)

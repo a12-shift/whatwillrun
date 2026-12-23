@@ -18,7 +18,15 @@ export type Check = {
   steps: Step[]
   found: { weight: string; text: string }[]
   isEarlier?: boolean // from the conversation before /clear, or from another one
-  verdict: { answer: 'stop' | 'check' | 'nothing_found'; reason: string; by: string; advice: string } | null
+  /** For a cheat, a spoofer or a driver loader: whether it is malware, and what it does to the computer, apart. */
+  nature?: {
+    malware: 'found' | 'signs' | 'unsettled' | 'none'
+    said: string
+    why: string
+    effects: { id: string; text: string }[]
+    warning: string
+  } | null
+  verdict: { answer: 'stop' | 'check' | 'nothing_found' | 'ready' | 'incomplete'; reason: string; by: string; advice: string } | null
 }
 
 declare module 'claude-code' {

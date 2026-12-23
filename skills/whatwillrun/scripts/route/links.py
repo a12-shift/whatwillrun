@@ -16,7 +16,7 @@ from whatwillrun.fetch import Fetched, Fetcher
 from whatwillrun.render import to_json
 from whatwillrun.sniff import script_language
 
-from . import kinds, learning, rules, sites
+from . import kinds, learning, nature, rules, sites
 from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import chain, weigh
 from .files import FileRoute
@@ -462,6 +462,10 @@ class LinkRoute:
         said = [step.result] if step.result else []
         if told.title:
             said.append(f"« {told.title[:80]} »")
+        known = bool(self.place) and (self.days or 0) >= 365
+        family, effect, words = nature.says(told.title)
+        if family:  # an old and well known site also writes about cheats: a page is not a tool
+            case.find(NOTE if known else SERIOUS, family, say(f"The page says it itself: {words}", f"La page le dit elle-même : {words}"), step, nature=effect)  # fmt: skip
         shown = told.brand if told.brand and told.brand != sites.official(self.address.site) else ""
         asks = []
         if told.password:
@@ -491,7 +495,6 @@ class LinkRoute:
                 ),
                 step,
             )
-        known = bool(self.place) and (self.days or 0) >= 365
         if told.captcha:
             said.append(
                 say("hides its content behind a robot test", "cache son contenu derrière un test anti-robot")

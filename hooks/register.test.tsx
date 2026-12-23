@@ -21,7 +21,8 @@ const PANE = {
 } as const
 
 /** The engine beneath: a file that changes, and the panes that were opened. */
-function engine(on: any, file: { now: Check | null; size: number }, talk = { id: 'abc', withFile: 'abc' }) {
+function engine(on: any, file: { now: Check | null; size: number }, talk = { id: 'abc', withFile: 'abc' }, isPlaced = true) {
+  const said: (string | undefined)[] = []
   const opened: string[] = []
   const titles: string[] = []
   const paths: string[] = []
@@ -41,9 +42,13 @@ function engine(on: any, file: { now: Check | null; size: number }, talk = { id:
   on('ui.open', (_: any, e: any) => {
     opened.push(e.id)
     titles.push(e.title)
-    return { value: { isPlaced: true } }
+    return { value: isPlaced ? { isPlaced } : { isPlaced, reason: 'too narrow' } }
   })
-  return { opened, titles, paths }
+  on('ui.status', (_: any, e: any) => {
+    said.push(e.text)
+    return { value: undefined }
+  })
+  return { opened, titles, paths, said }
 }
 
 test('the pane opens with the check, follows it, and ends on the answer', async ($, on) => {
@@ -126,6 +131,56 @@ test('/route in a new conversation shows the last check of the computer', async 
   await clock.advance(1000)
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
   expect(await ui.find({ type: 'Text', text: /^STOP/ })).toBeDefined()
+  await ui.unmount()
+})
+
+const NATURE: Check = {
+  ...OVER,
+  verdict: { answer: 'check', reason: 'Risqué par nature', by: 'claude', advice: '' },
+  nature: {
+    malware: 'none', said: 'aucun signe dans ce qui a été lu', why: '', warning: 'Déconseillé : pas éthique, risque de bannissement',
+    effects: [{ id: 'identity', text: 'Il change ce qui identifie le PC' }],
+  },
+}
+
+test('a spoofer gets two answers, on every surface', async ($, on) => {
+  const clock = mock.clock(on)
+  engine(on, { now: { ...NATURE, finished: 0 }, size: 1 })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await clock.advance(1000)
+  for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    for (const text of [/Est-ce un malware/, /Aucun signe dans ce qui a été lu/, /Ce qu’il fait au PC/, /identifie le PC/, /Déconseillé/]) {
+      expect(await ui.find({ type: 'Text', text })).toBeDefined()
+    }
+    await ui.unmount()
+  }
+})
+
+test('a terminal too narrow for the pane says where the check is, then leaves the line', async ($, on) => {
+  const clock = mock.clock(on)
+  const file = { now: RUNNING as Check | null, size: 1 }
+  const { said } = engine(on, file, undefined, false)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(1000)
+  expect(said.at(-1)).toBe('whatwillrun 1/3 Question yara · /route')
+  file.now = OVER
+  file.size = 2
+  await clock.advance(1000)
+  expect(said.at(-1)).toBe('whatwillrun STOP · /route')
+  await clock.advance(200_000)
+  expect(said.at(-1)).toBeUndefined()
+})
+
+test('the first route is drawn like a check', async ($, on) => {
+  const clock = mock.clock(on)
+  const steps = [step('system', 'computer', 'done'), step('tool-7z', 'install', 'done', { result: 'prêt' }), step('try', 'ready', 'done', { result: 'STOP' })]
+  engine(on, { now: { ...RUNNING, name: 'Mise en route', steps, verdict: { answer: 'ready', reason: 'Tout est en place', by: 'rules', advice: '' } }, size: 1 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  for (const text of [/^PRÊTE$/, /Outils d'analyse/, /Premier essai/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Claude lit encore/ })).toBeUndefined()
   await ui.unmount()
 })
 

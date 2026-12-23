@@ -15,7 +15,7 @@ from whatwillrun.fetch import Fetcher
 from whatwillrun.github import Origin
 from whatwillrun.render import to_json
 
-from . import history, kinds, learning, registries, rules, startup, system, traces, unpack
+from . import history, kinds, learning, nature, registries, rules, startup, system, traces, unpack
 from .case import NOTE, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import Target, chain, weigh
 from .files import FileRoute
@@ -426,10 +426,21 @@ class ProjectRoute(FileRoute):
         if any("modelcontextprotocol" in self.direct[path] or re.search(r"\bfastmcp\b|\bmcp\.server\b", self.direct[path])
                for path in self.direct if path.endswith((".json", ".toml", ".py", ".ts", ".js"))):  # fmt: skip
             kinds.append(say("MCP server", "serveur MCP"))
+        self._says(step, package)
         about = self.got.version or str(package.get("version") or "")
         step.result = ", ".join(kinds) or say("source code", "code source")
         if about:
             step.result += f", version {about}"
+
+    def _says(self, step: Step, package: dict[str, Any]) -> None:
+        """A cheat or a spoofer says so: in its name, its description or the first lines of its README."""
+        told, _ = self.github._json(f"/repos/{self.repository}") if self.repository else ({}, "")
+        readme = self.direct.get(self._nearest("README.md") or self._nearest("README.txt"), "")
+        own = [self.case.name.replace("-", " ").replace("_", " "), told.get("description"), " ".join(told.get("topics") or ()).replace("-", " "),
+               package.get("description"), *[line for line in readme.splitlines() if line.strip()][:12]]  # fmt: skip
+        family, effect, words = nature.says("\n".join(str(one) for one in own if one))
+        if family:
+            self.case.find(SERIOUS, family, self.case.say(f"It says it itself: {words}", f"Il le dit lui-même : {words}"), step, nature=effect)  # fmt: skip
 
     def _nearest(self, name: str) -> str:
         found = [

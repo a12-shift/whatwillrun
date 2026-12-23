@@ -12,6 +12,17 @@ Read only the part that fits. The raw answers of the tools are in the folder `ev
 - Made with PyInstaller: the names of its modules are listed with the file. `browser_cookie3`, `pynput`, `win32crypt`, `discord` in a tool that has nothing to do with them is a reason to stop.
 - A driver, or a program that loads one (kdmapper, WinRing0, iqvw64e.sys): it opens the heart of Windows to everybody, even without any theft. Say it.
 
+## A cheat, a spoofer, a driver loader
+
+Two questions, two answers: does it steal, and what does it do to the computer?
+
+- Theft first. Cheats are the usual wrapping of stealers: Discord and browser files, Steam sessions (`ssfn`, `config.vdf`), wallets, a webhook, a screenshot sent at the first start.
+- A loader with a licence key (KeyAuth and others) is only a door: the real program comes from a server, and can change after the check. What it brings was not seen: `--weight gap`.
+- "Turn your antivirus off, it is a false alarm" is what an honest cheat and a stealer both write. It proves nothing in either direction, and removes what could have caught the second one.
+- What it changes: a driver that stays until the next start, `bcdedit`, the memory integrity, the list of vulnerable drivers, Secure Boot, the service of the TPM (`tbs`), `MachineGuid`, `ProductId`, the network address. Look for a way back, and say it when there is none, or when it only restores a part.
+- Serial numbers are read by licences, by BitLocker and by the activation of Windows: a spoofer can break them.
+- "Undetected", "external" and "read only" are sales words. Check them in the code: `WriteProcessMemory` is not read only.
+
 ## A script
 
 Follow the values, not the comments. What does it fetch, where does it write, what does it start, what does it switch off? Decode by hand what is short; never run a line of it to decode it. If it fetches another script, run the check on that address too.

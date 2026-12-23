@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-# The order of the route. The names shown to people are in words.py.
-STAGES = ("identify", "open", "known", "read", "origin", "judge")
+# The order of the route. The four last ones are the first route, which prepares the computer (setup.py).
+STAGES = ("identify", "open", "known", "read", "origin", "judge", "computer", "install", "sources", "ready")
 WAITING, RUNNING, DONE, SKIPPED, FAILED, YOURS = "waiting", "running", "done", "skipped", "failed", "yours"
 PLAIN, ODD, BAD = "plain", "odd", "bad"
 PROOF, SERIOUS, NOTE = "proof", "serious", "note"
@@ -52,6 +52,7 @@ class Finding:
     item: str = ""
     link: str = ""  # who says it: the author of a rule, the page of a register
     explained: str = ""  # why it is normal here, once Claude has read the place. Never for a proof
+    nature: str = ""  # what the tool does to the computer, which is not a sign of malware (nature.py)
 
 
 @dataclass
@@ -62,11 +63,12 @@ class Gap:
     step: str = ""
     item: str = ""
     explained: str = ""
+    unread: bool = False  # a content that nobody could read, and not a source that did not answer
 
 
 @dataclass
 class Verdict:
-    answer: str  # stop, check or nothing_found
+    answer: str  # stop, check or nothing_found. For the first route (setup.py): ready or incomplete
     reason: str = ""
     by: str = "rules"  # rules, then claude once the reading is over
     advice: str = ""  # what to do now
@@ -156,7 +158,14 @@ class Case:
     # What was found
 
     def find(
-        self, weight: str, family: str, text: str, step: Step | None = None, item: str = "", link: str = ""
+        self,
+        weight: str,
+        family: str,
+        text: str,
+        step: Step | None = None,
+        item: str = "",
+        link: str = "",
+        nature: str = "",
     ) -> None:
         with self._lock:
             found = Finding(
@@ -166,6 +175,7 @@ class Case:
                 step.id if step else "",
                 plain(item or (step.item if step else "")),
                 link,
+                nature=nature,
             )
             if found not in self.findings:
                 self.findings.append(found)
@@ -173,12 +183,13 @@ class Case:
             worst = BAD if weight == PROOF else ODD if weight == SERIOUS else step.tone
             step.tone = BAD if BAD in (step.tone, worst) else worst
 
-    def gap(self, text: str, step: Step | None = None, item: str = "") -> None:
+    def gap(self, text: str, step: Step | None = None, item: str = "", unread: bool = False) -> None:
         with self._lock:
             missing = Gap(
                 plain(tidy(text, self.lang)),
                 step.id if step else "",
                 plain(item or (step.item if step else "")),
+                unread=unread,
             )
             if missing not in self.gaps:
                 self.gaps.append(missing)
@@ -208,6 +219,8 @@ class Case:
     # On the disk
 
     def as_dict(self) -> dict[str, Any]:
+        from . import nature
+
         with self._lock:
             return {
                 "schema": 1, "folder": str(self.folder), "target": self.target, "kind": self.kind, "name": self.name,
@@ -216,7 +229,7 @@ class Case:
                 "findings": [asdict(found) for found in self.findings],
                 "gaps": [asdict(missing) for missing in self.gaps],
                 "items": [dict(item) for item in self.items],
-                "verdict": asdict(self.verdict) if self.verdict else None, "visited": list(self.visited),
+                "verdict": asdict(self.verdict) if self.verdict else None, "visited": list(self.visited), "nature": nature.look(self),
             }  # fmt: skip
 
     def short(self) -> dict[str, Any]:
@@ -225,11 +238,11 @@ class Case:
         heavy = [
             found
             for found in told["findings"]
-            if found["weight"] in (PROOF, SERIOUS) and not found["explained"]
+            if found["weight"] in (PROOF, SERIOUS) and not found["explained"] and not found["nature"]
         ]
         heavy.sort(key=lambda found: found["weight"] != PROOF)
         kept = ("id", "stage", "title", "by", "state", "result", "tone", "seconds")
-        return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict")} | {
+        return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict", "nature")} | {
             "steps": [{name: step[name][:300] if isinstance(step[name], str) else step[name] for name in kept} for step in told["steps"]],
             "found": [{"weight": weight, "text": text} for weight, text in
                       dict.fromkeys((found["weight"], (f"{Path(found['item']).name} : " if found["item"] and found["item"] not in found["text"] else "")

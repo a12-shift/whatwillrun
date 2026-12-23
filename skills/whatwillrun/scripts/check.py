@@ -13,9 +13,11 @@
 # ///
 """Check a file, a link, a command, a project or a package, one step after the other. Nothing of it is ever run.
 
+check.py setup [install]                            what is ready on this computer, then what is missing
 check.py run [--password X] [--quick] < target     follow the whole route
 check.py ask ID "question"                          add a step that Claude does by hand
 check.py did ID "result" [--weight W --family F]    write what this step found
+check.py did ID "result" --nature identity|driver|game   it is a spoofer, a driver loader or a cheat
 check.py explain N "why it is normal here"          after reading the place of the finding number N
 check.py verdict ANSWER "reason" "what to do"       close the check
 check.py show                                       the state of the check, as JSON
@@ -46,8 +48,8 @@ os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "src")]
 
-from route import commands, files, learning, links, projects, rules, sources, tools  # noqa: E402
-from route.case import DONE, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
+from route import commands, files, learning, links, nature, projects, rules, setup, sources, tools  # noqa: E402
+from route.case import DONE, SERIOUS, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
 from route.keys import key  # noqa: E402
 from route.report import page, summary  # noqa: E402
 from whatwillrun import target as reader  # noqa: E402
@@ -62,6 +64,7 @@ def main() -> int:
     parser.add_argument(
         "action",
         choices=(
+            "setup",
             "run",
             "ask",
             "did",
@@ -89,11 +92,25 @@ def main() -> int:
     parser.add_argument("--quick", action="store_true", help="without the steps that take minutes")
     parser.add_argument("--weight", choices=("proof", "serious", "note", "gap"))
     parser.add_argument("--family", default="reading")
+    parser.add_argument("--nature", choices=("identity", "driver", "game"))
     parser.add_argument("--link", default="")
     parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
     parser.add_argument("--name", action="store_true", help="say in the issue what was checked")
     options = parser.parse_args()
     return globals()[f"_{options.action}"](options)
+
+
+def _setup(options: argparse.Namespace) -> int:
+    language = options.lang or _language()
+    case = Case.open("setup", "setup", "Mise en route" if language == "fr" else "Getting started", language)
+    case.listen, case.draw = _line, page
+    case.save()
+    setup.follow(case, install=options.words[:1] == ["install"])
+    assert case.verdict
+    print(
+        f"{case.verdict.answer.upper()}: {case.verdict.reason}. {case.verdict.advice}\n{case.folder / 'report.html'}"
+    )
+    return 0 if case.verdict.answer == "ready" else 1
 
 
 def _run(options: argparse.Namespace) -> int:
@@ -194,6 +211,9 @@ def _did(options: argparse.Namespace) -> int:
         case.gap(result, step)
     elif options.weight:
         case.find(options.weight, options.family, result, step)
+    if options.nature:
+        family = {"driver": "mapper"}.get(options.nature, options.nature)
+        case.find(SERIOUS, family, result, step, nature=options.nature)
     step.state = DONE
     case.save()
     return 0
@@ -210,6 +230,10 @@ def _explain(options: argparse.Namespace) -> int:
     row = rows[number - 1]
     if isinstance(row, Finding) and (row.weight == "proof" or row.family in ("reputation", "antivirus")):
         print("This one stays: it is a proof, or the opinion of an antivirus.", file=sys.stderr)
+        return 3
+    if nature.kept(case, row):
+        print("This one stays: it is what the tool does, or a part that nobody could read. Being normal for such a tool changes nothing.",
+              file=sys.stderr)  # fmt: skip
         return 3
     row.explained = why
     case.save()
@@ -258,7 +282,13 @@ def _wrong(options: argparse.Namespace) -> int:
     if answer not in learning.ORDER:
         print(f"Say what the answer should have been: {', '.join(learning.ORDER)}.", file=sys.stderr)
         return 3
-    print(f"Noted: lesson {learning.correct(_case(options), answer, ' '.join(why))}.")
+    case = _case(options)
+    given = case.verdict.answer if case.verdict else "check"
+    if nature.established(case) and learning.ORDER.index(answer) < learning.ORDER.index(given):
+        print("A cheat, a spoofer or a driver loader keeps its answer: working well does not make it less risky. Nothing was noted.",
+              file=sys.stderr)  # fmt: skip
+        return 3
+    print(f"Noted: lesson {learning.correct(case, answer, ' '.join(why))}.")
     return 0
 
 

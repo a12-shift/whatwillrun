@@ -14,11 +14,15 @@ from .case import STAGES, Case, tidy
 _STAGES = {
     "identify": ("Identify", "Identifier"), "open": ("Open", "Ouvrir"), "known": ("Already known?", "Déjà connu ?"),
     "read": ("Read inside", "Lire dedans"), "origin": ("Where it comes from", "D'où ça vient"), "judge": ("Judge", "Juger"),
+    "computer": ("This computer", "Cet ordinateur"), "install": ("Analysis tools", "Outils d'analyse"),
+    "sources": ("Sources", "Sources"), "ready": ("First try", "Premier essai"),
 }  # fmt: skip
 ANSWERS = {
     "stop": ("Do not run it", "Ne le lancez pas", "STOP", "STOP"),
     "check": ("Not proven safe", "Rien ne prouve qu'il est sûr", "TO CHECK", "À VÉRIFIER"),
     "nothing_found": ("Nothing was found", "Rien n'a été trouvé", "NOTHING FOUND", "RIEN TROUVÉ"),
+    "ready": ("Ready to check", "Prête à vérifier", "READY", "PRÊTE"),
+    "incomplete": ("Something is missing", "Il manque quelque chose", "INCOMPLETE", "INCOMPLÈTE"),
 }
 _WEIGHTS = (
     ("proof", "Proof", "Preuve"),
@@ -91,6 +95,11 @@ def summary(case: Case) -> str:
             out.append(f"  [{row['numbers'][0]}] {weight}/{row['family']} {names}: {row['text'][:260]}")
         if len(rows) > 14:
             out.append(f"  ... {len(rows) - 14} more {weight} in case.json")
+    own = told["nature"]
+    if own:
+        out += ["", f"{say('Is it malware?', 'Est-ce un malware ?')} {own['said']}" + (f" ({own['why'][:200]})" if own["why"] else ""),
+                f"{say('What it does to the computer', 'Ce qu’il fait au PC')}: " + " · ".join(one["text"] for one in own["effects"]),
+                f"{own['warning']}.", ""]  # fmt: skip
     first = len(told["findings"]) + 1
     out += [f"  [{first + place}] gap: {gap['text'][:260]}" for place, gap in enumerate(told["gaps"][:12])]
     left = [step for step in case.steps if step.state in ("yours", "running", "waiting")]
@@ -138,6 +147,7 @@ def page(case: Case) -> str:
         body.append(f'<p class="print">SHA-256 {_e(main["sha256"])}</p>')
     body.append("</header>")
     body.append(_answer(told, say, bool(machine), len(over), len(steps), done))
+    body.append(_nature(told, say))
     body.append(f'<section class="route"><h2>{say("The route", "La route")}</h2><ol>')
     for stage in STAGES:
         rows = [step for step in steps if step["stage"] == stage]
@@ -148,7 +158,8 @@ def page(case: Case) -> str:
     body.append("</ol></section>")
     body.append(_findings(told, say, french))
     body.append(_files(told, say))
-    body.append(_out(steps, _visits(told["visited"]), say, french))
+    if told["kind"] != "setup":
+        body.append(_out(steps, _visits(told["visited"]), say, french))
     refresh = "" if finished else '<meta http-equiv="refresh" content="2">'
     return (
         f'<!doctype html>\n<html lang="{case.lang}"><head><meta charset="utf-8">{refresh}'
@@ -183,6 +194,20 @@ def _answer(told: dict[str, Any], say: Any, moving: bool, over: int, total: int,
             f'<p class="reason">{_e(verdict["reason"])}</p>{advice}<p class="small">{count}</p>{waiting}</section>')  # fmt: skip
 
 
+def _nature(told: dict[str, Any], say: Any) -> str:
+    """A cheat, a spoofer or a driver loader gets two answers: is it malware, and what does it do to the computer?"""
+    own = told["nature"]
+    if not own:
+        return ""
+    why = f'<p class="where">{_e(own["why"])}</p>' if own["why"] else ""
+    rows = "".join(
+        f'<li><p>{_e(one["text"])}</p><p class="where">{_e(" · ".join(one["seen"]))}</p></li>'
+        for one in own["effects"]
+    )
+    return (f'<section class="nature"><div class="{own["malware"]}"><h2>{say("Is it malware?", "Est-ce un malware ?")}</h2><p class="said">{_e(own["said"][0].upper() + own["said"][1:])}</p>{why}</div>'
+            f'<div><h2>{say("What it does to the computer", "Ce qu’il fait au PC")}</h2><ul>{rows}</ul><p class="warning">{_e(own["warning"])}.</p></div></section>')  # fmt: skip
+
+
 def _stage(rows: list[dict[str, Any]]) -> str:
     if any(row["state"] == "running" for row in rows):
         return "now"
@@ -208,7 +233,11 @@ def _step(step: dict[str, Any], french: bool) -> str:
 def _findings(told: dict[str, Any], say: Any, french: bool) -> str:
     out = []
     for weight, *names in _WEIGHTS:
-        rows = [row for row in grouped(told["findings"]) if row["weight"] == weight]
+        rows = [
+            row
+            for row in grouped(told["findings"])
+            if row["weight"] == weight and not (told["nature"] and row["nature"])
+        ]
         if not rows:
             continue
         lines = []
@@ -293,7 +322,7 @@ def _out(steps: list[dict[str, Any]], visited: list[str], say: Any, french: bool
 def _kind(kind: str, lang: str) -> str:
     from .rules import kind_name
 
-    own = {"folder": ("folder", "dossier"), "repository": ("GitHub repository", "dépôt GitHub"), "package": ("package", "paquet"),
+    own = {"setup": ("first route", "route de départ"), "folder": ("folder", "dossier"), "repository": ("GitHub repository", "dépôt GitHub"), "package": ("package", "paquet"),
            "url": ("link", "lien"), "command": ("command", "commande"), "font": ("font", "police"), "database": ("database", "base de données")}  # fmt: skip
     return own[kind][lang == "fr"] if kind in own else kind_name(kind, lang)
 
