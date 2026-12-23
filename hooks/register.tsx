@@ -23,7 +23,7 @@ const STAGES: [id: string, english: string, french: string][] = [
 ]
 const ANSWERS = {
   stop: { color: 'error', english: 'STOP: do not run it', french: 'STOP : ne le lancez pas' },
-  check: { color: 'warning', english: 'CHECK FIRST: not proven safe', french: "À VÉRIFIER : rien ne prouve qu'il est sûr" },
+  check: { color: 'warning', english: 'CHECK FIRST: do not run it yet', french: 'À VÉRIFIER : ne le lancez pas encore' },
   nothing_found: { color: 'success', english: 'NOTHING FOUND', french: "RIEN TROUVÉ : rien n'est ressorti" },
   ready: { color: 'success', english: 'READY', french: 'PRÊTE' },
   incomplete: { color: 'warning', english: 'SOMETHING IS MISSING', french: 'IL MANQUE QUELQUE CHOSE' },
@@ -38,18 +38,20 @@ const LOOKS = {
   next: { sign: '○', color: undefined },
   good: { sign: '✓', color: 'success' },
   plain: { sign: '•', color: undefined },
+  unable: { sign: '?', color: undefined },
   skipped: { sign: '–', color: undefined },
 } as const
 type Look = keyof typeof LOOKS
 const URGENT = Object.keys(LOOKS) as Look[]
 
-const isOver = (step: Step) => step.state === 'done' || step.state === 'skipped' || step.state === 'failed'
+const isOver = (step: Step) => ['done', 'skipped', 'unable', 'failed'].includes(step.state)
 
 /** `doing`: the step that Claude is on. The words beside a sign always say the same thing as its color. */
 function look(step: Step, doing?: Step): Look {
   if (step.state === 'running' || step === doing) return 'now'
   if (step.state === 'waiting' || step.state === 'yours') return 'next'
   if (step.tone === 'bad' || step.tone === 'odd') return step.tone
+  if (step.state === 'unable' || step.state === 'failed') return 'unable' // it says nothing, and must not look like "nothing found"
   if (step.state !== 'done') return 'skipped'
   return step.tone
 }
@@ -195,6 +197,8 @@ export const register: Register = on => {
         await $.process.run(windows ? ['explorer.exe', page.replaceAll('/', '\\')] : [/darwin/i.test(sysname) ? 'open' : 'xdg-open', page])
       })().catch(() => $.ui.toast(page))
     const ticket = told.offer?.page
+    const malware = told.malware ?? (told.nature ? { ...told.nature, state: told.nature.malware } : undefined)
+    const publish = told.finished ? told.publish : undefined
 
     /** What a step answers, then who says it. */
     const lines = (step: Step, as: Look): { said: string[]; from: string } => {
@@ -236,20 +240,28 @@ export const register: Register = on => {
           {answer ? told.apart?.map(text => <Text color={told.verdict?.answer === 'stop' ? 'error' : 'warning'}>{text}</Text>) : null}
         </Box>
 
+        {malware && !now ? (
+          <Box flexDirection="column">
+            <Text weight="semibold">{say('Is it malware?', 'Est-ce un malware ?')}</Text>
+            <Text color={isLeft && malware.state === 'none' ? undefined : MALWARE[malware.state]}>{malware.said[0]?.toUpperCase() + malware.said.slice(1)}</Text>
+            {malware.why ? <Text dimColor size="footnote">{malware.why}</Text> : null}
+          </Box>
+        ) : null}
+        {told.happens?.length && !now ? (
+          <Box flexDirection="column">
+            <Text weight="semibold">{say('If you run it', 'Si vous le lancez')}</Text>
+            {told.happens.slice(0, isWhole ? 6 : 3).map(one => (
+              <Text>{one.text}</Text>
+            ))}
+          </Box>
+        ) : null}
         {told.nature && !now ? (
-          <Box flexDirection="column" gap={1}>
-            <Box flexDirection="column">
-              <Text weight="semibold">{say('Is it malware?', 'Est-ce un malware ?')}</Text>
-              <Text color={MALWARE[told.nature.malware]}>{told.nature.said[0]?.toUpperCase() + told.nature.said.slice(1)}</Text>
-              {told.nature.why ? <Text dimColor size="footnote">{told.nature.why}</Text> : null}
-            </Box>
-            <Box flexDirection="column">
-              <Text weight="semibold">{say('What it does to the computer', 'Ce qu’il fait au PC')}</Text>
-              {told.nature.effects.map(one => (
-                <Text color="warning">{one.text}</Text>
-              ))}
-              <Text weight="medium">{`${told.nature.warning}.`}</Text>
-            </Box>
+          <Box flexDirection="column">
+            <Text weight="semibold">{say('What it does to the computer', 'Ce qu’il fait au PC')}</Text>
+            {told.nature.effects.map(one => (
+              <Text color="warning">{one.text}</Text>
+            ))}
+            <Text weight="medium">{`${told.nature.warning}.`}</Text>
           </Box>
         ) : null}
 
@@ -318,6 +330,7 @@ export const register: Register = on => {
         <Box flexDirection="row" gap={1}>
           <Button key="whole" label={isWhole ? say('Show less', 'Réduire') : say('Show every step', 'Voir toutes les étapes')} onPress={() => update($, whole, is => !is)} />
           <Button key="report" label={say('Open the full report', 'Ouvrir le rapport complet')} onPress={() => show(`${told.folder}/report.html`)} />
+          {publish ? <Button key="publish" label={say('Publish it: see what would be public', 'Le publier : voir ce qui serait public')} onPress={() => show(publish)} /> : null}
         </Box>
       </Box>
     )

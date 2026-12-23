@@ -202,6 +202,35 @@ test('a lesson that is worth a ticket has its button, and nothing is opened befo
   await ui.unmount()
 })
 
+test('any check says whether it is malware, what will happen, and can be published after a press', async ($, on) => {
+  const clock = mock.clock(on)
+  const ran: string[][] = []
+  const told: Check = {
+    ...OVER,
+    steps: [...OVER.steps, step('capa', 'read', 'unable', { result: "je n'ai pas pu le lire", tone: 'good' })],
+    malware: { state: 'found', said: 'oui : un voleur de mots de passe', risk: '', why: 'Regarde les secrets de Chrome', for: [] },
+    happens: [{ text: 'Il envoie vos cookies à un inconnu', how: 'app.js ligne 12', by: 'claude' }],
+    publish: 'C:/cases/one/publish.html',
+  }
+  engine(on, { now: told, size: 1 })
+  on('session.machine', () => ({ value: { sysname: 'Windows_NT' } }))
+  on('process.run', (_: any, e: any) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await $.session.start({ cwd: '/', surface: 'vscode', isInteractive: true })
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await ui.find({ type: 'Text', text: /Oui : un voleur/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /vos cookies/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /sans alerte/ })).toBeUndefined() // what could not look is never "clear"
+  expect(ran.length).toBe(0)
+  await ui.press({ key: 'publish' })
+  await clock.advance(10)
+  expect(ran).toEqual([['explorer.exe', 'C:\\cases\\one\\publish.html']])
+  await ui.unmount()
+})
+
 test('the first route is drawn like a check', async ($, on) => {
   const clock = mock.clock(on)
   const steps = [step('system', 'computer', 'done'), step('tool-7z', 'install', 'done', { result: 'prêt' }), step('try', 'ready', 'done', { result: 'STOP' })]

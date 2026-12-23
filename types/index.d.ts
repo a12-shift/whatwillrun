@@ -4,7 +4,7 @@ export type Step = {
   stage: string
   title: string
   by: string
-  state: 'waiting' | 'running' | 'done' | 'skipped' | 'failed' | 'yours'
+  state: 'waiting' | 'running' | 'done' | 'skipped' | 'unable' | 'failed' | 'yours' // unable: it should have looked and could not
   result: string
   tone: 'good' | 'plain' | 'odd' | 'bad' // good: it looked for something bad and met none. Never "safe"
   why?: string[] // what makes it odd or bad
@@ -28,6 +28,12 @@ export type Check = {
     effects: { id: string; text: string }[]
     warning: string
   } | null
+  /** For any check: whether it is malware, of which kind, and what shows it. */
+  malware?: { state: 'found' | 'signs' | 'unsettled' | 'none'; said: string; risk: string; why: string; for: { text: string; by: string }[] } | null
+  /** What will happen if it is run, and how it is known: the words of Claude first. */
+  happens?: { text: string; how: string; by: string }[]
+  /** The page that shows the public version of this report. The person sends it, or not. */
+  publish?: string
   /** A ticket already written, that the person may send: one lesson is offered once. `page` leads to GitHub. */
   offer?: { title?: string; text?: string; page?: string }
   verdict: { answer: 'stop' | 'check' | 'nothing_found' | 'ready' | 'incomplete'; reason: string; by: string; advice: string } | null
