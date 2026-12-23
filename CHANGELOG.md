@@ -12,7 +12,8 @@
 - The tool said "yes, a known malware" of any file that 20 engines reported. That was wrong. On the 151 answers of VirusTotal that I had kept, two official tools of GitHub got it: frp, reported by 28 engines, and SharpHound, by 47.
 - What the engines claim now decides, not how many they are. The brands that sell the same engine count once: seven reports on one archive were a single opinion. STOP needs three separate opinions that name the same harm, or two that name a known malware. The others are told as what they are: "31 engines out of 62 distrust it, without saying what it would do".
 - The price is written in [the measures](docs/measures.md#what-the-engines-claim-not-how-many-they-are): no honest file is called malware any more, and 22 of the 44 malware that had STOP for their number alone now get CHECK FIRST, until something shows what they do.
-- The register of Team Cymru and Filescan.io give a number without any name. They can worry, and no longer prove.
+- The register of Team Cymru and Filescan.io give a number without any name. They can worry, and no longer prove. The same goes for the services that report a link: five of them were enough for STOP, and they often copy each other.
+- These two answer without a key and have no known limit. When one of them is silent and another one answered, a file is no longer doubtful for that: a free service that many people use at the same time can be tired.
 
 **Known stealers, and where the data would go**
 
@@ -55,6 +56,10 @@ Before its release, this version was read again line by line, only to prove it w
 - A decoy named `setup.bat.part`, beside `setup.bat` in an archive, kept the real script out of the check.
 - A broken shortcut, or a badly written link, stopped the reading of the ones that came after it.
 - A web page made for that could keep the check busy for many minutes.
+- Eight brands that sell one engine were counted as one or two engines that are wrong, and the malware got NOTHING FOUND. Grouping them can take away a proof, and never an alarm.
+- The address of a stolen channel was hidden in some places of the report and written whole in others. It is now hidden wherever something is written, also when it is cut, coded or written backwards, and once more before a report is shared.
+- 300 letters could unfold into hours of reading. All the coded texts of a check now share 25 seconds, and the report says when some were left.
+- A lock behind another lock, and a program for Linux whose compression was changed on purpose, were said clean.
 - A certificate taken back by Windows was only recognised in English and in French. The names of makers of drivers, which home-made certificates borrow, are now known too.
 
 **Also**
