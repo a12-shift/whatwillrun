@@ -99,6 +99,9 @@ def contents(seven: str, path: str, password: str = "") -> tuple[str, list[Liste
                     bool(told.get("Symbolic Link") or told.get("Hard Link")),
                 )
             )
+    # Some formats, such as the help files of Windows, do not say which lines are folders.
+    folders = {one.name.rpartition(mark)[0] for one in found for mark in "\\/" if mark in one.name}
+    found = [one for one in found if one.size or one.name not in folders]
     locked = "Cannot open encrypted archive" in asked.text or b"encrypted" in asked.err
     return ("locked" if locked and not found else form[1].strip() if form else ""), found
 
@@ -193,6 +196,44 @@ def _end_of_frame(data: bytes, at: int) -> int:
             here += 4 * checksum
             return here if here <= len(data) else 0
     return 0
+
+
+_MACHINES = (0x14C, 0x8664, 0xAA64)
+
+
+def programs(data: bytes) -> Iterator[tuple[int, int]]:
+    """Where whole Windows programs start and end inside another file, kept there as they are.
+
+    An installer can hold its real program in a constant of its code: neither its resources nor 7-Zip show it.
+    """
+    at = data.find(b"MZ", 1)
+    while at >= 0:
+        end = _end_of_program(data, at)
+        if end:
+            yield at, end
+        at = data.find(b"MZ", end or at + 2)
+
+
+def _end_of_program(data: bytes, at: int) -> int:
+    """0: these two letters start no program, or one that is cut."""
+    if at + 0x40 > len(data):
+        return 0
+    head = at + struct.unpack_from("<I", data, at + 0x3C)[0]
+    if not at + 0x40 <= head <= at + 0x2000 or data[head : head + 4] != b"PE\0\0" or head + 0x108 > len(data):
+        return 0
+    machine, count, _, _, _, more, _ = struct.unpack_from("<2H3I2H", data, head + 4)
+    magic = struct.unpack_from("<H", data, head + 24)[0]
+    if machine not in _MACHINES or not 0 < count <= 96 or magic not in (0x10B, 0x20B):
+        return 0
+    table = head + 24 + more
+    if table + 40 * count > len(data):
+        return 0
+    rows = (struct.unpack_from("<2I", data, table + 40 * number + 16) for number in range(count))
+    end = max(size + start for size, start in rows)
+    place, size = struct.unpack_from("<2I", data, head + 24 + (112 if magic == 0x20B else 96) + 32)
+    if end <= place <= end + 16 and size < 1_000_000:  # its signature comes after it
+        end = place + size
+    return at + end if end > 0x400 and at + end <= len(data) else 0
 
 
 _USUAL = re.compile(

@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-22",
+  "checked": "2026-12-23",
   "tools": {
     "diec": {
       "name": "Detect It Easy",
@@ -84,6 +84,26 @@
           "size": 1326668,
           "sha256": "edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627",
           "file": "7zz"
+        }
+      }
+    },
+    "innounp": {
+      "name": "innounp",
+      "version": "2.71.4",
+      "licence": "MIT",
+      "home": "https://github.com/jrathlev/InnoUnpacker-Windows-GUI",
+      "core": true,
+      "does": {
+        "en": "Opens the installers made with Inno Setup, and gives back the plan of what they will do.",
+        "fr": "Ouvre les installateurs faits avec Inno Setup, et retrouve le plan de ce qu'ils vont faire."
+      },
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/jrathlev/InnoUnpacker-Windows-GUI/releases/download/ui_2_2_14/innounp-2.zip",
+          "size": 621366,
+          "sha256": "078ddb005aa17e669f0b5545980bff92200f7401418174172dca0d75f9e5d8f0",
+          "file": "innounp.exe",
+          "file_sha256": "516be0ae6b7d7e402e31e6bc2c9f81f6f0b5552beb68e88676da7af4bd95b16d"
         }
       }
     },

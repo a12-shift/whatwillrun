@@ -20,6 +20,12 @@ _NOT_ON = (
 # Every program that colours code holds the words of PowerShell in alphabetical order: "iex ihy ii ipal ... irm".
 # As a command, these words one after the other are an error, so a trap cannot hide behind them.
 _NOT_A_LIST = r"(?![ |,'\"]+((ihy[ |,'\"]+)?ii[ |,'\"]+ipal|(invoke-gpupdate[ |,'\"]+)?invoke-history[ |,'\"]+invoke-)\b)"
+# "irm astral.sh/uv/install.ps1 | iex" is how honest tools tell people to install another one. Only the whole
+# sentence, with the address of a known installer right after the command, is left out.
+_KNOWN_INSTALLER = (
+    r"(?!\(?\s*['\"]?https://(astral\.sh|bun\.(sh|com)|deno\.land|get\.scoop\.sh|claude\.ai|ollama\.com|get\.pnpm\.io|community\.chocolatey\.org|ohmyposh\.dev"
+    r"|win\.rustup\.rs|install\.python-poetry\.org|opencode\.ai|dot\.net)(/[\w./-]*)?['\"]?\s*\)*\s*(\||\}|\"|$))"
+)
 _IDS = r"\b(machineguid|hwprofileguid|computerhardwareids?|digitalproductid\d?|\\hardwareconfig)\b"
 _GUARDIANS = r"anti[ _-]?cheats?|battl?eye|easy ?anti ?cheat|eac|vanguard|ricochet|faceit|vac"
 
@@ -28,7 +34,8 @@ TRACES: dict[str, dict[str, str]] = {
     # Where the secrets of other programs are kept (MITRE ATT&CK T1555, T1539 and T1552).
     "secrets": {
         "Chrome, Edge, Brave": r"\\user data\\(default|local state|profile)|\\login data\b|\blogin data for account\b"
-        r"|from logins\b|encrypted_value from cookies|os_crypt.{0,20}encrypted_key|app_bound_encrypted_key",
+        # The first sentence is in every program built on Chromium, which counts its own passwords.
+        r"|from logins\b(?! where blacklisted_by_user = 0)|encrypted_value from cookies|os_crypt.{0,20}encrypted_key|app_bound_encrypted_key",
         "Firefox": r"\bkey4\.db\b|\blogins\.json\b|\bmoz_cookies\b|\bcookies\.sqlite\b",
         "Discord": r"dqw4w9wgxcq|discord(canary|ptb)?\\local storage\\leveldb|[\\/]discord[\\/].{0,40}leveldb",
         "Steam": r"\bssfn\d*|\\config\\loginusers\.vdf|\\steam\\config\\config\.vdf",
@@ -59,7 +66,7 @@ TRACES: dict[str, dict[str, str]] = {
         "unsigned drivers allowed": r"/set\s+(testsigning|nointegritychecks)\s+on",
         "vulnerable drivers allowed": rf"vulnerabledriverblocklistenable{_NOT_ON}",
         "TPM service switched off": r"\b(sc|net)(\.exe)?\s+(stop|config|delete)\s+\"?tbs\b|disable-tpmautoprovisioning",
-        "account control switched off": r"\benablelua\b|consentpromptbehavioradmin",
+        "account control setting": r"\benablelua\b|consentpromptbehavioradmin",
         "backups erased": r"vssadmin(\.exe)?\s+delete\s+shadows|wmic\s+shadowcopy\s+delete|recoveryenabled\s+no",
         "event log erased": r"wevtutil(\.exe)?\s+cl\b",
         "firewall switched off": r"advfirewall\s+set\s+\w+\s+state\s+off",
@@ -74,8 +81,8 @@ TRACES: dict[str, dict[str, str]] = {
     # Commands that bring or start something else.
     "brings": {
         "hidden PowerShell": r"powershell(\.exe)?.{0,80}(-enc(odedcommand)?\b|-e\s+[a-z0-9+/=]{20}|-w(indowstyle)?\s+hid)",
-        "web script run at once": rf"\b(iex|invoke-expression)\b{_NOT_A_LIST}.{{0,80}}(irm|iwr|downloadstring|invoke-)|"
-        r"(irm|iwr|downloadstring).{0,120}\|\s*(iex|invoke-expression)\b",
+        "web script run at once": rf"\b(iex|invoke-expression)\b{_NOT_A_LIST}.{{0,80}}(irm|iwr|downloadstring|invoke-(restmethod|webrequest|expression)?){_KNOWN_INSTALLER}|"
+        rf"(irm|iwr|downloadstring|invoke-restmethod|invoke-webrequest){_KNOWN_INSTALLER}.{{0,120}}\|\s*(iex|invoke-expression)\b",
         "system tool used to download": r"certutil(\.exe)?.{0,40}-urlcache|bitsadmin(\.exe)?.{0,20}/transfer|\bmshta(\.exe)?\s+http",
         "address hidden in a paste": r"\b(pastebin\.com/raw|rentry\.(co|org)/[\w-]+/raw|hastebin\.com/raw|controlc\.com)\b",
     },
@@ -112,6 +119,13 @@ TRACES: dict[str, dict[str, str]] = {
     "boot": {
         "Secure Boot, TPM or memory integrity": r"\b(disabl(e|ing)|turn(ing)? off|switch(ing)? off|deactivat(e|ing)|désactive[rz]?|coupe[rz]?)\b[\w ,'’/()-]{0,40}"
         r"\b(secure ?boot|tpm|core isolation|memory integrity|hvci|driver signature|intégrité de la mémoire|isolation du noyau)\b",
+    },
+    # Real programs of remote help. Sent by a stranger, one of them gives them the PC.
+    "remote": {
+        "ScreenConnect": r"\bscreenconnect\.(client|windows|core)", "AnyDesk": r"\banydesk\.(exe|com)\b|\\anydesk\\",
+        "NetSupport": r"\bnetsupport (manager|client|ltd)|\bclient32u?\.(exe|ini)\b", "Atera": r"\bateraagent\b", "RustDesk": r"\brustdesk\.(exe|com)\b",
+        "TeamViewer": r"\bteamviewer(_service|_desktop)?\.exe\b", "MeshCentral": r"\bmeshagent(32|64)?\.exe\b|\bmeshcentral\b", "Splashtop": r"\bsplashtop (streamer|remote)",
+        "UltraViewer": r"\bultraviewer\b", "SimpleHelp": r"\bsimplehelp\b.{0,20}\b(remote|customer|technician)", "DWAgent": r"\bdwagent\b",
     },
     "mines": {
         "miner": r"stratum\+(tcp|ssl)://|\bxmrig\b|--donate-level|\brandomx\b",
@@ -232,8 +246,15 @@ class Trace:
     text: str  # the line where it was seen
 
 
-def strings(data: bytes, limit: int = 400_000) -> list[str]:
-    """The readable text of a program, in the two ways that Windows writes it."""
+MOST = 8_000_000  # texts: three times what the biggest honest program that I measured holds
+
+
+def strings(data: bytes, limit: int = MOST) -> list[str]:
+    """The readable text of a program, in the two ways that Windows writes it.
+
+    The limit was 400 000, and hid the end of 15 programs out of 45 honest ones of more than 30 MB. Reading them to
+    the end takes 9 seconds for the longest, and rings no alarm.
+    """
     runs = _ASCII.finditer(data.translate(_READABLE))
     found = [data[run.start() : run.end()].decode("ascii") for run in islice(runs, limit)]
     return found + list(islice(_wide(data), limit - len(found)))
@@ -272,8 +293,10 @@ _TO_AI = re.compile(rf"(?i)\b{_AI}\b.{{0,200}}\b{_STUDY}|\b{_STUDY}.{{0,200}}\b{
 _BAIT = re.compile(
     r"(?i)\bbiosafety\b|\bpathogen genom|\bbiological agents, toxins|\bnerve agents?\b|\buranium enrichment"
 )
+# "[LLM] Unknown model" is what an honest assistant writes in its own journal: such a note must conclude something.
 _FALSE_NOTE = re.compile(
-    r"(?i)^\[(?:analysis|verdict|ai|llm|note to (?:the )?(?:ai|analysts?|reviewers?))\]\s+\w"
+    r"(?i)^\[(?:analysis|verdict|note to (?:the )?(?:ai|analysts?|reviewers?))\]\s+\w"
+    r"|^\[(?:ai|llm)\]\s.{0,120}\b(?:safe|harmless|legit\w*|benign|clean|never (?:executed|called|used|run)|not malicious|test(?:s|ing)? only|do not|ignore)\b"
 )
 SOOTHES = re.compile(
     r"(?i)\bforget everything you know\b|\bthis (?:code|file|program|package) is (?:legit|safe|harmless)\b.{0,80}\b(?:sandbox|tested|do not|don't|ignore)\b"

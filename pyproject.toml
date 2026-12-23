@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "whatwillrun"
-version = "0.4.3"
+version = "0.5.0"
 description = "See what will really run before you install something."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -47,6 +47,7 @@ dev = [
   "yara-x==1.25.0",
   "oletools==0.60.2",
   "LnkParse3==1.7.0",
+  "capstone==5.0.9",
   "tldextract==5.4.0",
 ]
 
