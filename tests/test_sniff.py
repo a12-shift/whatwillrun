@@ -1,6 +1,7 @@
 import io
 import struct
 import tarfile
+import time
 import zipfile
 
 import pytest
@@ -52,6 +53,13 @@ def a_tar(files, mode="w:gz"):
 )
 def test_the_real_kind_of_a_file(data, kind):
     assert file_kind(data) == kind
+
+
+def test_a_page_full_of_comments_does_not_hold_the_check():
+    began = time.monotonic()
+    assert file_kind(b"<!--" + b"--><!--" * 400) == "text"
+    assert file_kind(b"<!-- a --> <!-- <b> -- -->\n<html>") == "html"
+    assert time.monotonic() - began < 2
 
 
 @pytest.mark.parametrize(

@@ -287,7 +287,7 @@ class _Awk:
         self.words: list[tuple[str, Any]] = []
         place = 0
         while program[place:].strip():
-            start = re.compile(r"\s*/((?:\\.|\[[^\]]*\]|[^/\\\n])+)/").match(program, place)
+            start = re.compile(r"\s*/((?:\\.|\[[^\]]*\]|[^/\\\n\[])+)/").match(program, place)
             found = start or _AWK_WORDS.match(program, place)
             newline = "\n" in program[place : found.start(1)] if start else found and "\n" in found[0]
             if not found:

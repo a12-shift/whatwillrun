@@ -72,7 +72,9 @@ def file_kind(data: bytes) -> str:
     if text is None:
         return "unknown"
     if re.match(
-        r"\s*(<!--.*?-->\s*)*<(!doctype html|html|head|body)\b", text[:4000], re.IGNORECASE | re.DOTALL
+        r"\s*(<!--(?:(?!-->).)*-->\s*)*<(!doctype html|html|head|body)\b",
+        text[:4000],
+        re.IGNORECASE | re.DOTALL,
     ):
         return "html"
     return "text"

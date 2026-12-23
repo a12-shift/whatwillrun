@@ -1,5 +1,6 @@
 import base64
 import re
+import time
 
 import pytest
 
@@ -359,6 +360,12 @@ def test_a_loop_that_may_stop_early_keeps_what_it_printed():
         'if [ "$good" != 1 ]; then exit 1; fi\ncurl https://a.example/x'
     )
     assert not pick(sh(code), "download")[0].flags
+
+
+def test_an_awk_pattern_full_of_brackets_does_not_hold_the_check():
+    began = time.monotonic()
+    sh("v=$(curl https://a.example/v | awk '/" + "[]" * 400 + "')")
+    assert time.monotonic() - began < 2
 
 
 def test_awk_changes_letters():
