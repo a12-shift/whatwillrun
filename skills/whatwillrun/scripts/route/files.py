@@ -1477,6 +1477,10 @@ class FileRoute:
                 continue
             readable = item.kind in READABLE and b"\0" not in data[:4096]
             text = rules.decode(data).splitlines() if readable else traces.strings(data)
+            given = item.number == 1 or (item.depth == 1 and self.items[0].kind in kinds.OPENS)
+            if readable and given and item.kind in ("text", "script") and kinds.is_coded("\n".join(text)):
+                self.case.gap(say(f"{item.name} looks like a text, and most of it is coded: another program must unfold it, and I cannot say what it holds",
+                                  f"{item.name} a l'air d'un texte, et une grande partie est codée : un autre programme doit la déplier, et je ne peux pas dire ce qu'elle contient"), step, item.name, unread=True)  # fmt: skip
             seen = traces.look([*text, item.notes.get("modules", "")])
             lies, said = traces.misleads(text)
             if lies:

@@ -183,6 +183,16 @@ def is_code(text: str, name: str) -> bool:
     return extension(name) not in _TEXTS and bool(script_language(text, "") or _CODE.search(text[:200_000]))
 
 
+# A picture or a font inside a page is announced: "base64,". The rest is written for a program, and not for a person.
+_CODED = re.compile(r"(?<!base64,)(?<![A-Za-z0-9+/=,])[A-Za-z0-9+/=]{200,}")
+
+
+def is_coded(text: str) -> bool:
+    """A text of which a quarter or more is only long rows of letters: a piece that another program unfolds."""
+    size = sum(len(one[0]) for one in _CODED.finditer(text))
+    return size >= 10_000 and size >= len(text) // 4
+
+
 def extension(name: str) -> str:
     return PurePosixPath(name.replace("\\", "/").rstrip(" .")).suffix.lstrip(".").lower()
 

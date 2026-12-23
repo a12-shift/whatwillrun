@@ -1,6 +1,7 @@
 """Where what is stolen would go. Every address here is invented, and none is ever contacted."""
 
 import base64
+import hashlib
 import json
 import time
 import zlib
@@ -8,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from route import exits, files, locks, projects, registries, report, traces
+from route import exits, files, kinds, locks, projects, registries, report, traces
 from route.case import PROOF, Case
 from route.tools import Tool
 from whatwillrun.reputation import BAZAAR, MalwareBazaar
@@ -438,3 +439,25 @@ def test_the_silence_of_one_service_does_not_make_every_file_doubtful(tmp_path, 
 def test_a_big_program_hides_it_no_better(line):
     found = exits.find(["ordinary text of a program"] * 100_000 + [line])
     assert found and found[0].kind in ("discord", "telegram")
+
+
+# A text that is not one
+
+
+def test_a_text_that_is_mostly_coded_was_not_read(tmp_path, monkeypatch):
+    """A real one of the week: a piece of a trap, in a .txt. It holds no word that worries, and got NOTHING FOUND."""
+    noise = "if ($a==$b){x++} n % {default:break} todo:[char] " * 1_500
+    rows = ";".join(hashlib.sha512(str(number).encode()).hexdigest() * 5 for number in range(120))
+    made, case = route(tmp_path, monkeypatch, "File2_exe_1.txt", noise + rows)
+    made.vouched[1] = "somebody"
+    made.close()
+    assert any(gap.unread and "coded" in gap.text for gap in case.gaps) and case.verdict.answer == "check"
+
+
+@pytest.mark.parametrize("text", [
+    "An ordinary letter. " * 5_000, "a long row " + "Ab1" * 3_000, "<img src='data:image/png;base64," + "iVBORw0KGgo" * 3_000 + "'>",
+    "\n".join(hashlib.sha256(str(number).encode()).hexdigest() for number in range(2_000)),  # a list of fingerprints
+    "\n".join("M" * 64 for _ in range(2_000)),  # a certificate, or a file coded in short lines
+])  # fmt: skip
+def test_ordinary_texts_are_not_called_coded(text):
+    assert not kinds.is_coded(text)

@@ -71,13 +71,15 @@ OTHERS = {"antivirus", "cymru", "filescan", "virustotal", "bazaar", "winget"}  #
 NO_KEY = dict.fromkeys(("VT_API_KEY", "VIRUSTOTAL_API_KEY", "ABUSECH_AUTH_KEY"), "")
 
 
-def ask(url: str, form: dict[str, str] | None = None, headers: dict[str, str] | None = None) -> bytes:
+def ask(
+    url: str, form: dict[str, str] | None = None, headers: dict[str, str] | None = None, most: int = BIGGEST
+) -> bytes:
     data = urllib.parse.urlencode(form).encode() if form else None
     request = urllib.request.Request(url, data, {"User-Agent": "whatwillrun", **(headers or {})})
     for wait in (2, 10, 0):
         try:
             with urllib.request.urlopen(request, timeout=60) as answer:
-                return bytes(answer.read(BIGGEST + 1))
+                return bytes(answer.read(most + 1))
         except urllib.error.HTTPError as error:
             if (
                 error.code == 429 and wait
@@ -241,8 +243,8 @@ def _batch(name: str, folder: Path) -> Path:
         folder.mkdir(parents=True, exist_ok=True)
         place = folder / f"{name}.zip"
         if not place.is_file():
-            data = ask(f"{HOURLY}{name}.zip")
-            if len(data) > BIGGEST:
+            data = ask(f"{HOURLY}{name}.zip", most=4 * BIGGEST)
+            if len(data) > 4 * BIGGEST:
                 raise ValueError("the archive of this hour is too big")
             place.write_bytes(data)
     return place
