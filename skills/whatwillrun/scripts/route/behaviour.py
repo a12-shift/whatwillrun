@@ -7,6 +7,7 @@ A finding that shows no harm, such as a site of a few days, is only the context:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -107,6 +108,13 @@ STATES = {
     "usual": ("not looked for in its code: many people already have it, without any alarm", "pas cherché dans son code : beaucoup de gens l'ont déjà, sans aucune alerte"), "no": ("nothing found", "rien trouvé"),
 }  # fmt: skip
 
+# The name of a kind of cheat or of a driver loader, given by a register. It tells what it is, not whether it also steals.
+_CHEAT = re.compile(
+    r"(?:\(|: )(game ?hack\w*|game ?cheat\w*|cheat\w*|hack ?tool\w*|kdmapper|vuln?(erable)?driver\w*|driver(load|map)\w*|\w*spoofer)\)?$",
+    re.IGNORECASE,
+)
+_NAMED = re.compile(r"\([^()]+\)$|under the name of a malware|sous le nom d'un malware")
+
 # Which harms are looked for in each kind of target, and the steps that would see them.
 _CODE = ("steals", "controls", "destroys", "spies", "mines", "brings", "tricks", "hides", "disarms", "stays")
 _ASKED = {
@@ -150,7 +158,16 @@ def signs(case: Case) -> list[Finding]:
         and one.family not in ("memory", CONTEXT, nature.ONLY_WORDS)
         and nature.stands(case, one)
     ]
+    if _cheat(case):  # the registers that only count say the same thing, without a name
+        rows = [one for one in rows if one.family != "reputation" or harm(one) or (_NAMED.search(one.text) and not _CHEAT.search(one.text))]  # fmt: skip
     return sorted((one for one in rows if not vague(one)), key=lambda one: one.weight != PROOF)
+
+
+def _cheat(case: Case) -> Finding | None:
+    from . import nature
+
+    rows = (one for one in case.findings if one.family == "reputation" and one.weight != NOTE)
+    return next((one for one in rows if _CHEAT.search(one.text)), None) if nature.established(case) else None
 
 
 def vague(found: Finding) -> bool:
@@ -177,6 +194,8 @@ def judge(case: Case) -> dict[str, Any] | None:
         return None
     french = case.lang == "fr"
     rows, distrust = signs(case), _distrust(case)
+    if not rows and not distrust and (cheat := _cheat(case)):
+        distrust = [cheat]
     gaps = [one for one in case.gaps if nature.stands(case, one)]
     gap = min(gaps, key=lambda one: not one.unread, default=None)
     kind, families = kind_of(rows), {one.family for one in rows}

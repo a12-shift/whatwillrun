@@ -147,6 +147,7 @@ def test_erased_backups_stay_a_sign_of_malware(case):
     (["4 engines, each on its own, say that it is a stealer (RedLine Stealer)", "5 of the 16 engines distrust it"], "found"),
     (["40 of 66 engines distrust it, without saying what it would do"], "unsettled"),
     (["37 of 65 engines distrust it", "MalwareBazaar keeps it under the name of a malware: RedLineStealer"], "found"),
+    (["37 of 65 engines distrust it", "MalwareBazaar keeps it under the name of a malware: HackTool"], "unsettled"),
 ])  # fmt: skip
 def test_the_name_that_the_engines_give(case, texts, state):
     """A cheat that engines distrust is not a stealer for that. Only a name that tells a harm makes it one."""
@@ -155,7 +156,8 @@ def test_the_name_that_the_engines_give(case, texts, state):
     for text in texts:
         proof = "say that" in text or "under the name" in text
         case.find(PROOF if proof else SERIOUS, "reputation", text, step, counted=not proof)
-    assert rules.decide(case, [], []).answer == ("stop" if state == "found" else "check")
+    named = any("under the name" in text or "say that" in text for text in texts)
+    assert rules.decide(case, [], []).answer == ("stop" if named else "check")
     assert told(case)["malware"] == state
 
 
