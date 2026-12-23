@@ -500,9 +500,9 @@ _WORTH = {
 }  # fmt: skip
 _OFFER = (
     "The ticket is already written, without your name or your folders. You read it on GitHub, where it will be public, and press Create. "
-    "The next version then protects everybody.",
+    "Once corrected, it serves everybody.",
     "Le ticket est déjà écrit, sans votre nom ni vos dossiers. Vous le relisez sur GitHub, où il sera public, et vous appuyez sur Create. "
-    "La version suivante protège alors tout le monde.",
+    "Une fois corrigé, tout le monde en profite.",
 )
 _ANSWERS = {"stop": ("STOP", "STOP"), "check": ("CHECK FIRST", "À VÉRIFIER"), "nothing_found": ("NOTHING FOUND", "RIEN TROUVÉ")}  # fmt: skip
 

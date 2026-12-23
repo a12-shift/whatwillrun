@@ -8,8 +8,8 @@ body:
         **Everything is filled in.** Read it, change what you want, then press **Create**. That is all.
         **Tout est rempli.** Relisez, changez ce que vous voulez, puis appuyez sur **Create**. C'est tout.
 
-        It is public, under your GitHub name. The next version protects everybody, and GitHub tells you when it is corrected.
-        C'est public, sous votre nom GitHub. La version suivante protège tout le monde, et GitHub vous prévient quand c'est corrigé.
+        It is public, under your GitHub name. Once corrected, it serves everybody, and GitHub tells you.
+        C'est public, sous votre nom GitHub. Une fois corrigé, tout le monde en profite, et GitHub vous prévient.
   - type: textarea
     id: ticket
     attributes:
