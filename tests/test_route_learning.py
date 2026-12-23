@@ -67,7 +67,7 @@ def before(case):
 
 def test_the_first_time_nothing_is_remembered():
     case = opened()
-    assert before(case) == "non" and not case.findings and not case.step("learned")
+    assert "première vérification" in before(case) and not case.findings and not case.step("learned")
 
 
 def test_a_file_judged_stop_is_stop_again():
@@ -81,14 +81,14 @@ def test_a_file_judged_stop_is_stop_again():
 def test_a_good_answer_of_the_past_never_helps(answer):
     closed(answer)
     case = opened()
-    assert "ne compte pas" in before(case) and not case.findings
+    assert "sans m'y fier" in before(case) and not case.findings
     case.find(SERIOUS, "guards", "Coupe l'antivirus")
     assert rules.decide(case, [], []).answer == "check"
 
 
 def test_the_same_name_with_another_content_is_said():
     closed("nothing_found")
-    assert "le contenu a changé" in before(opened(sha="b" * 64))
+    assert "pas le même contenu" in before(opened(sha="b" * 64))
 
 
 def test_the_person_corrects_an_answer():
@@ -127,7 +127,7 @@ def test_a_damaged_memory_teaches_nothing():
     )
     (place / "lessons.json").write_text('{"id": 1}', "utf-8")
     assert learning.checks() == [] and learning.lessons() == []
-    assert before(opened()) == "non"
+    assert "première vérification" in before(opened())
 
 
 # The lessons
@@ -282,6 +282,8 @@ def test_a_learned_rule_is_offered(tmp_path, capsys):
     script = tmp_path / "a.ps1"
     script.write_text(SCRIPT)
     case = opened(target=str(script))
+    case.find(SERIOUS, "brings", "It brings another program and starts it")
+    case.save()
     assert learning.learn(case, RULE)[1] == ""
     assert "share 1 --open" in conclude(case, capsys)
     assert "zz-purple-otter" in learning.share(1)[0]

@@ -9,11 +9,13 @@ import getpass
 import hashlib
 import html
 import json
+import os
 import platform
 import re
 import sys
 import sysconfig
 import textwrap
+import time
 import unicodedata
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +30,8 @@ from . import sites
 from .case import FAILED, NOTE, PROOF, SERIOUS, Case, Finding, Step, home, tidy, write
 
 if TYPE_CHECKING:
+    from whatwillrun.fetch import Fetcher
+
     from .unpack import Item
 
 ORDER = ("nothing_found", "check", "stop")
@@ -36,11 +40,17 @@ SHARED = (
 )  # rules that came with the tool
 ISSUE = "https://github.com/a12-shift/whatwillrun/issues/new"
 LONGEST = 20_000  # characters of a rule
+BIGGEST = 300_000_000  # bytes of a file, the same as unpack.READ
 ORDINARY = (400, 1_500)  # programs and scripts of this computer that a new rule must leave alone
 ADDRESS = 7_000  # GitHub refuses a longer one
 OFTEN = 3  # different things that taught the same lesson, before it is worth a ticket
 WORDINGS = 8  # other ways to say one lesson, which help to recognise the next one
 MEMORY = 5_000  # checks that are remembered
+# The reports that people chose to publish, read by a person before they are there. The whole list is downloaded, then
+# searched on this computer: the site never learns what is being checked.
+KNOWN = "https://21a.fr/whatwillrun/known.json"
+PUBLISHED = "https://21a.fr/whatwillrun/r/"
+FRESH = 6 * 3600  # seconds
 
 
 def folder() -> Path:
@@ -102,13 +112,39 @@ def _add(told: dict[str, Any]) -> None:
         output.write(json.dumps(told, ensure_ascii=False) + "\n")
 
 
-def recall(case: Case, items: Iterable[Item] = (), key: str = "") -> None:
-    """Two steps of the route: was it already checked here, and does it look like something learned here?"""
+def shared(web: Fetcher | None) -> list[dict[str, str]] | None:
+    """The published reports, one line for each: what it is about, the answer, the day. None: the list did not answer."""
+    place = home() / "lists" / "known.json"
+    if web and (not place.is_file() or time.time() - place.stat().st_mtime > FRESH):
+        page = web.get(KNOWN)
+        if not page.error and page.complete and page.data[:1] == b"{":
+            place.parent.mkdir(parents=True, exist_ok=True)
+            place.write_bytes(page.data)
+    try:
+        rows = json.loads(place.read_text("utf-8"))["reports"]
+        return [
+            {"about": str(about), "answer": str(answer), "when": str(when)[:10], "id": str(id)}
+            for about, answer, when, id, *_ in rows
+            if answer in ORDER and re.fullmatch(r"[0-9a-f]{16}", str(id))
+        ]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def about(key: str) -> str:
+    """What a published report is about, in 16 letters that do not give its name away."""
+    return hashlib.sha256(key.encode("utf-8", "replace")).hexdigest()[:16] if key else ""
+
+
+def recall(case: Case, items: Iterable[Item] = (), key: str = "", web: Fetcher | None = None) -> None:
+    """Two steps of the route: was it already checked, here or by others, and does it look like something learned here?"""
     say = case.say
     case.same = key or same(case)
-    step = case.plan("before", "known", say("Was it already checked here?", "Déjà vérifié ici ?"), say("My earlier checks", "Mes vérifications passées"))  # fmt: skip
+    step = case.plan("before", "known", say("Has somebody already checked it with whatwillrun?", "Quelqu'un l'a-t-il déjà vérifié avec whatwillrun ?"),
+                     say("Your checks on this PC, and the reports published on 21a.fr", "Vos vérifications sur ce PC, et les rapports publiés sur 21a.fr"))  # fmt: skip
     with case.working(step):
         _recall(case, step)
+        _others(case, step, shared(web))
     known = rules()
     if known:
         step = case.plan("learned", "known", say("Does it look like what earlier checks taught?", "Ressemble-t-il à ce que d'autres vérifications ont appris ?"),
@@ -125,25 +161,57 @@ def _recall(case: Case, step: Step) -> None:
         named = [
             told for told in earlier if told.get("name") == clean(case.name) and told.get("kind") == case.kind
         ]
-        step.result = say("no", "non")
+        step.result = say(
+            f"You: no, in {len(earlier)} earlier check(s) on this PC",
+            f"Vous : non, en {len(earlier)} vérification(s) déjà faite(s) sur ce PC",
+        )
+        if not earlier:
+            step.result = say(
+                "You: not yet, this is your first check on this PC",
+                "Vous : pas encore, c'est votre première vérification sur ce PC",
+            )
         if named and case.kind not in ("url", "command"):
-            step.result = say(f"no, but another one with the same name was, on {_day(case, named[-1])}: it is not the same content",
-                              f"non, mais un autre du même nom l'a été le {_day(case, named[-1])} : le contenu a changé")  # fmt: skip
+            step.result = say(f"You: another file of the same name, on {_day(case, named[-1])}. It is not the same content",
+                              f"Vous : un autre fichier du même nom, le {_day(case, named[-1])}. Ce n'est pas le même contenu")  # fmt: skip
         return
     last = twins[-1]
     answer = last.get("corrected") or last["answer"]
     shown = {"stop": "STOP", "check": say("CHECK FIRST", "À VÉRIFIER"), "nothing_found": say("NOTHING FOUND", "RIEN TROUVÉ")}[answer]  # fmt: skip
-    step.result = say(f"yes, on {_day(case, last)}: {shown}", f"oui, le {_day(case, last)} : {shown}")
+    step.result = say(
+        f"You: yes, on {_day(case, last)}, {shown}", f"Vous : oui, le {_day(case, last)}, {shown}"
+    )
     if last.get("corrected"):
         step.result += say(", corrected by hand", ", corrigé à la main")
     if answer != "stop":
         step.result += say(
-            ". It counts for nothing in this answer", ". Cela ne compte pas dans cette réponse"
+            ". I check everything again, without relying on it", ". Je revérifie tout, sans m'y fier"
         )
         return
     exact = key.startswith(("sha256:", "text:"))
     case.find(PROOF if exact else SERIOUS, "memory", say(f"Already judged STOP here on {_day(case, last)}", f"Déjà jugé STOP ici le {_day(case, last)}")
               + ("" if exact else say(", its content may have changed", ", son contenu a pu changer")), step)  # fmt: skip
+
+
+def _others(case: Case, step: Step, known: list[dict[str, str]] | None) -> None:
+    """What other people published. A good answer never counts, because anybody can publish one."""
+    say, own = case.say, about(case.same)
+    if known is None:
+        step.result += say(". Others: the list of published reports did not answer", ". Les autres : la liste des rapports publiés n'a pas répondu")  # fmt: skip
+        return
+    met = [one for one in known if own and one["about"] == own]
+    if not met:
+        step.result += say(". Others: nobody has published a report about it", ". Les autres : personne n'a publié de rapport dessus")  # fmt: skip
+        return
+    last = max(met, key=lambda one: (ORDER.index(one["answer"]), one["when"]))
+    shown = say(*_ANSWERS[last["answer"]])
+    step.link = f"{PUBLISHED}{last['id']}/"
+    step.result += say(f". Others: a report published on {_day(case, last)}, {shown}", f". Les autres : un rapport publié le {_day(case, last)}, {shown}")  # fmt: skip
+    if last["answer"] == "stop":
+        case.find(SERIOUS, "memory", say(f"A report published on {_day(case, last)} says STOP for this very thing", f"Un rapport publié le {_day(case, last)} dit STOP pour cette même chose"), step)  # fmt: skip
+    else:
+        step.result += say(
+            ". I check everything again, without relying on it", ". Je revérifie tout, sans m'y fier"
+        )
 
 
 def _day(case: Case, told: dict[str, Any]) -> str:
@@ -363,7 +431,9 @@ def _compare(case: Case, step: Step, known: dict[str, Path], items: Iterable[Ite
             names.append(rule)
             case.find(NOTE if told.get("weight") == "note" else SERIOUS, "learned",
                       f"{rule}{' : ' if case.lang == 'fr' else ': '}{clean(told.get('description', ''), 140)}", step, name)  # fmt: skip
-    step.result = ", ".join(dict.fromkeys(names)) or say("no", "non")
+    step.result = ", ".join(dict.fromkeys(names)) or say(
+        "no: none of them recognises it", "non : aucune ne le reconnaît"
+    )
     case.good(step)
 
 
@@ -477,10 +547,16 @@ def _some(places: Iterable[Path], most: int) -> Iterator[Path]:
 
 def _read(place: Path) -> bytes:
     try:
-        with open(place, "rb") as stream:
-            return stream.read(20_000_000)
+        with open(
+            place, "rb"
+        ) as stream:  # as much as a check reads: what taught a rule can be at the end of a big program
+            return stream.read(min(BIGGEST, os.fstat(stream.fileno()).st_size))
     except OSError:
         return b""
+
+
+def fingerprint(place: Path) -> str:
+    return hashlib.sha256(_read(place)).hexdigest()
 
 
 # What the person may send
@@ -573,7 +649,7 @@ def share(number: int, named: bool = False, sentence: str = "") -> tuple[str, st
         [f"{head}{colon}{what}", "", *(f"{name}{colon}{told}" for name, told in rows if told), "", about]
     )
     hidden = "" if named or kind in ("package", "repository", "url", "command") else str(last.get("name", ""))
-    text = _anonymous(text, hidden)
+    text = anonymous(text, hidden)
     title = textwrap.shorten(text.splitlines()[0], 90, placeholder="…")
     while True:
         address = f"{ISSUE}?{urlencode({'template': 'lesson.yml', 'title': title, 'ticket': text})}"
@@ -606,22 +682,58 @@ def ticket(number: int, named: bool = False, sentence: str = "") -> Path | None:
     return _page(number)
 
 
-def _anonymous(text: str, hidden: str = "") -> str:
+def anonymous(text: str, hidden: str = "") -> str:
     """Without the name of the person, their folders, the name of their file and the private part of an address."""
     if len(hidden) > 3:
         text = re.sub(re.escape(hidden), "(...)", text, flags=re.IGNORECASE)
     for place in {str(Path.home()), str(Path.home()).replace("\\", "/")}:
         text = re.sub(re.escape(place), "~", text, flags=re.IGNORECASE)
-    text = re.sub(r"(?i)([a-z]:[\\/]+users[\\/]+|/home/|/users/)[^\\/\s\"']+", r"\1someone", text)
+    # A name can hold a space: up to the next folder when there is one, or else up to the next space.
+    text = re.sub(
+        r"(?i)([a-z]:[\\/]+users[\\/]+|/home/|/users/)(?:[^\\/\"'<>|\r\n]{1,60}(?=[\\/])|[^\\/\s\"']+)",
+        r"\1someone",
+        text,
+    )
+    # Another disk, or a folder shared by another computer: only the last name says something of the thing.
+    text = re.sub(
+        r"(?i)(?<![\w/])(?:[a-z]:[\\/]+|~[\\/]+|\\\\+[\w.$-]+\\+)(?:[^\\/:*?\"'<>|\r\n]{1,120}[\\/]+)+(?=[^\\/\s\"'])",
+        _placed,
+        text,
+    )
     try:
         name = getpass.getuser()
     except (OSError, KeyError, ImportError):
         name = ""
-    if len(name) > 2:
-        text = re.sub(rf"(?i)\b{re.escape(name)}\b", "someone", text)
+    for own in {name, Path.home().name, os.environ.get("COMPUTERNAME", "")}:
+        if len(own) > 2:  # CV_marie.zip and marie2026.zip hold it too
+            text = re.sub(rf"(?i)(?<![^\W\d_]){re.escape(own)}(?![^\W\d_])", "someone", text)
+    text = re.sub(r"(?<![\w.+/@-])[\w.+-]{1,64}@[\w-]+(\.[\w-]+)*\.[a-z]{2,}\b", "(...)@(...)", text)
 
     def shorter(match: re.Match[str]) -> str:
-        parts = urlsplit(match[0])
-        return f"{parts.scheme}://{parts.hostname or ''}{parts.path}" + ("?..." if parts.query else "")
+        try:
+            parts = urlsplit(match[0])
+            host = parts.hostname or ""
+            private = sites.read(f"{parts.scheme}://{host}{parts.path}").private
+        except ValueError:
+            return "https://(...)"
+        if private:
+            return f"{parts.scheme}://{host}/(...)"
+        return f"{parts.scheme}://{host}{parts.path}" + ("?..." if parts.query else "")
 
     return re.sub(r"https?://[^\s\"'<>)]+", shorter, text)
+
+
+# Folders that every PC has: they say where the thing goes, and nothing of the person.
+_COMMON = re.compile(
+    r"(?i)^([a-z]:[\\/]+(windows|program files( \(x86\))?|programdata)[\\/]|(~|[a-z]:[\\/]+users[\\/]+[^\\/]+)[\\/]+appdata[\\/])"
+)
+_HOME = re.compile(r"(?i)^(~|[a-z]:[\\/]+users[\\/]+[^\\/]+)[\\/]+")
+
+
+def _placed(match: re.Match[str]) -> str:
+    if _COMMON.match(match[0]):
+        return match[0]
+    own = _HOME.match(match[0])
+    if own:
+        return own[0] + ("" if own[0] == match[0] else "(...)\\")
+    return "(...)\\"
