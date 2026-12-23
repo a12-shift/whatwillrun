@@ -10,6 +10,7 @@ import re
 import warnings
 import zipfile
 import zlib
+from collections.abc import Iterator
 from contextlib import suppress
 from html.parser import HTMLParser
 from io import BytesIO
@@ -43,6 +44,37 @@ def look_document(case: Case, step: Step, item: Item) -> tuple[str, list[str]]:
     if item.kind == "mail":
         return _mail(case, step, item, data)
     return _page(case, step, item, decode(data))
+
+
+_NAMES_OF_XML = re.compile(
+    r"(?i)^https?://(schemas\.|www\.w3\.org|purl\.org|ns\.adobe\.com|iptc\.org|cipa\.jp)"
+)
+
+
+def written(data: bytes) -> list[str]:
+    """The addresses that a file holds, in the two ways of Windows. Word, Excel and OneNote keep their links like that."""
+    plain = [
+        one.decode("latin-1")
+        for one in re.findall(
+            rb"(?i)https?://[\x21\x23-\x26\x28-\x3b\x3d\x3f-\x5b\x5d-\x7a\x7e]{4,2000}", data
+        )
+    ]
+    wide = [
+        one.decode("utf-16-le")
+        for one in re.findall(
+            rb"(?i)h\0t\0t\0p\0(?:s\0)?:\0/\0/\0(?:[\x21\x23-\x26\x28-\x3b\x3d\x3f-\x5b\x5d-\x7a\x7e]\0){4,2000}",
+            data,
+        )
+    ]
+    return [one for one in dict.fromkeys([*plain, *wide]) if not _NAMES_OF_XML.match(one)][:400]
+
+
+def _plain_rtf(data: bytes) -> bytes:
+    """Its letters can be written one by one, as codes."""
+    text = re.sub(rb"\\'([0-9A-Fa-f]{2})", lambda one: bytes([int(one[1], 16)]), data)
+    return re.sub(
+        rb"\\u(\d{2,3}) ?\??", lambda one: bytes([int(one[1])]) if int(one[1]) < 128 else b"?", text
+    )
 
 
 def _office(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[str]]:
@@ -131,6 +163,8 @@ def _office(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[
         if template:
             case.find(SERIOUS, "remote", say(f"It loads something from {template[:90]} when it opens",
                       f"Il charge quelque chose depuis {template[:90]} à l'ouverture"), step, item.name)  # fmt: skip
+    if not zipped:  # a zipped one keeps its links in a list, read above
+        links += written(_plain_rtf(data) if item.kind == "rtf" else data)
     return ", ".join(told), links
 
 
@@ -208,6 +242,25 @@ def _unescape(data: bytes) -> bytes:
     return re.sub(rb"#([0-9A-Fa-f]{2})", lambda one: bytes([int(one[1], 16)]), data)
 
 
+_LETTERS = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
+
+
+def _pdf_links(text: bytes) -> Iterator[str]:
+    """An address of a PDF can be written with letters, with codes, or whole in hexadecimal."""
+    for match in re.finditer(rb"/URI\s{0,20}(?:\(((?:\\.|[^\\()]|\([^()]{0,400}\)){0,4000})\)|<([0-9A-Fa-f\s]{8,8000})>)", text, re.DOTALL):  # fmt: skip
+        if match[2]:
+            digits = re.sub(rb"\s", b"", match[2])
+            raw = bytes.fromhex((digits + b"0" * (len(digits) % 2)).decode())
+        else:
+            raw = re.sub(rb"\\([0-7]{1,3}|\r?\n|.)", lambda one: bytes([int(one[1], 8) & 255]) if one[1].isdigit() else b"" if one[1].strip() == b"" else _LETTERS.get(one[1], one[1]), match[1], flags=re.DOTALL)  # fmt: skip
+        link = raw.decode("utf-16-be", "ignore")[1:] if raw[:2] == b"\xfe\xff" else raw.decode("latin-1")
+        link = link.strip()
+        if re.match(r"(?i)https?:", link):
+            yield link
+        elif re.match(r"(?i)www\.", link):
+            yield f"http://{link}"
+
+
 def _pdf(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[str]]:
     say = case.say
     parts, streams = [data], []
@@ -246,9 +299,7 @@ def _pdf(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[str
     if found & {"/JavaScript", "/JS"} and found & {"/OpenAction", "/AA"}:
         case.find(SERIOUS, "active", say("This PDF runs JavaScript as soon as it opens",
                   "Ce PDF lance du JavaScript dès son ouverture"), step, item.name)  # fmt: skip
-    links = [
-        match.decode("latin-1") for match in re.findall(rb"/URI\s*\(((?:https?|HTTPS?)://[^)\\]+)\)", text)
-    ]
+    links = list(_pdf_links(text))
     if links:
         told.append(say(f"{len(set(links))} link(s)", f"{len(set(links))} lien(s)"))
     return ", ".join(dict.fromkeys(told)), links
@@ -309,7 +360,7 @@ def _onenote(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list
                   "Cette note cache un programme ou un script derrière une image ou un bouton"), step, item.name)  # fmt: skip
     return case.say(
         f"{len(bodies)} file(s) attached", f"{len(bodies)} fichier(s) joint(s)"
-    ) if bodies else "", []
+    ) if bodies else "", written(data)
 
 
 class _Reader(HTMLParser):
@@ -390,7 +441,8 @@ def _written(code: str) -> list[str]:
 
 # Invoices that come as a web page are most often traps, and these ones hold no password box: it is on the next page.
 _GOES = re.compile(
-    r"(?i)<script\b[^>]*\bsrc\s*=|<meta\b[^>]*http-equiv\s*=\s*['\"]?refresh|<iframe\b|<form\b[^>]*\baction\s*=\s*['\"]?https?:"
+    r"(?i)<script\b[^<>]{0,2000}\bsrc\s{0,9}=|<meta\b[^<>]{0,2000}http-equiv\s{0,9}=\s{0,9}['\"]?refresh|<iframe\b"
+    r"|<form\b[^<>]{0,2000}\baction\s{0,9}=\s{0,9}['\"]?https?:"
 )
 
 

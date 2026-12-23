@@ -38,6 +38,11 @@ def registered(host: str) -> str:
     return _SITES(host).top_domain_under_public_suffix or host
 
 
+def public(host: str) -> bool:
+    """A name of the internet, and not the one of a computer at work or at home: that one is told to nobody."""
+    return bool(_SITES(host).suffix)
+
+
 def shared(host: str) -> str:
     """The platform where anybody can open a site in one minute (github.io, pages.dev...), or nothing."""
     told = _SITES(host, include_psl_private_domains=True)
@@ -68,8 +73,11 @@ class Address:
 
 
 def read(url: str) -> Address:
-    parts = urlsplit(url)
-    host = (parts.hostname or "").rstrip(".").lower()
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").rstrip(".").lower()
+    except ValueError:  # http://[x, or letters that turn into a slash
+        return Address(url, tricks=[("broken", url[:80])])
     try:
         shown = host.encode("ascii").decode("idna") if "xn--" in host else host
         host = shown.encode("idna").decode("ascii") if not shown.isascii() else host
