@@ -782,3 +782,20 @@ def test_a_content_that_capa_had_no_time_to_read_is_said(case, tmp_path, monkeyp
     route.close()
     assert asked == [files.CONTENT]  # what an installer carries does not hold the person for seven minutes
     assert any("inner.exe" in gap.text and gap.unread for gap in case.gaps)
+
+
+def test_a_tar_is_not_searched_twice_when_all_its_files_were_taken_out(case, tmp_path, monkeypatch):
+    if not files.FileRoute(case, quick=True, web=FakeWeb())._seven():
+        pytest.skip("needs 7-Zip")
+    with tarfile.open(tmp_path / "a.tar", "w") as archive:
+        told = tarfile.TarInfo("steal.js")
+        told.size = len(STEALER)
+        archive.addfile(told, io.BytesIO(STEALER.encode()))
+    look(case, tmp_path / "a.tar")
+    assert case.items[0]["notes"]["opened"] == "whole" and case.verdict.answer == "stop"
+    assert {one.item for one in case.findings if one.step == "traces"} == {"steal.js"}
+    whole = (tmp_path / "a.tar").read_bytes()
+    (tmp_path / "cut.tar").write_bytes(whole[:560])  # a part is missing: what is left of it is still searched
+    other = Case.open("cut", "file", "cut", "en")
+    look(other, tmp_path / "cut.tar")
+    assert "opened" not in other.items[0]["notes"]

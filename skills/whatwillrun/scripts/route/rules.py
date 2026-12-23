@@ -326,7 +326,11 @@ def yara(
                 [
                     item
                     for item in items
-                    if item.runs or item.kind not in ("image", "sound", "video", "font", "empty", "folder")
+                    if item.runs
+                    or not (
+                        item.notes.get("opened")
+                        or item.kind in ("image", "sound", "video", "font", "empty", "folder")
+                    )
                 ],
             )
         )
