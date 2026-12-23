@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sys
 from collections.abc import Callable, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -29,7 +30,8 @@ from .unpack import Item
 _FREE = ("traces", "document", "script")  # the steps that wait for no other one
 ASKED = 4  # files asked to VirusTotal: a free key allows four questions a minute
 SHOWN = 3
-MOST_FRAMES = 200  # compressed files taken out of the data of one program
+MOST_FRAMES = 2_000  # compressed files taken out of the data of one program
+ALONE, CONTENT = 420, 150  # seconds that capa gets: for what was given, and for what an installer carries
 READABLE = ("script", "web_page", "svg", "text", "web_shortcut")
 DOCUMENTS = ("ole", "ooxml", "rtf", "pdf", "onenote", "shortcut", "web_shortcut", "svg", "web_page", "mail")
 
@@ -46,6 +48,7 @@ class FileRoute:
         self.links: list[str] = []  # web addresses found on the way
         self.to_read: dict[str, list[str]] = {}  # what Claude has to read, and why
         self.room = unpack.MOST_BYTES  # how much may still be written on the disk
+        self.left: list[tuple[int, str]] = []  # what stayed closed in a file, said if nobody guarantees it
 
     # The route itself
 
@@ -204,6 +207,9 @@ class FileRoute:
         for item in self.items:
             if item.parent in covered:
                 covered.add(item.number)  # a file that comes from a guaranteed one
+        for number, text in self.left:
+            if number not in covered:
+                self.case.gap(text, None, unread=True)
         own = [
             item
             for item in self.runnable
@@ -496,7 +502,7 @@ class FileRoute:
 
     def _open_one(self, item: Item, seven: str, step: Step) -> str:
         say = self.case.say
-        folder = self.case.folder / "files" / str(item.number)
+        folder, carried = self.case.folder / "files" / str(item.number), ""
         if item.name.lower().endswith(".asar") and item.size < unpack.READ:
             data = item.data
             if unpack.is_asar(item.name, data):
@@ -514,12 +520,7 @@ class FileRoute:
                 return "PyInstaller"
             for name, body in program.read(data).inside:
                 self._keep(item, folder, name, body)
-            for number, (start, end) in enumerate(unpack.frames(data), 1):
-                if number > MOST_FRAMES:
-                    self._closed(item, step)
-                    break
-                if not self._keep(item, folder, f"{Path(item.name).stem}-{number}.zst", data[start:end]):
-                    break
+            carried = "zstd" if self._unfold(item, data, folder, seven, step) else ""
         if item.kind == "mail":
             self._keep_all(item, folder, attachments(item.data))
             return "mail"
@@ -545,7 +546,7 @@ class FileRoute:
         ):  # the sections of a program are not files
             if item.kind in kinds.OPENS:
                 self._closed(item, step)
-            return ""
+            return carried
         only = None
         if (form == "locked" or any(one.locked for one in listed)) and not self.password:
             self.case.gap(say(f"{item.name} is closed by a password: give it to me with --password",
@@ -588,6 +589,42 @@ class FileRoute:
         elif out.count < (len(only) if only else len(listed) - links) or not (out.whole or links):
             self._closed(item, step)
         return form
+
+    def _unfold(self, item: Item, data: bytes, folder: Path, seven: str, step: Step) -> int:
+        """Take out the files that a program keeps compressed in its own data. How many could be read.
+
+        7-Zip gets them all at once: programs made with Bun hold hundreds of small pieces, which need a
+        dictionary of Bun and stay closed. They make one line, and not one alarm each.
+        """
+        places = list(unpack.frames(data))
+        if not places:
+            return 0
+        opened, out = 0, None
+        if seven:
+            draft = folder / "frames"
+            draft.mkdir(parents=True, exist_ok=True)
+            for number, (start, end) in enumerate(places[:MOST_FRAMES], 1):
+                (draft / f"{number}.zst").write_bytes(data[start:end])
+            out = unpack.extract(seven, str(draft / "*.zst"), folder / "unfolded", room=self.room)
+            shutil.rmtree(draft, ignore_errors=True)
+            for number in range(1, len(places) + 1):
+                path = folder / "unfolded" / str(number)
+                if not path.is_file():
+                    continue
+                if str(number) in out.failed or out.too_much or not path.stat().st_size:
+                    path.unlink(missing_ok=True)
+                    continue
+                self.room -= path.stat().st_size
+                self._adopt(item, path, f"{Path(item.name).stem}-{number}")
+                opened += 1
+        if out and out.too_much:
+            self._closed(item, step, self.case.say("it becomes too big", "il devient trop gros"))
+        elif opened < len(places):
+            count = len(places) - opened
+            self.left.append((item.number, self.case.say(
+                f"{item.name}: {count} compressed piece(s) of its data could not be opened",
+                f"{item.name} : {count} morceau(x) compressé(s) de ses données n'ont pas pu être ouverts")))  # fmt: skip
+        return opened
 
     def _closed(self, item: Item, step: Step, why: str = "") -> None:
         """An archive of which a part stayed closed: nobody looked at what is there."""
@@ -1041,6 +1078,9 @@ class FileRoute:
                 and item.size < 15_000_000 and item.number not in self.unread
                 and not item.notes.get("signed") and not item.notes.get("made_with")][:3]  # fmt: skip
 
+    def _patience(self, item: Item) -> int:
+        return CONTENT if item.depth and self.items[0].kind in ("windows_program", "msi") else ALONE
+
     def _tool(self, id: str, step: Step) -> str:
         path = self.tools[id].path()
         if not path:
@@ -1058,15 +1098,22 @@ class FileRoute:
             return
         lines = []
         with ThreadPoolExecutor(3) as pool:
-            answers = list(pool.map(lambda item: run([path, "-j", "-q", item.path], 420), chosen))
+            answers = list(pool.map(lambda item: run([path, "-j", "-q", item.path], self._patience(item)), chosen))  # fmt: skip
         for item, ran in zip(chosen, answers, strict=True):
             name = Path(item.name).name
             try:
                 told = json.loads(ran.text)
             except ValueError:
                 self.unread.add(item.number)
+                if item.number != 1:
+                    self.left.append((item.number, say(f"{item.name}: capa could not read its code",
+                                                       f"{item.name} : capa n'a pas pu lire son code")))  # fmt: skip
+                spent = f"{self._patience(item) / 60:.2g}"
                 why = (
-                    say("not finished after 7 minutes", "pas fini après 7 minutes")
+                    say(
+                        f"not finished after {spent} minutes",
+                        f"pas fini après {spent.replace('.', ',')} minutes",
+                    )
                     if ran.late
                     else say("it could not read it", "il n'a pas su le lire")
                 )

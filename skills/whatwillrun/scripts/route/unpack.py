@@ -102,6 +102,7 @@ class Out:
     whole: bool
     too_much: bool = False
     wrong_password: bool = False
+    failed: frozenset[str] = frozenset()  # what it could not take out whole, by name
 
 
 def extract(seven: str, path: str, folder: Path, password: str = "", only: list[str] | None = None,
@@ -123,7 +124,8 @@ def extract(seven: str, path: str, folder: Path, password: str = "", only: list[
 
     done = run([*command, "--", path], 180, too_much=too_much)
     count = sum(one.is_file() for one in folder.rglob("*"))
-    return Out(count, done.code in (0, 1), stopped, b"Wrong password" in done.err)
+    failed = re.findall(r"(?m)^ERROR: [^:\r\n]+ : (.+?)\r?$", done.err.decode("utf-8", "replace"))
+    return Out(count, done.code in (0, 1), stopped, b"Wrong password" in done.err, frozenset(failed))
 
 
 def asar(data: bytes) -> Iterator[tuple[str, bytes]]:

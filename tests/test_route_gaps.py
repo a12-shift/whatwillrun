@@ -729,3 +729,56 @@ def test_a_defender_that_is_off_or_old_does_not_pass_for_a_good_answer(case, tmp
     other = Case.open("y", "file", "y", "en")
     look(other, tmp_path / "a.txt")
     assert "switched off" in other.step("antivirus").result and other.step("antivirus").state == "skipped"
+
+
+def test_hundreds_of_pieces_that_nobody_can_open_cost_one_call_and_one_line(case, tmp_path, monkeypatch):
+    """Every program made with Bun holds five hundred of them: they need a dictionary that only Bun has."""
+    route = files.FileRoute(case, quick=True, web=FakeWeb())
+    if not route._seven():
+        pytest.skip("needs 7-Zip")
+    size = 5_000
+    broken = b"\x28\xb5\x2f\xfd\x04\x68" + (size << 3 | 2 << 1 | 1).to_bytes(3, "little") + b"\xa5" * size
+    good = zstd(STEALER.encode() + b" " * 5_000, checksum=False)
+    body = b"MZ" + b"\0" * 300_000 + (broken + b"\0" * 4) * 600 + good + (broken + b"\0" * 4) * 1_500
+    (tmp_path / "tool.exe").write_bytes(body)
+    calls = []
+    real = unpack.run
+    monkeypatch.setattr(
+        unpack, "run", lambda command, *a, **k: calls.append(command) or real(command, *a, **k)
+    )
+    route.follow(tmp_path / "tool.exe")
+    route.close()
+    assert len(calls) <= 4, len(calls)
+    about = [gap for gap in case.gaps if "tool.exe" in gap.text and "piece" in gap.text]
+    assert len(about) == 1 and about[0].unread and "2100" in about[0].text
+    read = [one["name"] for one in case.items if one["size"]]
+    assert read == ["tool.exe", "tool-601"] and case.verdict.answer == "stop"  # the only good one was read
+
+
+def test_what_a_guaranteed_program_keeps_closed_is_not_an_alarm(case, tmp_path, monkeypatch):
+    route = files.FileRoute(case, quick=True, web=FakeWeb())
+    if not route._seven():
+        pytest.skip("needs 7-Zip")
+    broken = b"\x28\xb5\x2f\xfd\x04\x68" + (5_000 << 3 | 5).to_bytes(3, "little") + b"\xa5" * 5_000
+    (tmp_path / "tool.exe").write_bytes(b"MZ" + b"\0" * 300_000 + (broken + b"\0" * 8) * 9)
+    route.follow(tmp_path / "tool.exe")
+    route.vouched[1] = "winget"
+    route.close()
+    assert not any("piece" in gap.text for gap in case.gaps)
+
+
+def test_a_content_that_capa_had_no_time_to_read_is_said(case, tmp_path, monkeypatch):
+    route = files.FileRoute(case, web=FakeWeb())
+    route.items = [
+        Item(1, "setup.exe", "windows_program", 50_000_000, "a", str(tmp_path / "a")),
+        Item(2, "inner.exe", "windows_program", 5_000_000, "b", str(tmp_path / "b"), parent=1, depth=1),
+    ]
+    asked = []
+    monkeypatch.setattr(route, "_tool", lambda id, step: "C:/capa.exe")
+    monkeypatch.setattr(
+        files, "run", lambda command, seconds, **k: asked.append(seconds) or runner.Ran(-1, late=True)
+    )
+    route._capa(case.plan("capa", "read", "?", "capa"))
+    route.close()
+    assert asked == [files.CONTENT]  # what an installer carries does not hold the person for seven minutes
+    assert any("inner.exe" in gap.text and gap.unread for gap in case.gaps)
