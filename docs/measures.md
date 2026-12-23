@@ -234,6 +234,8 @@ All on 23 December 2026, on the files of the week described above. The honest pr
 | Called malicious by two sandboxes or more | The same | 17 of the 49 malware, none of the 26 honest programs |
 | Called malicious by one sandbox only | The same | 17 of the 49 malware, 1 of the 26 honest programs: it is told, and does not weigh |
 
+**A lock opened, on one real program only.** A loader of 64 MB locked with VMProtect, checked on 23 December 2026: five places out of five came back in three seconds. 62 functions out of 3,384 stay in the language of VMProtect, and 1,768 calls to Windows have lost their names. capa did not finish reading the 2 MB that remain in two and a half minutes. One program is not a rate of success: I only know that the way works, on the layouts that my tests rebuild.
+
 **What sandboxes do not say.** They show some activity for nearly every program, honest or not, so "it starts other programs" proves nothing. And 15 of the 49 malware were called malicious by none of them.
 
 **Not measured yet**: the answers of 0.5.0 as a whole on new malware. This is done every week on computers of GitHub, with the published version.

@@ -15,7 +15,6 @@ import re
 import sys
 import sysconfig
 import textwrap
-import time
 import unicodedata
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -30,8 +29,6 @@ from . import sites
 from .case import FAILED, NOTE, PROOF, SERIOUS, Case, Finding, Step, home, tidy, write
 
 if TYPE_CHECKING:
-    from whatwillrun.fetch import Fetcher
-
     from .unpack import Item
 
 ORDER = ("nothing_found", "check", "stop")
@@ -46,11 +43,6 @@ ADDRESS = 7_000  # GitHub refuses a longer one
 OFTEN = 3  # different things that taught the same lesson, before it is worth a ticket
 WORDINGS = 8  # other ways to say one lesson, which help to recognise the next one
 MEMORY = 5_000  # checks that are remembered
-# The reports that people chose to publish, read by a person before they are there. The whole list is downloaded, then
-# searched on this computer: the site never learns what is being checked.
-KNOWN = "https://21a.fr/whatwillrun/known.json"
-PUBLISHED = "https://21a.fr/whatwillrun/r/"
-FRESH = 6 * 3600  # seconds
 
 
 def folder() -> Path:
@@ -112,39 +104,14 @@ def _add(told: dict[str, Any]) -> None:
         output.write(json.dumps(told, ensure_ascii=False) + "\n")
 
 
-def shared(web: Fetcher | None) -> list[dict[str, str]] | None:
-    """The published reports, one line for each: what it is about, the answer, the day. None: the list did not answer."""
-    place = home() / "lists" / "known.json"
-    if web and (not place.is_file() or time.time() - place.stat().st_mtime > FRESH):
-        page = web.get(KNOWN)
-        if not page.error and page.complete and page.data[:1] == b"{":
-            place.parent.mkdir(parents=True, exist_ok=True)
-            place.write_bytes(page.data)
-    try:
-        rows = json.loads(place.read_text("utf-8"))["reports"]
-        return [
-            {"about": str(about), "answer": str(answer), "when": str(when)[:10], "id": str(id)}
-            for about, answer, when, id, *_ in rows
-            if answer in ORDER and re.fullmatch(r"[0-9a-f]{16}", str(id))
-        ]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-
-
-def about(key: str) -> str:
-    """What a published report is about, in 16 letters that do not give its name away."""
-    return hashlib.sha256(key.encode("utf-8", "replace")).hexdigest()[:16] if key else ""
-
-
-def recall(case: Case, items: Iterable[Item] = (), key: str = "", web: Fetcher | None = None) -> None:
-    """Two steps of the route: was it already checked, here or by others, and does it look like something learned here?"""
+def recall(case: Case, items: Iterable[Item] = (), key: str = "") -> None:
+    """Two steps of the route: was it already checked here, and does it look like something learned here?"""
     say = case.say
     case.same = key or same(case)
-    step = case.plan("before", "known", say("Has somebody already checked it with whatwillrun?", "Quelqu'un l'a-t-il déjà vérifié avec whatwillrun ?"),
-                     say("Your checks on this PC, and the reports published on 21a.fr", "Vos vérifications sur ce PC, et les rapports publiés sur 21a.fr"))  # fmt: skip
+    step = case.plan("before", "known", say("Did you already check it?", "L'avez-vous déjà vérifié ?"),
+                     say("Your checks on this PC", "Vos vérifications sur ce PC"))  # fmt: skip
     with case.working(step):
         _recall(case, step)
-        _others(case, step, shared(web))
     known = rules()
     if known:
         step = case.plan("learned", "known", say("Does it look like what earlier checks taught?", "Ressemble-t-il à ce que d'autres vérifications ont appris ?"),
@@ -162,24 +129,22 @@ def _recall(case: Case, step: Step) -> None:
             told for told in earlier if told.get("name") == clean(case.name) and told.get("kind") == case.kind
         ]
         step.result = say(
-            f"You: no, in {len(earlier)} earlier check(s) on this PC",
-            f"Vous : non, en {len(earlier)} vérification(s) déjà faite(s) sur ce PC",
+            f"no, in {len(earlier)} earlier check(s) on this PC",
+            f"non, en {len(earlier)} vérification(s) déjà faite(s) sur ce PC",
         )
         if not earlier:
             step.result = say(
-                "You: not yet, this is your first check on this PC",
-                "Vous : pas encore, c'est votre première vérification sur ce PC",
+                "not yet, this is your first check on this PC",
+                "pas encore, c'est votre première vérification sur ce PC",
             )
         if named and case.kind not in ("url", "command"):
-            step.result = say(f"You: another file of the same name, on {_day(case, named[-1])}. It is not the same content",
-                              f"Vous : un autre fichier du même nom, le {_day(case, named[-1])}. Ce n'est pas le même contenu")  # fmt: skip
+            step.result = say(f"another file of the same name, on {_day(case, named[-1])}. It is not the same content",
+                              f"un autre fichier du même nom, le {_day(case, named[-1])}. Ce n'est pas le même contenu")  # fmt: skip
         return
     last = twins[-1]
     answer = last.get("corrected") or last["answer"]
     shown = {"stop": "STOP", "check": say("CHECK FIRST", "À VÉRIFIER"), "nothing_found": say("NOTHING FOUND", "RIEN TROUVÉ")}[answer]  # fmt: skip
-    step.result = say(
-        f"You: yes, on {_day(case, last)}, {shown}", f"Vous : oui, le {_day(case, last)}, {shown}"
-    )
+    step.result = say(f"yes, on {_day(case, last)}, {shown}", f"oui, le {_day(case, last)}, {shown}")
     if last.get("corrected"):
         step.result += say(", corrected by hand", ", corrigé à la main")
     if answer != "stop":
@@ -190,28 +155,6 @@ def _recall(case: Case, step: Step) -> None:
     exact = key.startswith(("sha256:", "text:"))
     case.find(PROOF if exact else SERIOUS, "memory", say(f"Already judged STOP here on {_day(case, last)}", f"Déjà jugé STOP ici le {_day(case, last)}")
               + ("" if exact else say(", its content may have changed", ", son contenu a pu changer")), step)  # fmt: skip
-
-
-def _others(case: Case, step: Step, known: list[dict[str, str]] | None) -> None:
-    """What other people published. A good answer never counts, because anybody can publish one."""
-    say, own = case.say, about(case.same)
-    if known is None:
-        step.result += say(". Others: the list of published reports did not answer", ". Les autres : la liste des rapports publiés n'a pas répondu")  # fmt: skip
-        return
-    met = [one for one in known if own and one["about"] == own]
-    if not met:
-        step.result += say(". Others: nobody has published a report about it", ". Les autres : personne n'a publié de rapport dessus")  # fmt: skip
-        return
-    last = max(met, key=lambda one: (ORDER.index(one["answer"]), one["when"]))
-    shown = say(*_ANSWERS[last["answer"]])
-    step.link = f"{PUBLISHED}{last['id']}/"
-    step.result += say(f". Others: a report published on {_day(case, last)}, {shown}", f". Les autres : un rapport publié le {_day(case, last)}, {shown}")  # fmt: skip
-    if last["answer"] == "stop":
-        case.find(SERIOUS, "memory", say(f"A report published on {_day(case, last)} says STOP for this very thing", f"Un rapport publié le {_day(case, last)} dit STOP pour cette même chose"), step)  # fmt: skip
-    else:
-        step.result += say(
-            ". I check everything again, without relying on it", ". Je revérifie tout, sans m'y fier"
-        )
 
 
 def _day(case: Case, told: dict[str, Any]) -> str:
@@ -580,7 +523,7 @@ _OFFER = (
     "Le ticket est déjà écrit, sans votre nom ni vos dossiers. Vous le relisez sur GitHub, où il sera public, et vous appuyez sur Create. "
     "Une fois corrigé, tout le monde en profite.",
 )
-_ANSWERS = {"stop": ("STOP", "STOP"), "check": ("CHECK FIRST", "À VÉRIFIER"), "nothing_found": ("NOTHING FOUND", "RIEN TROUVÉ")}  # fmt: skip
+ANSWERS = {"stop": ("STOP", "STOP"), "check": ("CHECK FIRST", "À VÉRIFIER"), "nothing_found": ("NOTHING FOUND", "RIEN TROUVÉ")}  # fmt: skip
 
 
 def offer(case: Case) -> dict[str, Any] | None:
@@ -659,7 +602,7 @@ def share(number: int, named: bool = False, sentence: str = "") -> tuple[str, st
 
 
 def _named(answer: str, french: bool) -> str:
-    return _ANSWERS[answer][french] if answer in _ANSWERS else ""
+    return ANSWERS[answer][french] if answer in ANSWERS else ""
 
 
 def _page(number: int) -> Path:

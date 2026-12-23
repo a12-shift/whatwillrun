@@ -1,33 +1,24 @@
-"""A report that somebody chooses to publish: cleaned, shown to them whole, then sent by them, from their browser.
+"""A report that somebody chooses to share: cleaned, shown to them whole, then posted by them, where they want.
 
-Nothing is sent from here. The page that is prepared holds a link to GitHub, already filled in, where the person reads
-it again and presses Create. A person then reads it before it goes on the site: nothing is published by a machine.
+Nothing is sent from here, and there is no site that collects these reports: whoever shares one is its author, on their
+own account, and can remove it. The page that is prepared holds a text to copy and the address where to paste it.
 """
 
 from __future__ import annotations
 
-import base64
-import binascii
 import html
-import json
 import re
-import zlib
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
-from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from whatwillrun import __version__
 
 from . import learning, sites
-from .case import CONTEXT, NOTE, PROOF, SERIOUS, STAGES, Case, Finding, Gap, Step, Verdict, write
+from .case import NOTE, Case, Finding, Gap, Step, Verdict, write
 
-ISSUE = "https://github.com/a12-shift/whatwillrun-reports/issues/new"
-LONGEST = 6_800  # characters of an address: GitHub answers an error a little after
-MOST = 400_000  # bytes of a report once it is unfolded: whoever sends one could send anything
+GIST = "https://gist.github.com/"
 _STATES = ("done", "skipped", "failed", "unable")
-_TONES = ("good", "plain", "odd", "bad")
-_ANSWERS = ("stop", "check", "nothing_found")
 # The steps that speak of this computer and of this person, and not of the thing.
 _PRIVATE = ("came", "antivirus", "guard", "before", "learned", "filescan")
 # What these services answer belongs to them: the report only leads to their page.
@@ -35,7 +26,7 @@ _THEIRS = ("virustotal", "engines", "linked", "observed")
 _PAPER = ("ole", "ooxml", "rtf", "pdf", "onenote", "mail", "image", "video", "sound", "text", "database")
 
 
-# The pages of the sources, whole. A ticket may lead nowhere else: not to a file of GitHub, nor to a page kept by archive.org.
+# The pages of the sources, whole. A shared report may lead nowhere else: not to a file of GitHub, nor to a page kept by archive.org.
 _PAGE = re.compile(
     r"https://(www\.virustotal\.com/gui/(file|url|domain)/[\w.-]{1,100}(/behavior)?|bazaar\.abuse\.ch/sample/[0-9a-f]{64}/?|urlscan\.io/result/[\w-]{36}/?"
     r"|(www\.)?filescan\.io/[\w/-]{1,120}|osv\.dev/(vulnerability/[\w-]{1,60}|list\?[\w=&-]{1,120})|www\.npmjs\.com/package/[\w@/.-]{1,120}"
@@ -83,10 +74,7 @@ def cleaned(case: Case, named: bool = True) -> Case:
     if case.kind == "url":
         name = urlsplit(case.target).hostname or case.name
     out = Case(Path(), "", case.kind, case.lang, clean(name, 120), started=_day(case.started), finished=_day(case.started))  # fmt: skip
-    out.same, theirs = (
-        learning.about(case.same),
-        say("The answer is on its page", "La réponse est sur sa page"),
-    )
+    theirs = say("The answer is on its page", "La réponse est sur sa page")
     for step in case.steps:
         if step.id in _PRIVATE or step.state not in _STATES:
             continue
@@ -124,176 +112,93 @@ def _day(when: float) -> float:
     return datetime.fromtimestamp(when).replace(hour=12, minute=0, second=0, microsecond=0).timestamp()
 
 
-# Folded in a text, and unfolded with distrust
+# As a text, for GitHub, a forum or a message
 
 
-def pack(case: Case) -> dict[str, Any]:
-    verdict = case.verdict or Verdict("check")
-    return {
-        "schema": 1, "version": __version__, "lang": case.lang, "kind": case.kind, "name": case.name, "about": case.same,
-        "day": f"{datetime.fromtimestamp(case.started):%Y-%m-%d}", "verdict": [verdict.answer, verdict.reason, verdict.advice, verdict.kind],
-        "steps": [[one.id, one.stage, one.title, one.by, one.state, one.tone, one.result, one.link] for one in case.steps],
-        "findings": [[one.weight, one.family, one.text, one.step, one.item, one.explained, one.nature, int(one.words), one.kind] for one in case.findings],
-        "gaps": [[one.text, one.step, one.item, one.explained, int(one.unread)] for one in case.gaps],
-        "files": [[one["name"], one["kind"], one["size"], one["sha256"], one["depth"], int(bool(one["vouched"]))] for one in case.items],
-        "happens": [[one["text"], one["how"], one["by"]] for one in case.happens],
-    }  # fmt: skip
+_MARKS = re.compile(r"([\\`*_{}\[\]<>()#+!|~-])")
 
 
-def unpack(told: Any) -> Case:
-    """A report that somebody sent. Every value is checked, because anybody can write one by hand."""
-    try:
-        return _unpack(told)
-    except (KeyError, TypeError, OverflowError, OSError, RecursionError) as error:
-        raise ValueError(f"a value of this report is impossible ({type(error).__name__})") from error
+def _plain(text: str) -> str:
+    """Words that come from a stranger: no picture, no tag, nobody called by their name, no address that can be pressed."""
+    text = re.sub(r"(?i)\bhttp(s?)://([^\s/]+)", lambda one: f"hxxp{one[1]}://{one[2].replace('.', '[.]')}", " ".join(text.split()))  # fmt: skip
+    return _MARKS.sub(r"\\\1", text).replace("@", "(at)")
 
 
-def _unpack(told: Any) -> Case:
+def markdown(public: Case) -> str:
+    """The same report as the page, in the way that GitHub writes. `public`: what `cleaned` gives."""
+    told, say = public.as_dict(), public.say
+    colon, verdict, own = say(": ", " : "), public.verdict or Verdict("check"), told["malware"]
+    answer = say(*learning.ANSWERS[verdict.answer])
+    main = public.items[0] if public.items else {}
+    out = [f"# {answer}{colon}{_plain(public.name)}", "", _plain(verdict.reason), ""]
+    out += [f"**{_plain(verdict.advice)}**", ""] if verdict.advice else []
+    out += [f"- SHA-256{colon}`{main['sha256']}`"] if main.get("sha256") else []
+    out += [f"- {say('Checked on', 'Vérifié le')} {datetime.fromtimestamp(public.started):{say('%Y-%m-%d', '%d/%m/%Y')}}, "
+            f"[whatwillrun {__version__}](https://github.com/a12-shift/whatwillrun)", ""]  # fmt: skip
 
-    def text(value: Any, most: int = 600) -> str:
-        if not isinstance(value, str) or len(value) > most:
-            raise ValueError("a text of this report is missing or too long")
-        return "".join(one for one in value if one.isprintable())
+    def part(title: str, rows: list[str]) -> None:
+        if rows:
+            out.extend([f"## {title}", "", *rows, ""])
 
-    def among(value: Any, allowed: Any) -> str:
-        if value not in allowed:
-            raise ValueError(f"unknown value in this report: {str(value)[:40]}")
-        return str(value)
-
-    from .behaviour import HARMS
-    from .nature import EFFECTS
-    from .rules import _KINDS
-
-    if not isinstance(told, dict) or told.get("schema") != 1:
-        raise ValueError("this is not a report of whatwillrun")
-    if any(len(told[name]) > 400 for name in ("steps", "findings", "gaps", "files", "happens")):
-        raise ValueError("this report is too long")
-    if any(not isinstance(one[2], int) or not 0 <= one[2] < 2**45 for one in told["files"]):
-        raise ValueError("the size of a file is impossible")
-    noon = datetime.strptime(text(told["day"], 10), "%Y-%m-%d").replace(hour=12)
-    if noon.year < 2026:
-        raise ValueError("this report is older than this tool")
-    case = Case(Path(), "", among(told["kind"], ("url", "command", "package", "repository", "hash", *_KINDS)), among(told["lang"], ("en", "fr")),
-                text(told["name"], 200), started=noon.timestamp(), finished=noon.timestamp())  # fmt: skip
-    if noon.replace(tzinfo=UTC).timestamp() > datetime.now(UTC).timestamp() + 2 * 86_400:
-        raise ValueError("this report comes from the future")
-    case.same = (
-        among(told["about"], (told["about"],)) if re.fullmatch(r"[0-9a-f]{16}|", str(told["about"])) else ""
-    )
-    for id, stage, title, by, state, tone, result, link in told["steps"]:
-        page = link if isinstance(link, str) and _PAGE.fullmatch(link) else ""
-        case.steps.append(Step(text(id, 40), among(stage, STAGES), text(title), text(by), "", among(state, _STATES), text(result), among(tone, _TONES), page))  # fmt: skip
-    for weight, family, said, step, item, explained, effect, words, kind in told["findings"]:
-        case.findings.append(Finding(among(weight, (PROOF, SERIOUS, NOTE)), text(family, 40), text(said), text(step, 40), text(item), "", text(explained),
-                                     among(effect, ("", *EFFECTS)), bool(words), among(kind, ("", *HARMS))))  # fmt: skip
-    case.gaps = [Gap(text(said), text(step, 40), text(item), text(explained), bool(unread)) for said, step, item, explained, unread in told["gaps"]]  # fmt: skip
-    case.items = [{"number": number, "name": text(name), "kind": among(kind, (*_KINDS, "folder", "command", "program", "archive", "url")), "size": int(size), "sha256": among(sha256, (sha256,)) if re.fullmatch(r"[0-9a-f]{64}|", str(sha256)) else "",
-                   "depth": int(depth), "parent": 0, "disguises": [], "notes": {}, "vouched": "yes" if vouched else ""}
-                  for number, (name, kind, size, sha256, depth, vouched) in enumerate(told["files"], 1)]  # fmt: skip
-    case.happens = [{"text": text(said), "how": text(how), "by": among(by, ("claude", "code"))} for said, how, by in told["happens"]]  # fmt: skip
-    answer, reason, advice, kind = told["verdict"]
-    case.verdict = Verdict(
-        among(answer, _ANSWERS), text(reason), "claude", text(advice), among(kind, ("", *HARMS))
-    )
-    return case
+    if own:
+        said = f"{own['said'][0].upper()}{own['said'][1:]}."
+        part(say("Is it malware?", "Est-ce un malware ?"), [_plain(said), "", *(f"- {_plain(one['text'])}" + (f" ({_plain(one['by'])})" if one["by"] else "") for one in own["for"])])  # fmt: skip
+    part(say("What will happen", "Ce qui va se passer"), [f"- {_plain(one['text'])} ({_plain(one['how'])})" for one in told["happens"]])  # fmt: skip
+    part(say("What nobody could see", "Ce que personne n'a pu voir"), [f"- {_plain(one.text)}" for one in public.gaps[:12]])  # fmt: skip
+    rows = [f"| {_plain(one.title)} | {_plain(one.result)} | {f'[{_plain(one.by)}]({one.link})' if one.link else _plain(one.by)} |"
+            for one in public.steps if one.state in ("done", "unable") and one.result]  # fmt: skip
+    part(say("The route", "La route"), [say("| Question | Answer | Source |", "| Question | Réponse | Source |"), "|---|---|---|", *rows] if rows else [])  # fmt: skip
+    out += ["---", "", say("This report speaks of one precise content, on the day of the check, and says what was read in it. It judges neither its author nor another version.",
+                           "Ce rapport parle d'un contenu précis, au jour de la vérification, et dit ce qui y a été lu. Il ne juge ni son auteur, ni une autre version."), ""]  # fmt: skip
+    return "\n".join(out)
 
 
-def fold(told: dict[str, Any]) -> str:
-    raw = json.dumps(told, ensure_ascii=False, separators=(",", ":")).encode()
-    return base64.urlsafe_b64encode(zlib.compress(raw, 9)).decode().rstrip("=")
+# What the person reads, then shares
 
 
-def unfold(text: str) -> dict[str, Any]:
-    """The report written in a ticket. What a stranger folded can become huge: it is stopped before that."""
-    _, opened, rest = text.partition("```whatwillrun")
-    body, closed, _ = rest.partition("```")
-    if not opened or not closed:
-        raise ValueError("there is no report in this ticket")
-    body = re.sub(r"\s", "", body)
-    if not re.fullmatch(r"[\w-]+", body, re.ASCII):
-        raise ValueError("this report is damaged (letters)")
-    try:
-        opener = zlib.decompressobj()
-        raw = opener.decompress(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)), MOST)
-        if opener.unconsumed_tail:
-            raise ValueError("this report is too long")
-        told = json.loads(raw)
-    except (binascii.Error, zlib.error, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
-        raise ValueError(f"this report is damaged ({type(error).__name__})") from error
-    if not isinstance(told, dict):
-        raise ValueError("this is not a report of whatwillrun")
-    return told
-
-
-# What the person reads, then sends
-
-
-def _shorter(told: dict[str, Any]) -> list[dict[str, Any]]:
-    """The same report, each time a little shorter: the notes, then the small files, then the steps that found nothing."""
-    first = told
-    second = first | {"files": first["files"][:12], "findings": [one for one in first["findings"] if one[0] != NOTE or one[1] == CONTEXT]}  # fmt: skip
-    third = second | {
-        "files": first["files"][:4],
-        "steps": [one for one in first["steps"] if one[4] != "skipped"],
-    }
-    fourth = third | {
-        "steps": [[*one[:6], one[6][:140], one[7]] for one in third["steps"]],
-        "gaps": first["gaps"][:8],
-    }
-    fifth = fourth | {"steps": [one for one in fourth["steps"] if one[5] != "plain" or one[3] == "Claude"], "findings": fourth["findings"][:12]}  # fmt: skip
-    return [first, second, third, fourth, fifth]
-
-
-def address(public: Case) -> str:
-    """The page of GitHub, already filled in. Empty when even the shortest form is too long for an address."""
-    say, verdict = public.say, public.verdict
-    assert verdict
-    shown = {"stop": "STOP", "check": say("CHECK FIRST", "A VERIFIER"), "nothing_found": say("NOTHING FOUND", "RIEN TROUVE")}[verdict.answer]  # fmt: skip
-    title = f"{shown}: {public.name}"[:100]
-    for told in _shorter(pack(public)):
-        body = f"{shown}: {public.name}\nwhatwillrun {__version__}\n\n```whatwillrun\n{fold(told)}\n```"
-        link = f"{ISSUE}?{urlencode({'title': title, 'body': body})}"
-        if len(link) <= LONGEST:
-            return link
-    return ""
+_COPY = """document.getElementById('copy').onclick = e => { const t = document.getElementById('text'); t.select(); if (document.execCommand('copy')) e.target.textContent = e.target.dataset.done }"""
 
 
 def prepare(case: Case, named: bool = True) -> Path | None:
-    """Write the page that shows the whole public report, with the link that sends it. None when it must stay here."""
+    """Write the public version: a page to send, a text to post, and the page that shows them. None when it must stay here."""
     if refused(case):
         return None
     from .report import page
 
     public = cleaned(case, named)
-    say, link = public.say, address(public)
-    write(case.folder / "public.json", json.dumps(pack(public), ensure_ascii=False, indent=1))
-    send = (f'<p><a class="go" href="{html.escape(link)}" rel="noreferrer noopener">{say("Send it on GitHub", "L’envoyer sur GitHub")}</a></p>' if link else
-            f'<p>{say("It is too long for an address: attach the file public.json, beside this page, to a new ticket.", "Il est trop long pour une adresse : joignez le fichier public.json, à côté de cette page, à un nouveau ticket.")} github.com/a12-shift/whatwillrun-reports</p>')  # fmt: skip
+    say, text = public.say, markdown(public)
+    write(case.folder / "shared.html", page(public, {"foot": foot(public)}))
+    write(case.folder / "shared.md", text)
     first = (
-        f'<div class="say"><p><b>{say("This is all that would be public.", "Voici tout ce qui serait public.")}</b> '
-        f'{say("Your name, your folders and what this PC has are not in it. Read it before you send it: a ticket of GitHub is public as soon as it is created, under the name of your GitHub account.", "Votre nom, vos dossiers et ce que contient ce PC n’y sont pas. Relisez-le avant de l’envoyer : un ticket GitHub est public dès sa création, sous le nom de votre compte GitHub.")}</p>'
-        f'<p>{say("A person then reads it before it goes on 21a.fr, where it helps the next ones who meet the same thing.", "Une personne le relit ensuite avant de le mettre sur 21a.fr, où il sert aux prochains qui tombent sur la même chose.")}</p>{send}</div>'
+        f'<section class="say"><h2>{say("Share this report", "Partager ce rapport")}</h2>'
+        f'<p>{say("Below is all that others would see. Your name, your folders and what this PC has are not in it. Read it first.", "Voici, plus bas, tout ce que les autres verraient. Votre nom, vos dossiers et ce que contient ce PC n’y sont pas. Relisez-le d’abord.")}</p>'
+        f'<ul class="ways"><li><b>{say("To one person", "À une personne")}</b> {say("Send them the file shared.html, beside this page. It opens without internet.", "Envoyez-lui le fichier shared.html, à côté de cette page. Il s’ouvre sans internet.")}</li>'
+        f'<li><b>{say("To everybody", "À tout le monde")}</b> {say("Copy the text, then paste it in a Gist of your own GitHub account, a forum or a message. It is yours: you publish it, and you can remove it.", "Copiez le texte, puis collez-le dans un Gist de votre compte GitHub, un forum ou un message. Il est à vous : c’est vous qui le publiez, et vous pouvez le retirer.")}</li></ul>'
+        f'<textarea id="text" readonly rows="6" aria-label="{say("Text of the report", "Texte du rapport")}">{html.escape(text)}</textarea>'
+        f'<p class="ways"><button class="go" id="copy" type="button" data-done="{say("Copied", "Copié")}">{say("Copy the text", "Copier le texte")}</button> '
+        f'<a class="go other" href="{GIST}" rel="noreferrer noopener" target="_blank">{say("Open a new Gist", "Ouvrir un nouveau Gist")}</a></p>'
+        f'<p class="small">{say("A secret Gist is not private: anybody who has its address can read it.", "Un Gist « secret » n’est pas privé : toute personne qui a son adresse peut le lire.")}</p></section>'
     )  # fmt: skip
     place = case.folder / "publish.html"
-    write(place, page(public, {"first": first, "foot": foot(public)}))
+    write(place, page(public, {"first": first, "foot": foot(public), "script": _COPY}))
     return place
 
 
 def foot(public: Case) -> str:
-    """What a published report says of itself. It speaks of a file, never of the person who made it."""
+    """What a shared report says of itself. It speaks of a file, never of the person who made it."""
     say = public.say
     return (
         f'<p>{say("This report speaks of one precise content, on the day of the check, and says what was read in it. It judges neither its author nor another version.", "Ce rapport parle d’un contenu précis, au jour de la vérification, et dit ce qui y a été lu. Il ne juge ni son auteur, ni une autre version.")}</p>'
-        f'<p>{say("Something is wrong in it?", "Une erreur dedans ?")} <a href="https://github.com/a12-shift/whatwillrun-reports/issues">{say("Ask for a correction or its removal", "Demander une correction ou son retrait")}</a></p>'
+        f'<p>{say("Written by the person who shares it, with", "Écrit par la personne qui le partage, avec")} <a href="https://github.com/a12-shift/whatwillrun">whatwillrun</a>.</p>'
     )  # fmt: skip
 
 
 def told(case: Case, named: bool = True) -> str:
-    """For Claude, who says it to the person: what would be public, and what stays here."""
+    """For Claude, who says it to the person: what others would see, and what stays here."""
     public = cleaned(case, named)
     say = public.say
     return "\n".join([
-        say("What would be public:", "Ce qui serait public :"),
+        say("What others would see:", "Ce que les autres verraient :"),
         f"  {public.name}" + (f", SHA-256 {public.items[0]['sha256']}" if public.items and public.items[0]["sha256"] else ""),
         say(f"  the answer, {len(public.steps)} step(s), {len(public.findings)} finding(s), {len(public.items)} name(s) of files",
             f"  la réponse, {len(public.steps)} étape(s), {len(public.findings)} constat(s), {len(public.items)} nom(s) de fichiers"),

@@ -202,7 +202,7 @@ test('a lesson that is worth a ticket has its button, and nothing is opened befo
   await ui.unmount()
 })
 
-test('any check says whether it is malware, what will happen, and can be published after a press', async ($, on) => {
+test('any check says whether it is malware, what will happen, and can be shared after a press', async ($, on) => {
   const clock = mock.clock(on)
   const ran: string[][] = []
   const told: Check = {
@@ -211,6 +211,7 @@ test('any check says whether it is malware, what will happen, and can be publish
     malware: { state: 'found', said: 'oui : un voleur de mots de passe', risk: '', why: 'Regarde les secrets de Chrome', for: [] },
     happens: [{ text: 'Il envoie vos cookies à un inconnu', how: 'app.js ligne 12', by: 'claude' }],
     publish: 'C:/cases/one/publish.html',
+    further: 'C:/cases/one/further.html',
   }
   engine(on, { now: told, size: 1 })
   on('session.machine', () => ({ value: { sysname: 'Windows_NT' } }))
@@ -227,7 +228,9 @@ test('any check says whether it is malware, what will happen, and can be publish
   expect(ran.length).toBe(0)
   await ui.press({ key: 'publish' })
   await clock.advance(10)
-  expect(ran).toEqual([['explorer.exe', 'C:\\cases\\one\\publish.html']])
+  await ui.press({ key: 'further' })
+  await clock.advance(10)
+  expect(ran).toEqual([['explorer.exe', 'C:\\cases\\one\\publish.html'], ['explorer.exe', 'C:\\cases\\one\\further.html']])
   await ui.unmount()
 })
 

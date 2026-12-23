@@ -26,7 +26,8 @@ check.py reverse FILE "word" ...                    the code of the program that
 check.py explain N "why it is normal here"          after reading the place of the finding number N
 check.py words N "why they are there"               the finding N is only words: another label, the same answer
 check.py verdict ANSWER "reason" "what to do"       close the check. STOP needs a harm that a finding shows
-check.py publish [--no-name] [--open]               the public version of this report. --open shows it to the person, who sends it
+check.py publish [--no-name] [--open]               the version of this report that can be shared. --open shows it to the person, who posts it
+check.py further [--open]                           a part stays closed: what can still be done elsewhere, and what it costs
 check.py show                                       the state of the check, as JSON
 check.py learn [--sample FILE] < rule               keep a YARA rule that recognises what this check taught
 check.py wrong ANSWER "why"                         the person says what the answer should have been
@@ -63,6 +64,7 @@ from route import (  # noqa: E402
     behaviour,
     commands,
     files,
+    further,
     learning,
     links,
     nature,
@@ -111,6 +113,7 @@ def main() -> int:
             "same",
             "share",
             "publish",
+            "further",
             "forget",
             "tools",
             "connect",
@@ -133,7 +136,7 @@ def main() -> int:
         "--nature", choices=("licence", "accounts", "connection", "driver", "identity", "game")
     )
     parser.add_argument("--type", choices=tuple(behaviour.HARMS), default="", help="the harm that it does")
-    parser.add_argument("--no-name", action="store_true", help="publish without the name of what was checked")
+    parser.add_argument("--no-name", action="store_true", help="share without the name of what was checked")
     parser.add_argument("--link", default="")
     parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
     parser.add_argument("--name", action="store_true", help="say in the ticket what was checked")
@@ -385,18 +388,20 @@ def _verdict(options: argparse.Namespace) -> int:
             'The report does not say in your words what will happen to the person: check.py happens "sentence" "how you know it"'
         )
     noted = learning.remember(case)
-    try:
-        ready = publish.prepare(case)
-    except Exception as error:  # a page that nobody asked for must not break the answer
-        ready = None
+    ready: dict[str, Path | None] = {}
+    for name, work in (("further", further.prepare), ("publish", publish.prepare)):
+        try:
+            (case.folder / f"{name}.html").unlink(missing_ok=True)  # the one of an earlier answer
+            ready[name] = work(case)
+        except Exception as error:  # a page that nobody asked for must not break the answer
+            print(f"The page {name}.html could not be written ({type(error).__name__}).", file=sys.stderr)
+    if any(ready.values()):
+        case.save()  # for the buttons of the panel
+    if ready.get("further"):
+        print("A part of it stays closed. Ask the person, once, whether they want to go further: check.py further says how and at what cost.")  # fmt: skip
+    if ready.get("publish"):
         print(
-            f"The public version of this report could not be written ({type(error).__name__}).",
-            file=sys.stderr,
-        )
-    if ready:
-        case.save()  # for the button of the panel
-        print(
-            "This report can be published, if the person wants it: check.py publish shows what would be public."
+            "The person can post this report on their own account, if they want it: check.py publish shows what others would see."
         )
     if noted:
         print(f"Lessons noted on this computer: {', '.join(map(str, noted))} (check.py lessons)")
@@ -490,19 +495,37 @@ def _share(options: argparse.Namespace) -> int:
 
 
 def _publish(options: argparse.Namespace) -> int:
-    """Nothing leaves this computer from here: the person reads the page, then sends it from their own browser."""
+    """Nothing leaves this computer from here: the person reads the page, then posts it themselves, where they want."""
     case = _case(options)
     why = publish.refused(case)
     if why:
-        print(f"This report cannot be published: {why}", file=sys.stderr)
+        print(f"This report cannot be shared: {why}", file=sys.stderr)
         return 3
     place = publish.prepare(case, named=not options.no_name)
     assert place
     print(publish.told(case, named=not options.no_name))
     if options.open and _browse(place):
-        print("\nThe page is open in their browser. Nothing is public before they press the button there, then Create on GitHub.")  # fmt: skip
+        print(
+            "\nThe page is open in their browser. Nothing is public before they paste it somewhere themselves."
+        )
     else:
-        print(f"\nNothing is public. The page to read and to send: {place}")
+        print(f"\nNothing is public. The page to read: {place}")
+    return 0
+
+
+def _further(options: argparse.Namespace) -> int:
+    """The person reads what it costs, then goes there or not. No file is ever sent from here."""
+    case = _case(options)
+    print(further.told(case))
+    place = further.prepare(case)
+    if not place:
+        print("\nNo page: this is only for a program whose answer is CHECK FIRST, once the check is over.")
+        return 0 if further.subject(case) else 3
+    case.save()
+    if options.open and _browse(place):
+        print("\nThe page is open in their browser.")
+    else:
+        print(f"\nThe page: {place}")
     return 0
 
 

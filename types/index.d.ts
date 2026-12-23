@@ -32,7 +32,9 @@ export type Check = {
   malware?: { state: 'found' | 'signs' | 'unsettled' | 'none'; said: string; risk: string; why: string; for: { text: string; by: string }[] } | null
   /** What will happen if it is run, and how it is known: the words of Claude first. */
   happens?: { text: string; how: string; by: string }[]
-  /** The page that shows the public version of this report. The person sends it, or not. */
+  /** A part of the program stays closed: the page that says what can still be done elsewhere, and what it costs. */
+  further?: string
+  /** The page that shows what others would see of this report. The person posts it themselves, or not. */
   publish?: string
   /** A ticket already written, that the person may send: one lesson is offered once. `page` leads to GitHub. */
   offer?: { title?: string; text?: string; page?: string }

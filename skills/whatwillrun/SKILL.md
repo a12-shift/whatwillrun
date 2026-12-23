@@ -87,7 +87,16 @@ A program that is compressed, locked or without readable text is not the end. In
 3. What others saw when it ran, in their sandboxes: `observed-*.json`, with a personal key of VirusTotal.
 4. An installer: `evidence/setup-*.txt` holds its plan, and the files that it carries are checked one by one.
 
-Some protections turn the code into a language of their own (VMProtect, Themida, Alcatraz). Nobody reads that in minutes. Say that this part was not read and what could be hidden there, give CHECK FIRST, and never present it as clean or as a proof of malware.
+A program locked with VMProtect, up to 3.11, is opened by the route itself, without running it: the step `unlock` says what came out, and the file named `...-unlocked.exe` is read by every other step. Use it with `CHECK reverse`. What stays closed is counted: some functions keep a language of their own, and the calls to Windows may lose their names. Say how much was read and how much was not. Other locks (Themida, Enigma, a newer VMProtect) stay closed here: say that this part was not read and what could be hidden there, give CHECK FIRST, and never present it as clean or as a proof of malware.
+
+### When a part stays closed: go further, if they want to
+
+`verdict` tells you when it applies. Ask the person once, in one sentence, after your answer: "A part of it stays closed. Do you want to go further?" Say the price in the same breath: another computer runs the file, and what is sent there is public for good. No is a perfectly good answer. After a yes:
+
+1. `CHECK further --open` opens the page in their browser: first the search by fingerprint, which sends nothing, then the services. `CHECK further` alone tells you the same thing.
+2. They send the file themselves. You never upload it, never sign in for them, and never offer it for a document, a personal file, or a program that holds their name or their licence.
+3. When they come back with the address of the result, or with the opened program, go on: `CHECK ask elsewhere "What did it do on tria.ge?"`, `CHECK did elsewhere "what was seen, and what was not" --link ADDRESS` with `--weight` and `--type` when it shows a harm, then `CHECK verdict` again. An opened program is a target of its own: `CHECK run` on it.
+4. Nothing bad seen there does not clear it: malware can notice that it is watched, and stay quiet.
 
 ### What the rules did not see
 
@@ -149,7 +158,7 @@ The script remembers each check on this computer: the same thing judged STOP is 
 - After `verdict`, the script may show earlier lessons beside the new one. You never write a sentence twice in the same way, and only you can tell: when one of them is the same trap, whatever the words or the language, `CHECK same N M`. The same tool or the same author is not enough. A lesson that names no sign of a trap, such as "no theft found", goes away with `CHECK forget N`.
 - When a lesson is worth a ticket (a corrected answer, a learned rule, or the same thing met in three different places), the script says so and gives the two commands. Finish your answer first, then offer it in one sentence: what it would change for the next person, that the ticket is already written and public, and that one yes is enough. After a yes, `CHECK share N --open` shows it in their browser, where they press Create. You never press it for them, never offer it twice, and never to somebody who has just been trapped.
 - What a tool that is risky by nature does is not a mistake to learn from: no lesson, no rule and no correction makes those answers softer.
-- `verdict` says when the report can be published on 21a.fr. If no lesson is offered, propose it once, in one sentence at the end: it helps the next person who meets the same thing, everything that would be public is shown first, and no is a perfectly good answer. After a yes, `CHECK publish --open` (`--no-name` hides the name of the file) opens that page in their browser, where they send it themselves. You never send it for them, and never offer it to somebody who has just been trapped.
+- `verdict` says when the report can be shared. If no lesson is offered, propose it once, in one sentence at the end: it helps the next person who meets the same thing. After a yes, `CHECK publish --open` (`--no-name` hides the name of the file) shows them everything that others would see, with a file to send to a friend and a text to paste in a Gist of their own GitHub account. They post it themselves, and it is theirs: no site collects these reports. Never offer it to somebody who has just been trapped.
 - "Improve the skill": follow [references/improving.md](references/improving.md).
 
 ## If they already ran it

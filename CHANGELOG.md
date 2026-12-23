@@ -14,6 +14,9 @@
 
 **Further when a program resists**
 
+- I had written that nobody reads a program locked with VMProtect in a few minutes. That was wrong. Its compression can be undone without running anything, up to version 3.11: on a real loader of 64 MB, the five missing places came back in three seconds, and one of them named a driver that no step had seen before. The report counts what stays closed: here, 62 functions out of 3,384. The way is described by [VMPUnpacker](https://github.com/oureveryday/VMPUnpacker), [VMPStaticUnpacker](https://github.com/YuroGod/VMPStaticUnpacker) and [VMPStatic](https://github.com/notsnakesilent/VMPStatic).
+- When a part stays closed, Claude asks whether you want to go further. A page shows how, and at what cost: first a search by fingerprint, then two services that run the file on a computer made for that, where what you send becomes public. You send it yourself, or not.
+- Detect It Easy sometimes names VMProtect in a program whose code is in clear. That name no longer counts when nothing in the file shows such a lock.
 - When a program shows something serious, or is too long to be read whole, the instructions around the places that matter are read with [capstone](https://www.capstone-engine.org/). `check.py reverse` lets Claude follow any text or function of Windows through a program: two to five seconds for 75 MB.
 - With your own VirusTotal key, the report says what a program did in the sandboxes where others ran it. Nothing is sent: only the fingerprint is asked. On 120 files of the week, two sandboxes agreed against 17 of the 49 malware that they had run, and against none of the 26 honest programs. One sandbox alone is told, and does not weigh.
 - Installers made with Inno Setup are opened, with [innounp](https://github.com/jrathlev/InnoUnpacker-Windows-GUI). They were one honest installer out of six in my measures, and nobody looked inside. Their plan says what they copy, start and leave.
@@ -24,10 +27,9 @@
 
 - The only malware that still got NOTHING FOUND in my measures was a PDF with a button. The sites to which a document or a mail leads are now compared with the lists of dangerous sites, the filters and the registers. A new one, a shortened address or a page that anybody can open, even on the site of Google, gives CHECK FIRST, with the name of the site. None of them is opened. A PDF inside a ZIP gets the same question.
 
-**Publish a report, if you want to**
+**Share a report, if you want to**
 
-- At the end of a check, a button of the panel shows what the public version would hold: no name, no folder, nothing about your PC. You read it, and you send it yourself, as a ticket on GitHub. I read each report before it goes on [21a.fr](https://21a.fr/whatwillrun/rapports/). Documents, mails and personal links cannot be published.
-- "Has it been checked before?" now looks at your own checks and at the published reports. The list is downloaded whole, so nobody learns what you check. A good answer of somebody else never makes yours softer.
+- At the end of a check, a button of the panel shows what others would read: no name, no folder, nothing about your PC. You send the file to a friend, or paste the text in a Gist of your own GitHub account. It is yours, and you can remove it. No site collects these reports. Documents, mails and personal links cannot be shared.
 
 **Harder to fool**
 
@@ -40,7 +42,7 @@ Before its release, this version was read again line by line, only to prove it w
 
 **Also**
 
-- The report has the look of 21a.fr, light or dark.
+- The report is easier to read: bigger text, plain titles, the answer first. Light or dark.
 - A learned rule was refused when the file was too big, even when the rule was right. Files are now read up to 300 MB.
 - The name of a Windows account with a space in it was only half removed from a ticket. Folders outside of the one of the person, shared computers, mail addresses and links made for one person are now removed too.
 

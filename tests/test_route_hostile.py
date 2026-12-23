@@ -1,10 +1,7 @@
 """What somebody hostile would write in a file, a page or a ticket, so that the check misses something or says it wrong."""
 
-import base64
-import json
 import struct
 import time
-import zlib
 
 import pytest
 
@@ -30,7 +27,7 @@ def test_the_page_of_a_source_stays():
     for link in (
         "https://github.com/ip7z/7zip",
         "https://www.virustotal.com/gui/file/aa/behavior",
-        "https://21a.fr",
+        "https://tria.ge/241223-abc123",
     ):
         assert report._safe(link) == link
 
@@ -92,7 +89,8 @@ def published(case, named=True):
     case.find(
         "serious", "macro", "x/Payslip Marie Dupont.pdf starts something", None, "x/Payslip Marie Dupont.pdf"
     )
-    return json.dumps(publish.pack(publish.cleaned(case, named)), ensure_ascii=False)
+    public = publish.cleaned(case, named)
+    return publish.markdown(public) + report.page(public, {"foot": publish.foot(public)})
 
 
 def test_a_document_inside_an_archive_keeps_its_name_private(case):
@@ -102,31 +100,20 @@ def test_a_document_inside_an_archive_keeps_its_name_private(case):
 
 def test_without_the_name_no_name_of_a_file_is_told(case):
     told = published(case, named=False)
-    assert not any(word in told for word in ("Dupont", "Ana", "photos"))
+    assert not any(word in told for word in ("Dupont", "Ana.exe", "photos.zip"))
 
 
-def folded(told):
-    return base64.urlsafe_b64encode(zlib.compress(told if isinstance(told, bytes) else json.dumps(told).encode())).decode()  # fmt: skip
-
-
-def test_a_hostile_ticket_is_refused_in_a_moment(case):
-    good = json.loads(published(case))
-    for told in (good | {"day": "1960-01-01"}, good | {"files": [["a", "zip", 1e400, "", 0, 0]]}, b"[" * 200_000, good | {"files": [["a", "zip", -1, "", 0, 0]]}):  # fmt: skip
-        with pytest.raises(ValueError):
-            publish.unpack(publish.unfold(f"```whatwillrun\n{folded(told)}\n```"))
-    start = time.monotonic()
-    with pytest.raises(ValueError):
-        publish.unfold("```whatwillrun" + " " * 65_000)
-    assert time.monotonic() - start < 1
-
-
-def test_a_ticket_cannot_lead_elsewhere(case):
-    good = json.loads(published(case))
-    for link in ("https://github.com/evil/x/releases/download/v1/setup.exe", "https://web.archive.org/web/2026/https://evil.example/", "https://evil.example/"):  # fmt: skip
-        told = good | {"steps": [["virustotal", "known", "?", "VirusTotal", "done", "good", "ok", link]]}
-        assert publish.unpack(told).steps[0].link == ""
-    page = "https://www.virustotal.com/gui/file/" + "a" * 64
-    assert publish.unpack(good | {"steps": [["virustotal", "known", "?", "VirusTotal", "done", "good", "ok", page]]}).steps[0].link == page  # fmt: skip
+@pytest.mark.parametrize(("page", "kept"), [
+    ("https://github.com/evil/repo/releases/download/1/a.exe", False), ("https://web.archive.org/web/2020/https://evil.example", False),
+    ("https://www.virustotal.com/gui/file/" + "a" * 64, True),
+])  # fmt: skip
+def test_a_shared_report_leads_to_the_pages_of_the_sources_only(case, page, kept):
+    step = case.plan("yara", "known", "?", "YARA Forge")
+    step.state, step.result, step.link = "done", "no", page
+    case.verdict, case.started = Verdict("check", "x", "claude"), time.time()
+    public = publish.cleaned(case)
+    for text in (publish.markdown(public), report.page(public)):
+        assert (page in text) == kept
 
 
 @pytest.mark.parametrize(

@@ -28,12 +28,11 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 | `phishing.army`, `hole.cert.pl`, `cdn.discordapp.com`, `dl.red.flag.domains`, and MetaMask and HaGeZi on `raw.githubusercontent.com` | Lists of dangerous sites |
 | `tranco-list.eu` | The most visited sites |
 | `data.iana.org` | Which register keeps which ending |
-| `21a.fr` | The list of published reports, whole: what you check is compared with it on this computer |
 | `cdn.winget.microsoft.com` | The catalogue of winget |
 | `raw.githubusercontent.com` | Known vulnerable drivers (LOLDrivers), extensions removed by their store |
 | `github.com` and the other addresses of [tools.json](tools.json) | The analysis tools, after a yes |
-| `github.com` | The text of a ticket or of a report that somebody chooses to publish, in their browser, after their yes or their press on the button. They read it there and send it themselves |
+| `github.com` | The text of a ticket that somebody chooses to publish, in their browser, after their yes or their press on the button. They read it there and send it themselves |
 
 ## Only shown as links
 
-`www.npmjs.com`, `chromewebstore.google.com`, `osv.dev`, `auth.abuse.ch`, `annuaire-entreprises.data.gouv.fr`, `cert.pl`, `red.flag.domains`. The scripts do not contact them.
+`gist.github.com` (to post a report yourself), `tria.ge` and `www.unpac.me` (to have a locked program opened elsewhere), `www.npmjs.com`, `chromewebstore.google.com`, `osv.dev`, `auth.abuse.ch`, `annuaire-entreprises.data.gouv.fr`, `cert.pl`, `red.flag.domains`. The scripts do not contact them.

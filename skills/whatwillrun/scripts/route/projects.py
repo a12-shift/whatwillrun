@@ -255,7 +255,7 @@ class ProjectRoute(FileRoute):
             item for item in self.runnable if item.number not in self.vouched and not item.notes.get("signed")
         ]
         self._doubt(unknown, [])
-        learning.recall(self.case, self.items, web=self.web)
+        learning.recall(self.case, self.items)
         self.case.verdict = rules.decide(self.case, [item.name for item in unknown], [])
         self.case.save()
 

@@ -96,9 +96,17 @@ Un tel outil ne reçoit jamais RIEN TROUVÉ, même s'il ne vole rien. Le plugin 
   3. Je refais le piège sous la forme d'une copie inoffensive et je vérifie que la version actuelle se trompe. Ensuite je la corrige, et je repasse toutes les attaques : aucune ne doit recevoir une réponse plus douce.
   4. La version suivante apporte la correction à tout le monde. Si vous avez coché la case du ticket, ses notes vous remercient par votre pseudo GitHub. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis activez la mise à jour automatique.
 
-- **Avec un rapport entier.** Quand une vérification est finie, vous pouvez la publier. Le panneau montre d'abord tout ce qui serait public, sans votre nom, vos dossiers ni rien sur votre PC. Ensuite, c'est vous qui l'envoyez, par un ticket sur GitHub. Je relis chaque rapport avant de le mettre sur [21a.fr](https://21a.fr/whatwillrun/rapports/), et la prochaine personne qui tombe sur la même chose le voit dans sa vérification. Les documents, les mails et les liens personnels restent chez vous.
+- **Avec un rapport entier.** Quand une vérification est finie, vous pouvez la partager. Le panneau montre d'abord tout ce que les autres liraient, sans votre nom, vos dossiers ni rien sur votre PC. Vous envoyez le fichier à un ami, ou vous collez le texte dans un Gist de votre compte GitHub. Il est à vous : c'est vous qui le publiez, et vous pouvez le retirer. Aucun site ne rassemble ces rapports. Les documents, les mails et les liens personnels restent chez vous.
 
-Une leçon ou un rapport publié peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
+Une leçon peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
+
+### Quand un programme résiste
+
+1. **Ici, sans le lancer.** VMProtect compresse le code d'un programme et le remet en place au démarrage. L'outil défait cette compression lui-même, puis lit ce qui en sort. Il dit combien de fonctions restent dans le langage privé de VMProtect.
+2. **Ailleurs, sans rien envoyer.** Avec sa seule empreinte, on peut voir si quelqu'un l'a déjà fait tourner dans un bac à sable.
+3. **Ailleurs, si vous le voulez.** Vous pouvez envoyer vous-même le fichier à un service qui le lance sur un ordinateur fait pour ça. La page dit d'abord le prix : ce que vous envoyez devient public. L'outil n'envoie jamais de fichier.
+
+Si rien de mauvais n'apparaît, le doute reste : un malware peut remarquer qu'on l'observe.
 
 ### Outils et sources
 
@@ -301,14 +309,14 @@ La méthode, les résultats bruts et chaque erreur sont dans [docs/measures.md](
 - Il fait confiance au site d'un éditeur que winget connaît depuis un an. Si ce site a été piraté ce matin, le nouveau fichier a l'air normal. La réponse le précise.
 - Il ne reconnaît pas toutes les copies d'un projet connu. `--deep` vous prévient quand un projet reprend le nom d'un autre bien plus connu, mais une copie peut choisir un autre nom.
 - Un fichier caché derrière une connexion ou une clé de licence est hors de portée. Le plugin le dit, et vous demande le fichier.
-- Rien n'est lancé, même dans un bac à sable. Un programme verrouillé avec VMProtect, Themida ou un outil du même genre ne se lit pas en quelques minutes : il reçoit À VÉRIFIER, et le rapport dit quelle partie personne n'a lue.
+- Rien n'est lancé, même dans un bac à sable. Un programme verrouillé avec VMProtect, jusqu'à la version 3.11, est ouvert sans être lancé, et le rapport compte les fonctions qui restent illisibles. Les autres verrous (Themida, Enigma, un VMProtect plus récent) restent fermés : le programme reçoit À VÉRIFIER, et Claude vous propose [d'aller plus loin](#quand-un-programme-résiste).
 - Un site peut envoyer une page à l'outil et une autre à vous. L'outil demande deux fois, comme la commande puis comme un navigateur, et il vous prévient si les réponses diffèrent, mais un attaquant soigneux peut encore choisir selon le pays ou l'heure.
 
 ## Vie privée
 
 Il n'y a pas de statistiques, et la commande `whatwillrun` n'écrit rien sur votre disque. VirusTotal, MalwareBazaar et Team Cymru reçoivent des empreintes, jamais de fichier. Les sites de la commande sont vraiment contactés, donc le propriétaire d'un piège peut voir que quelqu'un l'a regardé. `--offline` ne contacte personne.
 
-Le plugin garde ses rapports, ses outils et ce qu'il a appris dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Il télécharge en entier la liste des rapports publiés sur 21a.fr et compare sur votre ordinateur. Un rapport n'est publié que si vous l'envoyez vous-même. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
+Le plugin garde ses rapports, ses outils et ce qu'il a appris dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Un rapport n'est public que si vous le publiez vous-même. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
 
 <details>
 <summary>Qui est contacté, avec quoi et quand</summary>

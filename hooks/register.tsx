@@ -199,6 +199,7 @@ export const register: Register = on => {
     const ticket = told.offer?.page
     const malware = told.malware ?? (told.nature ? { ...told.nature, state: told.nature.malware } : undefined)
     const publish = told.finished ? told.publish : undefined
+    const further = told.finished ? told.further : undefined
 
     /** What a step answers, then who says it. */
     const lines = (step: Step, as: Look): { said: string[]; from: string } => {
@@ -319,6 +320,13 @@ export const register: Register = on => {
           })}
         </Box>
 
+        {further && !now ? (
+          <Box flexDirection="column">
+            <Text weight="semibold">{say('A part of it stays closed', 'Une partie reste fermée')}</Text>
+            <Text dimColor size="footnote">{say('Another computer can open it. You choose: nothing is sent from here.', "Un autre ordinateur peut l'ouvrir. C'est vous qui choisissez : rien n'est envoyé d'ici.")}</Text>
+            <Button key="further" label={say('Go further: see how', 'Aller plus loin : voir comment')} onPress={() => show(further)} />
+          </Box>
+        ) : null}
         {ticket && !now ? (
           <Box flexDirection="column">
             <Text weight="semibold">{told.offer?.title}</Text>
@@ -330,7 +338,7 @@ export const register: Register = on => {
         <Box flexDirection="row" gap={1}>
           <Button key="whole" label={isWhole ? say('Show less', 'Réduire') : say('Show every step', 'Voir toutes les étapes')} onPress={() => update($, whole, is => !is)} />
           <Button key="report" label={say('Open the full report', 'Ouvrir le rapport complet')} onPress={() => show(`${told.folder}/report.html`)} />
-          {publish ? <Button key="publish" label={say('Publish it: see what would be public', 'Le publier : voir ce qui serait public')} onPress={() => show(publish)} /> : null}
+          {publish ? <Button key="publish" label={say('Share it: see what others would read', 'Le partager : voir ce que les autres liraient')} onPress={() => show(publish)} /> : null}
         </Box>
       </Box>
     )

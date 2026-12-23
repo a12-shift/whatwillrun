@@ -257,10 +257,9 @@ class Case:
 
     def contacted(self, web: Any) -> None:
         """Keep the names of the sites that `web` asked, with the ones where they led."""
-        from .learning import KNOWN
         from .sites import LISTS  # the same lists for everybody: they say nothing of what is checked
 
-        lists = {one.url for one in LISTS} | {KNOWN}
+        lists = {one.url for one in LISTS}
         pages = [page for page in list(getattr(web, "seen", {}).values()) if page.url not in lists]
         with self._lock:
             met = {urlsplit(link).hostname or "" for page in pages for link in page.hops}
@@ -328,7 +327,7 @@ class Case:
         heavy.sort(key=lambda found: found["weight"] != PROOF)
         kept = ("id", "stage", "title", "by", "state", "result")
         return {name: told[name] for name in ("folder", "name", "lang", "finished", "verdict", "nature", "offer", "malware")} | {
-            "happens": told["happens"][:6], "publish": str(self.folder / "publish.html") if (self.folder / "publish.html").is_file() else "",
+            "happens": told["happens"][:6], "publish": self._page("publish"), "further": self._page("further"),
             "steps": [{name: getattr(step, name)[:300] for name in kept} | {"tone": self.color(step), "why": _first(self.reasons(step), 2, self.lang)}
                       for step in list(self.steps)],
             "found": [{"weight": weight, "text": text} for weight, text in
@@ -336,6 +335,11 @@ class Case:
                                      + found["text"][:240]) for found in heavy)][:8],
             "apart": _first(self.reasons(None), 4, self.lang),
         }  # fmt: skip
+
+    def _page(self, name: str) -> str:
+        """A page that was prepared for this person, behind a button of the panel."""
+        place = self.folder / f"{name}.html"
+        return str(place) if place.is_file() else ""
 
     def save(self) -> None:
         with self._lock:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import re
 from datetime import datetime
@@ -80,7 +81,7 @@ _SOURCES = re.compile(r"(^|\.)(cloudflare-dns\.com|dns\.google|controld\.com|adg
 _TRUSTED = (
     "virustotal.com", "github.com", "osv.dev", "npmjs.com", "pypi.org", "marketplace.visualstudio.com", "open-vsx.org",
     "chromewebstore.google.com", "bazaar.abuse.ch", "filescan.io", "urlscan.io", "annuaire-entreprises.data.gouv.fr", "crt.sh",
-    "lookup.icann.org", "web.archive.org", "learn.microsoft.com", "21a.fr",
+    "lookup.icann.org", "web.archive.org", "learn.microsoft.com", "tria.ge", "unpac.me",
 )  # fmt: skip
 
 
@@ -157,7 +158,7 @@ def summary(case: Case) -> str:
 
 
 def page(case: Case, public: dict[str, str] | None = None) -> str:
-    """The whole report as one page, without any script. `public`: the words that a published one adds (publish.py)."""
+    """The whole report as one page. `public`: the words that a shared one adds (publish.py)."""
     told, french = case.as_dict(), case.lang == "fr"
 
     def say(english: str, french_words: str) -> str:
@@ -190,14 +191,30 @@ def page(case: Case, public: dict[str, str] | None = None) -> str:
     if told["kind"] != "setup" and not public:
         body.append(_out(steps, _visits(told["visited"]), say, french))
     foot = (public or {}).get("foot", "") or f'<p>{say("No file was sent, and nothing of what was checked was run.", "Aucun fichier n’a été envoyé, et rien de ce qui a été vérifié n’a été lancé.")}</p>'  # fmt: skip
-    refresh = "" if finished else '<meta http-equiv="refresh" content="2">'
+    more = public or {}
+    return sheet(case.lang, told["name"], more.get("first", "") + "".join(body), foot, more.get("script", ""), not finished)  # fmt: skip
+
+
+def sheet(lang: str, title: str, body: str, foot: str, script: str = "", moving: bool = False) -> str:
+    """One page that asks nothing to anybody. `script`: mine only, and the page refuses any other by its fingerprint."""
+    allowed = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    rule = f"script-src 'sha256-{allowed}'; " if script else ""
+    light, dark = ("Clair", "Sombre") if lang == "fr" else ("Light", "Dark")
+    refresh = '<meta http-equiv="refresh" content="2">' if moving else ""
+    if lang == "fr":  # these signs never start a line. The text to copy stays as it is
+        parts = re.split(r"(<textarea.*?</textarea>)", body, flags=re.DOTALL)
+        body = "".join(
+            one if number % 2 else re.sub(r" (?=[?!:;»])|(?<=«) ", "\u00a0", one)
+            for number, one in enumerate(parts)
+        )
+    mine = f"<script>{script}</script>" if script else ""
     return (
-        f'<!doctype html>\n<html lang="{case.lang}"><head><meta charset="utf-8">{refresh}'
+        f'<!doctype html>\n<html lang="{lang}"><head><meta charset="utf-8">{refresh}'
         '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">'
-        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; font-src data:\">"
-        f"{(public or {}).get('head', '')}<title>{_e(told['name'])} · whatwillrun</title><style>{_style()}</style></head><body>"
-        f'<div class="top"><span class="name">whatwillrun</span><label><input type="checkbox" id="light"><span class="dark">{say("Light", "Clair")}</span><span class="lit">{say("Dark", "Sombre")}</span></label></div>'
-        f"<main>{(public or {}).get('first', '')}{''.join(body)}</main><footer>{foot}</footer></body></html>\n"
+        f"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; {rule}style-src 'unsafe-inline'; font-src data:\">"
+        f"<title>{_e(title)} · whatwillrun</title><style>{_style()}</style></head><body>"
+        f'<div class="top"><span class="name">whatwillrun</span><label><input type="checkbox" id="light"><span class="dark">{light}</span><span class="lit">{dark}</span></label></div>'
+        f"<main>{body}</main><footer>{foot}</footer>{mine}</body></html>\n"
     )
 
 

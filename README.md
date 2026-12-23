@@ -96,9 +96,17 @@ Such a tool is never NOTHING FOUND, even when it steals nothing. The plugin does
   3. I rebuild the trap as a harmless copy and check that the current version gets it wrong. Then I correct it, and run every attack again: none may get a softer answer.
   4. The next version brings the correction to everybody. If you ticked the box of the ticket, its notes thank you by your GitHub name. To get it without thinking about it: `/plugin`, **Marketplaces**, whatwillrun, **Enable auto-update**.
 
-- **With a whole report.** When a check is over, you can publish it. The panel first shows everything that would be public, without your name, your folders or anything about your PC. Then you send it yourself, as a ticket on GitHub. I read each report before it goes on [21a.fr](https://21a.fr/whatwillrun/rapports/), and the next person who meets the same thing sees it in the check. Documents, mails and personal links stay with you.
+- **With a whole report.** When a check is over, you can share it. The panel first shows everything that others would read, without your name, your folders or anything about your PC. You send the file to a friend, or you paste the text in a Gist of your own GitHub account. It is yours: you publish it, and you can remove it. No site collects these reports. Documents, mails and personal links stay with you.
 
-A lesson or a published report can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that the trap is fine.
+A lesson can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that the trap is fine.
+
+### When a program resists
+
+1. **Here, without running it.** VMProtect compresses the code of a program and puts it back when it starts. The tool undoes that compression by itself, then reads what comes out. It says how many functions stay in the private language of VMProtect.
+2. **Elsewhere, without sending anything.** Its fingerprint is enough to see whether somebody already ran it in a sandbox.
+3. **Elsewhere, if you want to.** You can send the file yourself to a service that runs it on a computer made for that. The page says the price first: what you send becomes public. The tool never sends a file.
+
+If nothing bad shows up, the doubt stays: malware can notice that it is watched.
 
 ### Tools and sources
 
@@ -301,14 +309,14 @@ The method, the raw results and every mistake are in [docs/measures.md](docs/mea
 - It trusts the site of a publisher that winget has known for a year. If that site was hacked this morning, the new file looks normal. The answer says so.
 - It does not recognise every copy of a known project. `--deep` warns you when a project takes the name of a much better known one, but a copy can choose another name.
 - A file behind a login or a licence key is out of reach. The plugin says so, and asks you for the file.
-- Nothing is run, even in a sandbox. A program locked with VMProtect, Themida or the like cannot be read in a few minutes: it gets CHECK FIRST, and the report says which part nobody read.
+- Nothing is run, even in a sandbox. A program locked with VMProtect, up to version 3.11, is opened without running it, and the report counts the functions that stay unreadable. Other locks (Themida, Enigma, a newer VMProtect) stay closed: the program gets CHECK FIRST, and Claude offers [to go further](#when-a-program-resists).
 - A site can send one page to the tool and another one to you. The tool asks twice, as the command and as a browser, and tells you when the answers differ, but a careful attacker can still choose by country or by hour.
 
 ## Privacy
 
 There are no statistics, and the `whatwillrun` command writes nothing on your disk. VirusTotal, MalwareBazaar and Team Cymru receive fingerprints, never files. The sites of the command are really contacted, so the owner of a trap can see that somebody looked at it. `--offline` contacts nobody.
 
-The plugin keeps its reports, its tools and what it learned in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints, the names of sites, packages and projects, and to VirusTotal the address of a link, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree, and only the name of their site is told. When GitHub stops answering anonymous questions, it asks through `gh`, if you have it and are signed in. It downloads the whole list of published reports from 21a.fr, and compares on your computer. A report is only published if you send it yourself. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
+The plugin keeps its reports, its tools and what it learned in `~/.whatwillrun`, and deletes its copies of the files once the check is over. It sends fingerprints, the names of sites, packages and projects, and to VirusTotal the address of a link, never a file. Links with a personal part, such as a parcel or a password reset, are not visited unless you agree, and only the name of their site is told. When GitHub stops answering anonymous questions, it asks through `gh`, if you have it and are signed in. A report is only public if you publish it yourself. Each report lists what was told to whom. What Claude reads goes to Anthropic, like the rest of the conversation.
 
 <details>
 <summary>Who is contacted, with what, and when</summary>

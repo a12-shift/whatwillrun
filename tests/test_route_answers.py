@@ -1,7 +1,6 @@
 """Each answer must answer its question, in words that a person understands, and STOP must say what harm is done."""
 
 import argparse
-import json
 import struct
 import sys
 from pathlib import Path
@@ -12,6 +11,7 @@ import check
 from route import (
     behaviour,
     files,
+    further,
     inno,
     learning,
     observed,
@@ -368,45 +368,7 @@ def test_the_code_that_uses_a_function_is_found_and_named(folder):
     assert reverse.read(place.read_bytes(), ["no_such_word_here"])[0] == []
 
 
-# The memory that people share
-
-
-def known(web_answer, case):
-    learning.recall(
-        case, key="sha256:" + "a" * 64, web=FakeWeb({learning.KNOWN: web_answer} if web_answer else {})
-    )
-    return case.step("before")
-
-
-def test_what_others_published_makes_it_stricter_and_never_softer(case):
-    own = learning.about("sha256:" + "a" * 64)
-    step = known(
-        json.dumps(
-            {
-                "schema": 1,
-                "reports": [
-                    [own, "stop", "2026-12-23", "0" * 16],
-                    ["f" * 16, "check", "2026-12-01", "1" * 16],
-                ],
-            }
-        ),
-        case,
-    )
-    assert "STOP" in step.result and step.link.endswith("0" * 16 + "/")
-    assert [(one.weight, one.family) for one in case.findings] == [("serious", "memory")]
-
-
-def test_a_good_published_report_counts_for_nothing(case):
-    own = learning.about("sha256:" + "a" * 64)
-    step = known(json.dumps({"schema": 1, "reports": [[own, "nothing_found", "2026-12-23", "0" * 16]]}), case)
-    assert not case.findings and "sans m'y fier" in step.result and step.tone == "plain"
-
-
-def test_the_list_that_does_not_answer_is_said(case):
-    assert "n'a pas répondu" in known("", case).result and not case.findings
-
-
-# What is published
+# What a person shares
 
 
 def finished(case, target="C:/Users/Marie Dupont/Downloads/tool.exe", kind="windows_program"):
@@ -437,14 +399,15 @@ def finished(case, target="C:/Users/Marie Dupont/Downloads/tool.exe", kind="wind
     return case
 
 
-def test_a_published_report_says_nothing_of_the_person(case):
+def test_a_shared_report_says_nothing_of_the_person(case):
     public = publish.cleaned(finished(case))
-    text = json.dumps(publish.pack(public), ensure_ascii=False)
-    for private in ("Marie", "Dupont", "private.example", "Defender", "Filescan", "12/67", "redline", "par vous", "Il lance x", str(case.folder)):  # fmt: skip
-        assert private not in text, private
-    assert "Il vole" in text and "a" * 64 in text and public.verdict.kind == "steals"
-    hidden = json.dumps(publish.pack(publish.cleaned(case, named=False)), ensure_ascii=False)
-    assert "tool.exe" not in hidden
+    for text in (publish.markdown(public), page(public, {"foot": publish.foot(public)})):
+        for private in ("Marie", "Dupont", "private.example", "Defender", "Filescan", "12/67", "redline", "par vous", "Il lance x", str(case.folder)):  # fmt: skip
+            assert private not in text, private
+        assert "Il vole" in text and "a" * 64 in text and "STOP" in text
+    assert public.verdict.kind == "steals"
+    hidden = publish.cleaned(case, named=False)
+    assert "tool.exe" not in publish.markdown(hidden) and "tool.exe" not in page(hidden)
 
 
 @pytest.mark.parametrize(("target", "kind"), [("C:/x/cv.pdf", "pdf"), ("C:/x/a.eml", "mail"), ("C:/x", "folder"), ("https://a.example/reset?token=abcdef123456", "url")])  # fmt: skip
@@ -452,35 +415,69 @@ def test_what_can_hold_private_things_is_never_offered(case, target, kind):
     assert publish.refused(finished(case, target, kind)) and publish.prepare(case) is None
 
 
-def test_a_report_travels_whole_and_comes_back(case):
-    place = publish.prepare(finished(case))
-    text = place.read_text("utf-8")
-    link = text.partition('class="go" href="')[2].partition('"')[0].replace("&amp;", "&")
-    assert link.startswith(publish.ISSUE) and len(link) <= publish.LONGEST and "default-src 'none'" in text
-    from urllib.parse import parse_qs, urlsplit
-
-    again = publish.unpack(publish.unfold(parse_qs(urlsplit(link).query)["body"][0]))
-    assert again.verdict == publish.cleaned(case).verdict and "Est-ce un malware\u00a0?" in page(again)
+def test_the_person_posts_the_report_and_no_site_collects_it(case):
+    text = publish.prepare(finished(case)).read_text("utf-8")
+    assert publish.GIST in text and "21a.fr" not in text and "whatwillrun-reports" not in text
+    alone = (case.folder / "shared.html").read_text("utf-8")
+    assert "<script" not in alone and "<textarea" not in alone and "default-src 'none'" in alone
+    assert (case.folder / "shared.md").read_text("utf-8").startswith("# STOP")
 
 
-@pytest.mark.parametrize("change", [
-    {"schema": 2}, {"kind": "<script>"}, {"lang": "xx"}, {"name": "x" * 500}, {"day": "2999-01-01"}, {"steps": [["a"] * 8] * 500},
-    {"verdict": ["safe", "", "", ""]}, {"findings": [["proof", "x", "t", "", "", "", "", 0, "good"]]}, {"happens": [["a", "b", "sandbox"]]},
-])  # fmt: skip
-def test_a_report_written_by_hand_is_refused(case, change):
-    told = publish.pack(publish.cleaned(finished(case))) | change
-    with pytest.raises((ValueError, TypeError, KeyError)):
-        publish.unpack(json.loads(json.dumps(told)))
-
-
-def test_a_report_that_becomes_huge_is_stopped():
+def test_the_only_script_of_the_page_is_mine(case):
     import base64
-    import zlib
+    import hashlib
 
-    bomb = base64.urlsafe_b64encode(zlib.compress(b'{"a":"' + b"0" * 5_000_000 + b'"}', 9)).decode()
-    for text in (f"```whatwillrun\n{bomb}\n```", "```whatwillrun\nAAAA\n```", "no report"):
-        with pytest.raises(ValueError):
-            publish.unfold(text)
+    case.find(NOTE, "x", "</textarea><script>alert(1)</script>", None)
+    text = publish.prepare(finished(case)).read_text("utf-8")
+    script = text.partition("<script>")[2].partition("</script>")[0]
+    print_ = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    assert text.count("<script") == 1 and f"script-src 'sha256-{print_}'" in text and "alert" not in script
+
+
+def test_words_of_a_stranger_do_nothing_in_the_text(case):
+    case.verdict = Verdict("stop", "![x](https://evil.example/a.png) <img src=x> @somebody `a` | b", "claude")
+    case.items = [
+        {"number": 1, "name": "a", "kind": "windows_program", "size": 1, "sha256": "a" * 64, "depth": 0}
+    ]
+    text = publish.markdown(publish.cleaned(case))
+    assert "](http" not in text.replace("](https://github.com/a12-shift", "") and "<img" not in text.replace(
+        "\\<", ""
+    )
+    assert "@" not in text and "evil.example" not in text and "\\| b" in text
+
+
+# When a part stays closed
+
+
+def closed(case, kind="windows_program", answer="check"):
+    finished(case, kind=kind)
+    case.gap("tool.exe : son vrai code est verrouillé", None, "tool.exe", unread=True)
+    case.verdict = Verdict(answer, "verrouillé", "claude")
+    return case
+
+
+def test_a_locked_program_can_go_further_and_the_price_is_said_first(case):
+    text = further.prepare(closed(case)).read_text("utf-8")
+    assert "a" * 64 in text and "tria.ge" in text and "unpac.me" in text and "<script" not in text
+    assert text.index("devient public") < text.index("https://tria.ge/submit") and "le doute reste" in text
+
+
+@pytest.mark.parametrize(("kind", "answer"), [("pdf", "check"), ("windows_program", "stop"), ("windows_program", "nothing_found")])  # fmt: skip
+def test_nobody_is_sent_further_for_a_document_or_a_sure_answer(case, kind, answer):
+    assert further.prepare(closed(case, kind, answer)) is None
+
+
+def test_a_program_that_was_read_has_nothing_more_to_look_for(case):
+    finished(case)
+    case.verdict = Verdict("check", "x", "claude")
+    assert further.subject(case) is None and further.prepare(case) is None
+
+
+def test_what_i_opened_leads_back_to_the_file_that_was_given(case):
+    finished(case)
+    case.items.append({"number": 2, "name": "tool-unlocked.exe", "kind": "windows_program", "size": 9, "sha256": "b" * 64, "depth": 1, "parent": 1, "notes": {"unlocked": "VMProtect"}})  # fmt: skip
+    case.gap("2 fonctions restent fermées", None, "tool-unlocked.exe", unread=True)
+    assert further.subject(case)[0]["sha256"] == "a" * 64
 
 
 def test_the_summary_gives_claude_the_answers_and_not_only_the_signs(case):

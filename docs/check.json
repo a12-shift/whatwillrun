@@ -111,9 +111,9 @@
    {
     "id": "before",
     "stage": "known",
-    "title": "Has somebody already checked it with whatwillrun?",
-    "by": "Your checks on this PC, and the reports published on 21a.fr",
-    "result": "You: not yet, this is your first check on this PC. Others: the list of published reports did not answer",
+    "title": "Did you already check it?",
+    "by": "Your checks on this PC",
+    "result": "not yet, this is your first check on this PC",
     "tone": "plain",
     "state": "done"
    },
@@ -371,9 +371,9 @@
    {
     "id": "before",
     "stage": "known",
-    "title": "Quelqu'un l'a-t-il déjà vérifié avec whatwillrun ?",
-    "by": "Vos vérifications sur ce PC, et les rapports publiés sur 21a.fr",
-    "result": "Vous : pas encore, c'est votre première vérification sur ce PC. Les autres : la liste des rapports publiés n'a pas répondu",
+    "title": "L'avez-vous déjà vérifié ?",
+    "by": "Vos vérifications sur ce PC",
+    "result": "pas encore, c'est votre première vérification sur ce PC",
     "tone": "plain",
     "state": "done"
    },

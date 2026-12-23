@@ -28,6 +28,7 @@ from . import (
     kinds,
     leads,
     learning,
+    locks,
     observed,
     program,
     reverse,
@@ -55,6 +56,14 @@ _AFTER = {
     "reverse": ("traces", "capa"),
     "leads": ("document",),
 }
+_TRACED = (
+    "traces",
+    "sends",
+    "guards",
+    "habits",
+    "covert",
+    "nature",
+)  # the questions that the readable text answers
 ASKED = 3  # files asked to VirusTotal: a free key allows four questions a minute, and the sandboxes take one
 # Makers whose name a home-made certificate borrows: drivers, launchers, tools that everybody installs.
 _MAKERS = (
@@ -93,6 +102,8 @@ class FileRoute:
         self.room = unpack.MOST_BYTES  # how much may still be written on the disk
         self.left: list[tuple[int, str]] = []  # what stayed closed in a file, said if nobody guarantees it
         self.marks: dict[str, list[str]] = {}  # the texts of each file that my list of traces recognised
+        # Programs whose lock I opened, and what came out
+        self.unlocked: dict[int, tuple[locks.Opened, Item]] = {}
 
     # The route itself
 
@@ -287,15 +298,20 @@ class FileRoute:
         ]
         if self.items[0].runs:
             own = [item for item in own if item.number == 1]  # the rest comes with it
-        unread = [item for item in own if item.number in self.unread - self.late]
+        unread = [item for item in own if item.number in self.unread - self.late - set(self.unlocked)]
         carried = []
         if (
             self.items[0].runs and 1 not in covered
         ):  # a locked program inside an installer is said, and by its name
-            carried = [item for item in self._doubtful() if item.number != 1 and item.number not in covered and item.number in self.unread - self.late
+            carried = [item for item in self._doubtful() if item.number != 1 and item.number not in covered and item.number in self.unread - self.late - set(self.unlocked)
                        and self._sealed(item)]  # fmt: skip
         self._doubt(own, unread)
-        for item in own:
+        inside = [one for number, (_, one) in self.unlocked.items() if number not in covered]
+        for number, (opened, one) in self.unlocked.items():
+            if number not in covered and not opened.whole:
+                self._doubt_part()
+                self.case.gap(f"{Path(one.name).name}{say(':', ' :')} {self._still_closed(opened)}", None, one.name, unread=True)  # fmt: skip
+        for item in [*own, *(one for one in inside if one.number not in {number for number, _ in self.left})]:
             if item.number in self.late:
                 why = say("its code could not be read by capa", "capa n'a pas su lire son code") if item.number in self.refused else say(
                     "its code is too long to be read to the end", "son code est trop long pour être lu jusqu'au bout")  # fmt: skip
@@ -308,7 +324,7 @@ class FileRoute:
                 say("Read the places that the route points at", "Lire les passages que la route désigne"),
             ).state = YOURS
         self._keep_reading()
-        learning.recall(self.case, self.items, web=self.web)
+        learning.recall(self.case, self.items)
         self.case.verdict = rules.decide(
             self.case, [item.name for item in own], [item.name for item in [*unread, *carried]][:5]
         )
@@ -327,13 +343,20 @@ class FileRoute:
         if any(item.notes.get("virustotal") == "unknown" for item in own):
             self._warn(step("virustotal"))
         if unread:  # finding no trace in a code that nobody can read says nothing
-            for id in ("traces", "sends", "guards", "habits", "covert", "nature"):
+            for id in _TRACED:
                 place = step(id)
                 if place and place.tone == GOOD:
                     place.tone = PLAIN
                     self.case.unable(place, self.case.say(
                         "nothing in the part that can be read, but its real code is locked: this proves nothing",
                         "rien dans la partie lisible, mais son vrai code est verrouillé : cela ne prouve rien"))  # fmt: skip
+
+    def _doubt_part(self) -> None:
+        """Most of the code was read, and not all of it: a green answer would say too much."""
+        for id in _TRACED:
+            place = self.case.step(id)
+            if place and place.state == DONE and place.tone == GOOD:
+                place.tone = PLAIN
 
     def _warn(self, step: Step | None) -> None:
         if step and step.state == DONE:
@@ -464,7 +487,9 @@ class FileRoute:
         """The files that would run, the biggest programs first. Libraries come last."""
         order = {"windows_program": 0, "msi": 0, "script": 1, "shortcut": 1}
         library = (".dll", ".sys", ".node", ".pyd")
-        found = [item for item in self.items if item.runs or item.kind in ("ole", "ooxml", "pdf")]
+        # Nobody else has ever seen what I opened myself.
+        mine = [item for item in self.items if not item.notes.get("unlocked")]
+        found = [item for item in mine if item.runs or item.kind in ("ole", "ooxml", "pdf")]
         return sorted(
             found,
             key=lambda one: (
@@ -519,16 +544,19 @@ class FileRoute:
         values = [v for v in values if str(v.get("type", "")).lower().strip("~() ") in order]
         values = [v for v in values if str(v.get("name", "")).lower() not in ("generic", "unknown", "")]
         values.sort(key=lambda v: order.index(str(v["type"]).lower().strip("~() ")))
-        locks = [
+        named = [
             str(v["name"]) for v in values if str(v["type"]).lower().strip("~() ") in ("protector", "cryptor")
         ]
         if item.kind == "windows_program" and item.size < unpack.READ and not self._program(item).dotnet:
-            locks = [
-                one for one in locks if not one.startswith(".NET")
+            named = [
+                one for one in named if not one.startswith(".NET")
             ]  # they lock .NET programs only: here it is a mistake
+            if "VMProtect" in named and not locks.shaped(item.data):
+                named.remove("VMProtect")  # it always adds a place for its own code, and there is none
+                values = [v for v in values if str(v["name"]) != "VMProtect"]
             values = [v for v in values if not (str(v["name"]).startswith(".NET") and str(v["type"]).lower().strip("~() ") in ("protector", "cryptor"))]  # fmt: skip
-        if locks:
-            item.notes["protector"] = locks[0]
+        if named:
+            item.notes["protector"] = named[0]
         return list(dict.fromkeys(f"{v['name']} {v.get('version') or ''}".strip() for v in values))
 
     def _came(self, step: Step) -> None:
@@ -707,8 +735,10 @@ class FileRoute:
             or name.endswith(".asar")
             or (
                 item.kind == "windows_program"
-                and item.size > 200_000
-                and not name.endswith((".dll", ".sys", ".node", ".pyd"))
+                and (
+                    (item.size > 200_000 and not name.endswith((".dll", ".sys", ".node", ".pyd")))
+                    or _hollow(item)
+                )
             )
         )
 
@@ -735,7 +765,9 @@ class FileRoute:
             told.inside = [(name, b"") for name, _ in told.inside]  # they are on the disk now
             if inno.made_with_it(data):
                 return self._inno(item, folder, step)
-            carried = "zstd" if self._unfold(item, data, folder, seven, step) else ""
+            closed = locks.hollow(data) and not item.notes.get("unlocked")
+            carried = self._unlock(item, data, folder) if closed else ""
+            carried = "zstd" if self._unfold(item, data, folder, seven, step) else carried
         if item.kind == "mail":
             self._keep_all(item, folder, attachments(item.data))
             return "mail"
@@ -811,6 +843,51 @@ class FileRoute:
             return form, listed, None
         folder = self.case.folder / "files" / str(item.number) / "out"
         return form, listed, unpack.extract(seven, item.path, folder, self.password, None, SMALL)
+
+    def _unlock(self, item: Item, data: bytes, folder: Path) -> str:
+        """A program whose code is not on the disk. What comes out is read by every other step, like any other file."""
+        say = self.case.say
+        step = self.case.plan("unlock", "open", say("Its code is locked: can it be opened here?", "Son code est verrouillé : peut-on l'ouvrir ici ?"),
+                              "whatwillrun")  # fmt: skip
+        before, name = step.result, Path(item.name)
+        with self.case.working(step):
+            opened, count = locks.vmprotect(data), len(self.items)
+            if opened:
+                self._keep_all(item, folder, [(f"{name.stem}-unlocked{name.suffix}", opened.data)])
+            if not opened or len(self.items) == count:
+                told = say("no: I only know how to open VMProtect, up to 3.11. This lock opens once the program runs, and nothing is run here",
+                           "non : je ne sais ouvrir que VMProtect, jusqu'à la 3.11. Ce verrou s'ouvre quand le programme tourne, et rien n'est lancé ici")  # fmt: skip
+                step.result = " · ".join(filter(None, [before, told if item.number == 1 else f"{name.name}{say(':', ' :')} {told}"]))  # fmt: skip
+                if not self.unlocked:
+                    self.case.unable(step, step.result)
+                return ""
+            inside = self.items[count]
+            inside.notes["unlocked"] = opened.by
+            self.unlocked[item.number] = opened, inside
+            size = rules.size(opened.size, self.case.lang)
+            told = say(f"yes, the compression of {opened.by} was undone without running anything: {size} came out",
+                       f"oui, la compression de {opened.by} a été défaite sans rien lancer : {size} en sont sortis")  # fmt: skip
+            told += "" if opened.whole else f". {self._still_closed(opened)}"
+            step.result = " · ".join(filter(None, [before, told if item.number == 1 else f"{name.name}{say(':', ' :')} {told}"]))  # fmt: skip
+        return opened.by
+
+    def _still_closed(self, opened: locks.Opened) -> str:
+        """What the lock keeps, counted: a person must not take a part for the whole."""
+        say = self.case.say
+
+        def number(value: int) -> str:
+            return f"{value:,}".replace(",", say(",", "\u202f"))
+
+        among = (
+            say(f" out of {number(opened.functions)}", f" sur {number(opened.functions)}")
+            if opened.functions
+            else ""
+        )
+        kept = say(f"{number(opened.kept)} function(s){among} stay in a language that only {opened.by} understands",
+                   f"{number(opened.kept)} fonction(s){among} reste(nt) dans un langage que seul {opened.by} comprend") if opened.kept else ""  # fmt: skip
+        hidden = say(f"{number(opened.hidden)} call(s) to Windows do not say what they ask for",
+                     f"{number(opened.hidden)} appel(s) à Windows ne dise(nt) pas ce qu'il(s) demande(nt)") if opened.hidden else ""  # fmt: skip
+        return say(", and ", ", et ").join(filter(None, [kept, hidden]))
 
     def _unfold(self, item: Item, data: bytes, folder: Path, seven: str, step: Step) -> int:
         """Take out the files that a program keeps compressed in its own data. How many could be read.
@@ -1253,6 +1330,10 @@ class FileRoute:
                 continue
             told = self._program(item)
             self.programs[item.number] = told
+            if item.notes.get(
+                "unlocked"
+            ):  # the same program: its rights and its names were judged with the locked one
+                continue
             rules.judge_program(self.case, step, item, told, item.notes.get("signed", ""))
             if (
                 told.packed
@@ -1494,11 +1575,13 @@ class FileRoute:
         """Not the libraries that many people have and no engine reports: a big installer carries dozens of them."""
         found = [item for item in self.runnable if item.kind in ("windows_program", "linux_program") and not item.notes.get("signed")
                  and (item.number == 1 or item.number not in self.vouched)]  # fmt: skip
+        found += [self.unlocked[item.number][1] for item in found if item.number in self.unlocked]
         return sorted(found, key=lambda item: item.number != 1 and item.name.lower().endswith((".dll", ".pyd", ".so")))  # fmt: skip
 
     def _none_to_read(self, step: Step, most: int) -> None:
         """Why this tool read nothing. "No program" says nothing to a person: is there none, or could I not read it?"""
-        say, left = self.case.say, self._doubtful()
+        say = self.case.say
+        left = [item for item in self._doubtful() if item.number not in self.unlocked]
         if not left:
             self.case.skip(step, say("not needed: its programs are signed by their maker, or known to many people without any alarm", "pas nécessaire : ses programmes sont signés par leur éditeur, ou connus de beaucoup de gens sans aucune alerte"))  # fmt: skip
             return
@@ -1785,6 +1868,15 @@ def _carried(item: Item, data: bytes, inside: list[tuple[str, bytes]]) -> Iterat
         if body[:4_096] not in known:
             library = body[struct.unpack_from("<I", body, 0x3C)[0] + 23] & 0x20
             yield f"{Path(item.name).stem}-inside-{number}.{'dll' if library else 'exe'}", body
+
+
+def _hollow(item: Item) -> bool:
+    """A small file or a library is only opened when its code is missing: an installer holds hundreds of them."""
+    try:
+        with open(item.path, "rb") as stream:
+            return locks.hollow(stream.read(4_096))
+    except OSError:
+        return False
 
 
 def _site(address: str) -> str:

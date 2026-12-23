@@ -166,7 +166,7 @@ class LinkRoute:
             if known or self.file.vouched:
                 return  # the file has its own answer, wherever it comes from
         else:
-            learning.recall(self.case, (), learning.same_site(self.address, self.place != 0), self.web)
+            learning.recall(self.case, (), learning.same_site(self.address, self.place != 0))
         self.case.verdict = rules.decide(self.case, [] if known else [self.address.site], [])
         self.case.save()
 

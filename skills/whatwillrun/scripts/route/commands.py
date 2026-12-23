@@ -140,7 +140,7 @@ def follow(case: Case, target: Target) -> None:
     _keep_scripts(case, report)
     for step in by_hand:
         step.state = YOURS
-    learning.recall(case, web=Fetcher())
+    learning.recall(case)
     if read.state == DONE:
         order = ("nothing_found", "check", "stop")
         ruled = decide(case, [], [])
