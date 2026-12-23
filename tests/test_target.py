@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from whatwillrun.target import missing, parse
@@ -101,7 +103,7 @@ def test_an_ordinary_comment_is_ordinary():
 
 @pytest.mark.parametrize("text", [
     "C:/nowhere/tool.exe", r"C:\nowhere\my folder é\facture.pdf", '"C:\\nowhere\\a.zip"', "./setup.ps1", "~/nowhere/install.sh",
-    "/home/x/nowhere.deb", r"\\server\share\a.msi", "setup.exe", "facture (1).pdf",
+    "/home/x/nowhere.deb", "setup.exe", "facture (1).pdf",
 ])  # fmt: skip
 def test_a_file_that_is_not_there_is_not_a_command(text):
     assert missing(text)
@@ -121,3 +123,13 @@ def test_a_file_that_is_there_is_not_missing(tmp_path):
     place.parent.mkdir()
     place.write_text("x")
     assert not missing(str(place)) and parse(str(place)).kind == "file"
+
+
+def test_empty_lines_do_not_block():
+    from whatwillrun.normalize import clean
+    from whatwillrun.sniff import script_language
+
+    began = time.monotonic()
+    script_language("\n" * 100_000 + "echo", "")
+    clean(" " * 100_000 + "\n" + "\n" * 100_000)
+    assert time.monotonic() - began < 5

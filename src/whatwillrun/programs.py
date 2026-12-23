@@ -661,6 +661,21 @@ def _schtasks(world: World, args: list[Val], pipe: Val | None, line: int, flags:
     return Val.unknown()
 
 
+def _net(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    """`net use Z: \\\\server\\share` gives a letter to a folder of another computer: what runs from Z: comes from there."""
+    far = [arg.text for arg in args[1:] if world.lost(arg.text)]
+    if args and args[0].text.lower() == "use" and far:
+        world.gap("unknown_origin", line, far[0])
+    return Val.unknown()
+
+
+def _explorer(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
+    for arg in args:
+        if world.lost(arg.text):
+            world.gap("unknown_origin", line, arg.text)
+    return Val.unknown()
+
+
 def _reg(world: World, args: list[Val], pipe: Val | None, line: int, flags: Flags) -> Val:
     if args and args[0].text.lower() == "add" and len(args) > 1:
         check_registry(world, args[1].text, " ".join(arg.text for arg in args[2:]), line)
@@ -873,6 +888,8 @@ _PROGRAMS: dict[str, Callable[..., Val]] = {
     "tee": _tee,
     "base64": _base64,
     "schtasks": _schtasks,
+    "net": _net,
+    "explorer": _explorer,
     "reg": _reg,
     "sc": _sc,
     "netsh": _netsh,

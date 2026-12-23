@@ -66,14 +66,16 @@ def registry_address(fingerprint: str) -> str:
     return f"https://cloudflare-dns.com/dns-query?name={name}&type=TXT"
 
 
-def registry_share(web: Web, fingerprint: str) -> int:
-    """The share of engines, out of 100, that report this file. 0 means that the register does not know it."""
+def registry_share(web: Web, fingerprint: str) -> int | None:
+    """The share of engines, out of 100, that report this file. 0: the register does not know it. None: no answer."""
     page = web.get(registry_address(fingerprint), headers={"Accept": "application/dns-json"})
+    if page.error:
+        return None
     try:
         answers = json.loads(page.text or "").get("Answer") or ()
         texts = [str(answer["data"]) for answer in answers if answer["type"] == 16]
     except (ValueError, KeyError, TypeError, AttributeError):
-        return 0
+        return None
     found = re.fullmatch(r'"?\d+ (\d{1,3})"?', texts[0]) if texts else None
     return min(100, int(found[1])) if found else 0
 

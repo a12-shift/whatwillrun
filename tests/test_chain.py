@@ -9,7 +9,7 @@ from web import FakeWeb
 from whatwillrun.chain import Chain
 from whatwillrun.github import GitHub
 from whatwillrun.reputation import BAZAAR, MalwareBazaar, Reputation, VirusTotal, registry_address
-from whatwillrun.target import parse
+from whatwillrun.target import missing, parse
 from wrapping import psobfuscator
 
 
@@ -921,3 +921,12 @@ def test_links_that_are_not_programs_to_run():
     assert len(check("https://github.com/o/r", readme(text, followers=0)).steps) == 1
     known = readme("https://a.example/Setup.exe")
     assert len(check("https://github.com/o/r", known).steps) == 1  # its releases are already followed
+
+
+@pytest.mark.parametrize("command", [
+    r"\\a.example\share\setup.exe", r'"\\a.example\my share\setup.exe" /s', "//a.example/share/setup.exe", r"start \\a.example\share\setup.exe", r"cmd /c \\a.example\share\a.bat",
+    r"net use Z: \\a.example\share && Z:\a.exe", r"& \\a.example\share\a.exe", r"explorer \\a.example@SSL\share",
+])  # fmt: skip
+def test_a_program_of_another_computer_is_never_nothing_found(command):
+    assert not missing(command)
+    assert check(command).answer != "nothing_found"

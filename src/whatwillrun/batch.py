@@ -591,7 +591,7 @@ class Reader:
         return self._redirect(value, output)[1]
 
     def _builtin(self, text: Val, pipe: Val | None, line: int) -> Val:
-        head = re.match(r"\s*@?\s*([A-Za-z]+)(?=[\s.:/\\(,;=]|$)", _plain(text.text))
+        head = re.match(r"\s*(?:@\s*)?([A-Za-z]+)(?=[\s.:/\\(,;=]|$)", _plain(text.text))
         name = head[1].lower() if head else ""
         rest = Val(tuple(_plain(option).lstrip(" \t@")[len(name) :] for option in text.options), text.origin)
         handler = getattr(self, "c_" + name, None)

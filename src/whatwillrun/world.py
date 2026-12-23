@@ -109,6 +109,8 @@ class Event:
 
 _PROGRAM_FOLDER = re.compile(r"(^|/)s?bin(/[^/]+)?$")
 _PASSING_PLACE = re.compile(r"(?i)^\./|(^|/)(tmp|temp|downloads|public)/|^/dev/shm/")
+# A folder of another computer, which can be anywhere on the internet: \\\\server\\share\\setup.exe
+_FAR_PLACE = re.compile(r"(?i)^//(?![.?]/|wsl(\.localhost|\$)/|localhost/|127\.)[\w.-]+(@\w+)*/")
 _SOURCES = re.compile(r"/etc/(apt/sources\.list|yum\.repos\.d/|zypp/repos\.d/|apk/repositories|pacman\.conf)")
 _OF_WINDOWS = re.compile(r"(?i)(powershell|pwsh|cmd|curl|tar|git|python|reg|certutil|msiexec|where)\.exe$")
 _HIDDEN_FILE = re.compile(r"^(/tmp|/var/tmp|/dev/shm)/(.*/)?\.\w[^/]*$")
@@ -312,7 +314,8 @@ class World:
 
     def lost(self, path: str) -> bool:
         """A file that somebody must have put there, although I did not see it."""
-        return bool(_PASSING_PLACE.search(path.replace("\\", "/")))
+        plain = path.replace("\\", "/")
+        return bool(_PASSING_PLACE.search(plain) or _FAR_PLACE.match(plain))
 
     def execute_text(self, code: Val, lang: str, line: int, flags: frozenset[str] = frozenset(),
                      args: tuple[Val, ...] = ()) -> None:  # fmt: skip

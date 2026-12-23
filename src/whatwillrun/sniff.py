@@ -86,10 +86,10 @@ def _is_tar(data: bytes) -> bool:
 
 
 _LINES = {
-    "powershell": r"(?im)^\s*(param\s*\(|\$\w+\s*=|function\s+\w+-\w+|\[CmdletBinding|write-host\b|#requires)"
+    "powershell": r"(?im)^[ \t]*(param\s*\(|\$\w+\s*=|function\s+\w+-\w+|\[CmdletBinding|write-host\b|#requires)"
     r"|\b(invoke-(webrequest|expression|restmethod)|new-object|\$env:|start-process|set-strictmode)\b",
-    "batch": r"(?im)^\s*@?(echo off|setlocal|rem\s|goto\s+:?\w+|set\s+\"?\w+=)|%~dp0|%[a-z]+%",
-    "shell": r"(?m)^\s*(set -[eux]+|fi|done|esac|then|export \w+=|\w+\(\)\s*\{)\s*|\$\{\w+[:}]|\[\[? -\w ",
+    "batch": r"(?im)^[ \t]*@?(echo off|setlocal|rem\s|goto\s+:?\w+|set\s+\"?\w+=)|%~dp0|%[a-z]+%",
+    "shell": r"(?m)^[ \t]*(set -[eux]+|fi|done|esac|then|export \w+=|\w+\(\)\s*\{)\s*|\$\{\w+[:}]|\[\[? -\w ",
 }
 _ENDINGS = {
     "ps1": "powershell", "psm1": "powershell", "psd1": "powershell", "bat": "batch", "cmd": "batch",

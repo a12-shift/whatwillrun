@@ -153,9 +153,9 @@ def test_the_registry_says_how_many_engines_know_a_malware():
 
 def test_the_registry_has_nothing_to_say():
     assert registry_share(registry(status=3), HASH) == 0
-    assert registry_share(FakeWeb(), HASH) == 0
-    assert registry_share(FakeWeb({registry_address(HASH): "<html>"}), HASH) == 0
-    assert registry_share(FakeWeb({registry_address(HASH): []}), HASH) == 0
+    assert registry_share(FakeWeb(), HASH) is None
+    assert registry_share(FakeWeb({registry_address(HASH): "<html>"}), HASH) is None
+    assert registry_share(FakeWeb({registry_address(HASH): []}), HASH) is None
     assert registry_share(registry("something else"), HASH) == 0
 
 

@@ -25,8 +25,10 @@ _POWERSHELL = re.compile(
     r"set-mppreference|install-module|out-file|start-bitstransfer)\b|\$env:|\[(system\.)?(net|io|text|convert|"
     r"scriptblock|reflection)\b|(^|[\s;])\$\w+\s*=\s*[('\"\[]"
 )
-_BATCH = re.compile(r"(?i)^\s*\"?([a-z]:\\\S*\\)?(powershell|pwsh|cmd|mshta|certutil|bitsadmin|msiexec|rundll32|"
-                    r"regsvr32|wscript|cscript|forfiles|conhost|start|reg|schtasks)(\.exe)?\"?(\s|$)|%\w+%")  # fmt: skip
+_BATCH = re.compile(
+    r"(?i)^\s*\"?([a-z]:\\\S*\\)?(powershell|pwsh|cmd|mshta|certutil|bitsadmin|msiexec|rundll32|regsvr32|wscript|"
+    r"cscript|forfiles|conhost|start|reg|schtasks|pushd|explorer|net(?=\s+use))(\.exe)?\"?(\s|$)|%\w+%"
+)
 _COMMANDS = re.compile(
     r"^\s*(sudo|curl|wget|bash|sh|zsh|npm|npx|pnpm|yarn|bunx?|deno|pip3?|pipx|uvx?|python3?|node|go|cargo|gem|"
     r"brew|apt(-get)?|dnf|yum|pacman|winget|scoop|choco|docker|podman|git|claude|code|make|eval|source|echo)\s"
@@ -60,6 +62,8 @@ def guess_language(text: str) -> str:
     launcher = re.match(r"(?i)\s*(powershell|pwsh)(\.exe)?\s", text)
     if launcher and "'" in text and '"' not in text:
         return "powershell"  # cmd does not know these quotes
+    if re.match(r"\s*&\s*\S", text):
+        return "powershell"
     if _BATCH.search(text) and not re.search(r"^\s*(sudo|bash|sh)\b", text):
         return "batch"
     if _POWERSHELL.search(text):
@@ -74,6 +78,8 @@ def parse(text: str, language: str = "") -> Target:
     bare = value.strip("\"'")
     if re.fullmatch(r"[\da-fA-F]{32}|[\da-fA-F]{40}|[\da-fA-F]{64}", bare):
         return Target("hash", bare.lower(), notes=notes)
+    if elsewhere(bare) and "\n" not in bare:
+        return Target("command", value, language or "batch", notes)
     if "\n" not in bare and len(bare) < 1_000 and _is_file(text.strip().strip("\"'")):
         return Target("file", text.strip().strip("\"'"), notes=notes)
     if not re.search(r"\s", bare) and not language:
@@ -102,7 +108,7 @@ def parse(text: str, language: str = "") -> Target:
 def _staging(command: str) -> list[Note]:
     """What fake "prove that you are human" pages add, so that the command looks harmless."""
     notes = []
-    space = re.search(r"[ \t]{40,}(?=\S)", command)
+    space = re.search(r"(?<![ \t])[ \t]{40,}(?=\S)", command)
     if space:
         notes.append(Note("padding", 1, command[space.end() : space.end() + 80]))
     message = re.search(
@@ -117,7 +123,9 @@ def _staging(command: str) -> list[Note]:
 def missing(text: str) -> bool:
     """Somebody gave the path of a file and nothing is there. Read as a command, it would look harmless."""
     bare = text.strip().strip("\"'")
-    if not bare or re.search(r"[\n|;&<>`$]", bare) or _is_file(bare) or _is_file(bare, folder=True):
+    if not bare or re.search(r"[\n|;&<>`$]", bare) or elsewhere(bare):
+        return False
+    if _is_file(bare) or _is_file(bare, folder=True):
         return False
     first, _, rest = bare.partition(" ")
     if not re.match(r"[A-Za-z]:[\\/]|\\\\|~[\\/]|\.{0,2}[\\/]|%\w+%[\\/]", bare):
@@ -131,7 +139,15 @@ def missing(text: str) -> bool:
     return not run and not re.match(r"/(usr|s?bin|opt)/", bare) and bool(re.search(r"\.\w{1,8}$", bare))
 
 
+def elsewhere(text: str) -> bool:
+    """A path on another computer. Only looking at it would send there the name and a proof of the password of the person."""
+    path = text.strip().strip("\"'").replace("/", "\\").lower()
+    return path.startswith("\\\\") and not re.match(r"\\\\[?.]\\[a-z]:|\\\\wsl(\.localhost|\$)\\", path)
+
+
 def _is_file(text: str, folder: bool = False) -> bool:
+    if elsewhere(text):
+        return False
     try:
         place = Path(text).expanduser()
         return place.is_dir() if folder else place.is_file()

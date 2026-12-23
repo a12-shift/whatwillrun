@@ -410,7 +410,7 @@ class Chain:
         for other in event.others[:3]:
             if page is not None and page.error == "http_404":
                 step.url, page = other, self._get(other, agent)
-        link = _LINK.fullmatch(page.text or "") if page is not None and "clone" in flags else None
+        link = _LINK.fullmatch((page.text or "")[:1_000]) if page is not None and "clone" in flags else None
         if link and urljoin(step.url, link[0]).split("/")[:6] == step.url.split("/")[:6]:
             step.url = urljoin(step.url, link[0])  # a file of the repository that only points to another
             page = self._get(step.url, agent)
@@ -552,7 +552,7 @@ class Chain:
         if self.bazaar and found.state != "malware":
             step.sample = self.bazaar.look_up(step.sha256)
         if not step.confirmed and found.state not in ("malware", "detected", "doubt", "clean"):
-            step.registry = registry_share(self.web, step.sha256)
+            step.registry = registry_share(self.web, step.sha256) or 0
             rule = "known_malware" if step.registry >= SHARE_MALWARE else "detected"
             if step.registry >= SHARE_DETECTED:
                 self._signal(rule, step, 0, f"{step.registry} % (Team Cymru)")
