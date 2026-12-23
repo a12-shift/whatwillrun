@@ -112,7 +112,7 @@ class ProjectRoute(FileRoute):
         self._plan_traces()
         words, others = (
             self.case.step("traces"),
-            [self.case.step(id) for id in ("guards", "habits", "nature")],
+            [self.case.step(id) for id in ("exits", "guards", "habits", "nature")],
         )
 
         self._plan_claude()
@@ -797,6 +797,8 @@ class ProjectRoute(FileRoute):
             lines = text.splitlines()
             links.update(traces.addresses(lines)[:100])
             seen = traces.look(lines)
+            if seen or name in self.first:
+                seen += self._ways_out(name, lines, seen)
             if seen:
                 everything[name] = [asdict(one) for one in seen]
                 for one in seen:
@@ -813,6 +815,9 @@ class ProjectRoute(FileRoute):
         source = frozenset(set(self.texts) - self.first)
         told = rules.judge_traces(self.case, step, everything, source=source)
         self._tell_traces(step, told, say("its code", "son code"))
+        place = self.case.step("exits")
+        if place:
+            self._do(place, self._exits)
 
     def _yara_weight(self, item: Item, score: int) -> str:
         """A text that can be read is not condemned by a rule alone: security projects are full of samples."""

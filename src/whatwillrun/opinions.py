@@ -45,7 +45,9 @@ _VAGUE = re.compile(
     r"kepavll|ravartar|qwexlafiba|egairtigado|vigorf|leonem|multiverze|sonbokli|malgent|undefined|abtrojan|evo|usbl\w{4,})$"
 )
 # Where it runs and what kind of file it is: no name of malware.
-_PLACE = re.compile(r"(?i)^(trojan\w*|linux|android\w*|java|macos\w*|osx|[wxo]97m|o97m|msoffice|msexcel|msword|stealer|spyware|phish\w*|runner|xnet|autohotkey|electron|malware\w*|vbs|susgen)$")
+_PLACE = re.compile(
+    r"(?i)^(trojan\w*|linux|android\w*|java|macos\w*|osx|[wxo]97m|o97m|msoffice|msexcel|msword|stealer|spyware|phish\w*|runner|xnet|autohotkey|electron|malware\w*|vbs|susgen)$"
+)
 # Engines of one company, or that use the same engine: together, they are one opinion.
 _SAME = {
     engine: group[0]
@@ -119,7 +121,9 @@ def weigh(said: Mapping[str, str] | Sequence[str], names: Sequence[str] = ()) ->
         for label in said:
             groups.setdefault(_who(label), []).append(label)
         sold = {who for who in groups if re.fullmatch(r"n[\d.a-f]+", who)}
-        for who in [who for who in groups if re.fullmatch(r"(\w+\.)(trojan|unknown|adware|exploit-kit)\.[\w-]+", who)]:
+        for who in [
+            who for who in groups if re.fullmatch(r"(\w+\.)(trojan|unknown|adware|exploit-kit)\.[\w-]+", who)
+        ]:
             if sold:  # one more name of the same engine: exe.trojan.generic
                 groups[min(sold)] += groups.pop(who)
         if len(sold) > 1:  # one engine, that names two parts of the same file

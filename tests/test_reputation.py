@@ -96,7 +96,10 @@ def test_a_number_of_engines_is_never_a_proof():
     assert ask(answer(47, found_by=said | many))[0].state == "detected"
 
 
-@pytest.mark.parametrize(("word", "harm"), [("Miner", "mines"), ("Keylogger", "spies"), ("Stealer", "steals"), ("TrojanDownloader", "brings")])
+@pytest.mark.parametrize(
+    ("word", "harm"),
+    [("Miner", "mines"), ("Keylogger", "spies"), ("Stealer", "steals"), ("TrojanDownloader", "brings")],
+)
 def test_engines_that_say_what_it_does_are_a_proof(word, harm):
     """No common name is needed: each says it in its own words. Two of them are not enough."""
     said = {engine: f"{engine[:4]}.{word}.{number}" for number, engine in enumerate(MAJOR)}

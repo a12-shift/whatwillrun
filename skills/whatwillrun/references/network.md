@@ -9,6 +9,7 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 | The sites of the target | An ordinary request, as the command or a browser would make | A command, a link, a project. Not for a link made for one person, unless you accept |
 | `www.virustotal.com`, `ai.virustotal.com` | Fingerprints, the name of a site and the address of a link. With your own key, also what its sandboxes saw for a fingerprint | Only if you connected VirusTotal |
 | `mb-api.abuse.ch` (MalwareBazaar) | Fingerprints | Only with your own key |
+| `threatfox-api.abuse.ch` (ThreatFox) | The fingerprint of the file, and the numbers of the servers that it names | Only with your own key |
 | `cloudflare-dns.com` | Fingerprints, as a question to the register of Team Cymru | Files and commands |
 | `www.filescan.io` | Fingerprints | Files |
 | `api.osv.dev` | Names and versions of packages | Packages and extensions |
@@ -35,4 +36,4 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 
 ## Only shown as links
 
-`gist.github.com` (to post a report yourself), `tria.ge` and `www.unpac.me` (to have a locked program opened elsewhere), `www.npmjs.com`, `chromewebstore.google.com`, `osv.dev`, `auth.abuse.ch`, `annuaire-entreprises.data.gouv.fr`, `cert.pl`, `red.flag.domains`. The scripts do not contact them.
+`gist.github.com` (to post a report yourself), `threatfox.abuse.ch`, `attack.mitre.org` and `malpedia.caad.fkie.fraunhofer.de` (what is known of a malware), `tria.ge` and `www.unpac.me` (to have a locked program opened elsewhere), `www.npmjs.com`, `chromewebstore.google.com`, `osv.dev`, `auth.abuse.ch`, `annuaire-entreprises.data.gouv.fr`, `cert.pl`, `red.flag.domains`. The scripts do not contact them.

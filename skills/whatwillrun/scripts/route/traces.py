@@ -267,6 +267,17 @@ def _wide(data: bytes) -> Iterator[str]:
             yield data[start : run.end() : 2].decode("ascii")
 
 
+# The part of an address that opens the channel.
+_SECRET = re.compile(
+    r"(?i)(webhooks/\d{0,4})\d*(/[\w-]+)?|(bot\d{0,4})\d*:[\w-]{20,}|(?<![\w:])(\d{4})\d{4,6}:AA[\w-]{33}"
+)
+
+
+def mask(text: str) -> str:
+    """The same line without what opens the channel: whoever has it reads what was stolen, and can send there too."""
+    return _SECRET.sub(lambda one: f"{one[1] or one[3] or one[4]}…", text)
+
+
 def look(lines: Iterable[str]) -> list[Trace]:
     """One example for each thing that is recognised."""
     text = "\n".join(lines).replace("\\\\", "\\")
@@ -281,7 +292,11 @@ def look(lines: Iterable[str]) -> list[Trace]:
                 start = max(text.rfind("\n", 0, match.start()) + 1, match.start() - 40)
                 end = text.find("\n", match.end())
                 seen.append(
-                    Trace(group, name, text[start : min(end if end > 0 else len(text), start + 160)].strip())
+                    Trace(
+                        group,
+                        name,
+                        mask(text[start : min(end if end > 0 else len(text), start + 160)]).strip(),
+                    )
                 )
     return seen
 

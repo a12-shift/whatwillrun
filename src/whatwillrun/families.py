@@ -163,7 +163,11 @@ def family(word: str) -> Family | None:
     if not told:
         return None
     name, harm, id, takes = told
-    place = f"https://attack.mitre.org/software/{id}/" if id[1:].isdigit() else f"https://malpedia.caad.fkie.fraunhofer.de/details/{id}"
+    place = (
+        f"https://attack.mitre.org/software/{id}/"
+        if id[1:].isdigit()
+        else f"https://malpedia.caad.fkie.fraunhofer.de/details/{id}"
+    )
     return Family(name, harm, place, tuple(takes.split()))
 
 

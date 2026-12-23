@@ -75,3 +75,5 @@ max-line-length = 125
 "tests/*" = ["E501"]
 "skills/whatwillrun/scripts/*" = ["E501"] # the sentences in two languages
 "bench/attacks.py" = ["E501"]
+"src/whatwillrun/opinions.py" = ["E501"] # the names of malware, and sentences
+"src/whatwillrun/families.py" = ["E501"]

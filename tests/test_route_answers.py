@@ -680,6 +680,7 @@ def test_a_file_that_goes_away_leaves_no_step_waiting(case, tmp_path):
     route._plan_traces()
     (tmp_path / "1.part").unlink()
     told_by(route, case.step("traces"), route._traces)
+    told_by(route, case.step("exits"), route._exits)
     assert not [one.id for one in case.steps if one.state in ("waiting", "running")] and case.gaps[0].unread
 
 

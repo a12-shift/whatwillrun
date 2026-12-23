@@ -7,7 +7,6 @@ A finding that shows no harm, such as a site of a few days, is only the context:
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any

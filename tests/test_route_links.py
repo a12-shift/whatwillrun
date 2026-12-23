@@ -299,7 +299,9 @@ def ask_linked(follow, monkeypatch, answer, url="https://garden.example/", page=
 
 
 def test_a_known_malware_that_names_the_site_is_a_serious_sign(follow, monkeypatch):
-    answer = linked(("setup.exe", 30, {engine: f"{engine[:4]}.Lumma" for engine in BIG}), ("notes.txt", 0, {}))
+    answer = linked(
+        ("setup.exe", 30, {engine: f"{engine[:4]}.Lumma" for engine in BIG}), ("notes.txt", 0, {})
+    )
     case, _ = ask_linked(follow, monkeypatch, answer)
     assert case.step("linked").result.startswith("setup.exe: 30/70")
     # Anybody can write the name of a site in a malware: it is never a proof against the site.

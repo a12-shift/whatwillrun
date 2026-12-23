@@ -126,11 +126,21 @@ def test_a_locked_loader_that_engines_distrust_is_risky_and_not_a_known_malware(
     """The answer that was wrong: "yes, a known malware", from a number alone, for a program whose code shows no theft."""
     monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
     case = Case.open("loader.exe", "file", "loader.exe", "en")
-    many, own = case.plan("virustotal", "known", "?", "VirusTotal"), case.plan("antivirus", "known", "?", "Microsoft Defender")
+    many, own = (
+        case.plan("virustotal", "known", "?", "VirusTotal"),
+        case.plan("antivirus", "known", "?", "Microsoft Defender"),
+    )
     weight, text, harm = rules.engines_say(Reputation("detected", 32, 63, opinions=weigh(LOCKED)), "en")
     case.find(weight, "reputation", text, many, kind=harm)
-    case.find(SERIOUS, "antivirus", "Microsoft Defender distrusts it, without saying what it does (Trojan:Win32/Kepavll!rfn)", own)
-    case.find(SERIOUS, "mapper", "Loads unsigned drivers", case.plan("nature", "read", "?", "x"), nature="driver")
+    case.find(
+        SERIOUS,
+        "antivirus",
+        "Microsoft Defender distrusts it, without saying what it does (Trojan:Win32/Kepavll!rfn)",
+        own,
+    )
+    case.find(
+        SERIOUS, "mapper", "Loads unsigned drivers", case.plan("nature", "read", "?", "x"), nature="driver"
+    )
     told = behaviour.judge(case)
     assert told and (told["state"], told["kind"]) == ("unsettled", "")
     assert "no proof" in told["said"] and "yes" not in told["said"]

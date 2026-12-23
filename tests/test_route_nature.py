@@ -153,7 +153,9 @@ def test_the_name_that_the_engines_give(case, texts, state):
     words(case, CHEAT)
     step = case.plan("virustotal", "known", "?", "VirusTotal")
     for text in texts:
-        case.find(PROOF if "say that" in text or "under the name" in text else SERIOUS, "reputation", text, step)
+        case.find(
+            PROOF if "say that" in text or "under the name" in text else SERIOUS, "reputation", text, step
+        )
     assert rules.decide(case, [], []).answer == ("stop" if state == "found" else "check")
     assert told(case)["malware"] == state
 

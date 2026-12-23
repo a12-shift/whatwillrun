@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from .fetch import Fetched
@@ -18,14 +18,16 @@ class Web(Protocol):
 
 @dataclass(frozen=True)
 class Reputation:
-    state: str  # malware: they say what it does. detected: they only distrust it. doubt, clean, unknown, no_key, limited, bad_key, offline or no_answer
+    # malware: they say what it does. detected: they only distrust it. Or doubt, clean, unknown, no_key, limited,
+    # bad_key, offline, no_answer.
+    state: str
     malicious: int = 0
     engines: int = 0
     family: str = ""
     names: tuple[str, ...] = ()
     sources: int = 0  # how many different people sent this file
     major: int = 0  # how many of the big engines report it
-    opinions: Opinions = Opinions()  # what the names that they give are worth
+    opinions: Opinions = field(default_factory=Opinions)  # what the names that they give are worth
     sandboxes: int = 0  # how many sandboxes call it malicious after running it
     closed: bool = False  # an archive, and VirusTotal saw nothing inside
     revoked: bool = False  # the certificate that signs it was taken back by its issuer
@@ -68,6 +70,17 @@ class Sample:
     state: str  # malware, unknown, no_key, bad_key, offline or no_answer
     family: str = ""
     name: str = ""  # the name that the file had
+    servers: tuple[tuple[str, str], ...] = ()  # where it sends, and to which malware this server belongs
+
+
+def _servers(found: dict) -> tuple[tuple[str, str], ...]:
+    """The settings that the sandbox of tria.ge read in the malware, when it could."""
+    triage = (found.get("vendor_intel") or {}).get("Triage")
+    rows = triage.get("malware_config") if isinstance(triage, dict) else None
+    told = [one for one in rows or () if isinstance(one, dict)]
+    return tuple(
+        dict.fromkeys((str(one["c2"]), str(one.get("family") or "")) for one in told if one.get("c2"))
+    )[:5]
 
 
 class MalwareBazaar:
@@ -90,7 +103,12 @@ class MalwareBazaar:
                 return Sample("unknown")
             found = answer["data"][0]
             if found["sha256_hash"] == fingerprint:
-                return Sample("malware", str(found.get("signature") or ""), str(found.get("file_name") or ""))
+                return Sample(
+                    "malware",
+                    str(found.get("signature") or ""),
+                    str(found.get("file_name") or ""),
+                    _servers(found),
+                )
         except (ValueError, KeyError, IndexError, TypeError):
             pass
         return Sample("no_answer")
@@ -143,7 +161,9 @@ class VirusTotal:
             if result.get("category") == "malicious"
         }
         classes = found.get("popular_threat_classification") or {}
-        opinions = weigh(said, [str(one.get("value", "")) for one in classes.get("popular_threat_name") or ()])
+        opinions = weigh(
+            said, [str(one.get("value", "")) for one in classes.get("popular_threat_name") or ()]
+        )
         return Reputation(
             state_of(malicious, opinions), malicious, engines, opinions.family, tuple(found.get("names") or ())[:3],
             sources=int(found.get("unique_sources") or 0),

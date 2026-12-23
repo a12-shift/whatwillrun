@@ -18,9 +18,12 @@ import struct
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pefile
+
+from .run import run
 
 PATIENCE = 40  # seconds, for all of one program: it can be made only to keep this busy
 MOST = 300_000_000  # bytes of a program once it is open: a bigger one is not read whole by the other steps
@@ -41,6 +44,7 @@ class Opened:
     functions: int = 0  # how many there are in all, when the program tells it
     hidden: int = 0  # calls to Windows whose name the protector hides
     cut: bool = False  # the count was stopped: there are more of them
+    whole: bool = False  # nothing stays closed
 
 
 @dataclass
@@ -107,6 +111,29 @@ def vmprotect(data: bytes) -> Opened | None:
         return _rebuild(pe, sections, *found, until) if found else None
     except (pefile.PEFormatError, struct.error, AttributeError):
         return None
+
+
+# UPX only compresses, and its own program undoes it: nothing stays closed
+
+
+def squeezed(start: bytes, end: bytes = b"") -> bool:
+    """Whether UPX packed it. The mark is written near the start, and again at the end of programs for Linux."""
+    return b"UPX!" in start[:4_096] or b"UPX0" in start[:4_096] or b"UPX!" in end[-4_096:]
+
+
+def upx(tool: str, path: Path, to: Path, room: int) -> Opened | str:
+    """The program as it was before UPX, written in `to`. Otherwise why not: changed, late or big."""
+    ran = run([tool, "-d", "-qqq", "--no-color", "-o", str(to), "--", str(path)], PATIENCE,
+              too_much=lambda: to.is_file() and to.stat().st_size > min(room, MOST))  # fmt: skip
+    if ran.late:
+        to.unlink(missing_ok=True)
+        return "big" if room < MOST else "late"
+    if ran.code not in (0, 2) or not to.is_file():  # 2: done, with a warning
+        to.unlink(missing_ok=True)
+        return "changed"
+    data = to.read_bytes()
+    to.unlink()
+    return Opened(data, "UPX", len(data), whole=True)
 
 
 # Find the table, and unfold the pieces

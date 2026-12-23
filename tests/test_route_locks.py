@@ -208,7 +208,7 @@ def test_the_code_of_the_lock_itself_was_never_read(route, tmp_path):
 
 
 def test_a_lock_that_does_not_open_is_said(route, tmp_path):
-    (tmp_path / "a.exe").write_bytes(pe([("UPX0", 0x1000, 0x8000, b"", EMPTY), ("UPX1", 0x9000, 0x200, b"\x01" * 0x200, 0xE0000040)], 0x9000))  # fmt: skip
+    (tmp_path / "a.exe").write_bytes(pe([(".one", 0x1000, 0x8000, b"", EMPTY), (".two", 0x9000, 0x200, b"\x01" * 0x200, 0xE0000040)], 0x9000))  # fmt: skip
     route.items = [files.unpack.describe(1, tmp_path / "a.exe", "a.exe")]
     step = opened(route)
     assert step.state == "unable" and len(route.items) == 1 and "nothing is run here" in step.result

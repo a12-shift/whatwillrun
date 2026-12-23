@@ -183,7 +183,10 @@ def vague_threat(name: str) -> bool:
     """Names that an antivirus gives when it only finds a new program unusual: they say nothing of what it does."""
     if families.named(name):
         return False
-    told = re.search(r"(?i)!(ml|cl|rfn|mtb)\b|wacatac|sabsik|^(pua|hacktool|riskware|not-a-virus|virtool|program)[:.]", name)
+    told = re.search(
+        r"(?i)!(ml|cl|rfn|mtb)\b|wacatac|sabsik|^(pua|hacktool|riskware|not-a-virus|virtool|program)[:.]",
+        name,
+    )
     return bool(told) or not (called(name) or re.match(r"(?i)(virus|worm|ddos)[:.]", name))
 
 

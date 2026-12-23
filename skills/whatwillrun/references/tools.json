@@ -107,6 +107,45 @@
         }
       }
     },
+    "upx": {
+      "name": "UPX",
+      "version": "5.3.1",
+      "licence": "GPL-2.0-or-later, with an exception for what it packs",
+      "home": "https://upx.github.io/",
+      "core": true,
+      "does": {
+        "en": "Undoes its own compression, which hides the code of many programs, honest or not. It writes a copy and runs nothing.",
+        "fr": "Défait sa propre compression, qui cache le code de beaucoup de programmes, honnêtes ou non. Il écrit une copie et ne lance rien."
+      },
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip",
+          "size": 692987,
+          "sha256": "9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04",
+          "file": "upx-5.3.1-win64/upx.exe",
+          "file_sha256": "ec61b675940c2dae13d1fbff06dfce064f189ec046eb80a2319812f0a13956cb"
+        },
+        "windows-arm64": {
+          "url": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip",
+          "size": 692987,
+          "sha256": "9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04",
+          "file": "upx-5.3.1-win64/upx.exe",
+          "file_sha256": "ec61b675940c2dae13d1fbff06dfce064f189ec046eb80a2319812f0a13956cb"
+        },
+        "linux-x64": {
+          "url": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz",
+          "size": 676336,
+          "sha256": "a559745c9de96101f77cab4a71c396556181b748fcade73e51cc5a6268dcecad",
+          "file": "upx-5.3.1-amd64_linux/upx"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-arm64_linux.tar.xz",
+          "size": 686316,
+          "sha256": "e227cff8f0458b9754c9fa8747d094237b34be0ad5466d6fc89d7cee542963a8",
+          "file": "upx-5.3.1-arm64_linux/upx"
+        }
+      }
+    },
     "yara-forge": {
       "name": "YARA Forge",
       "version": "20261220",
