@@ -2,7 +2,7 @@
 
 ## The most useful thing
 
-Send me a command that got the wrong answer. If it is a real attack, change the address to something ending in `.example` and remove the program: the way it hides is what I need.
+Send me a command, a file or a link that got the wrong answer. If you use the plugin, tell Claude that the answer was wrong: it writes the issue, and you send it. If it is a real attack, change the address to something ending in `.example` and remove the program: the way it hides is what I need.
 
 ## Set up
 
@@ -15,7 +15,9 @@ uv run ruff check . && uv run ruff format --check .
 uv run python bench/run.py attacks
 ```
 
-The tests need no network. If you change a sentence or a signal, run `uv run python docs/build.py` to rebuild the pictures of the README and the list of signals.
+The tests need no network. If you change a sentence or a signal, run `uv run python docs/build.py` to rebuild the pictures of the README and the list of signals. The first picture tells a real check, recorded with `docs/trap.py`.
+
+To try the plugin from your copy: `claude --plugin-dir .`, then `/whatwillrun:setup`.
 
 ## How it works
 
@@ -29,10 +31,11 @@ The tests need no network. If you change a sentence or a signal, run `uv run pyt
 
 ### The plugin
 
-`skills/whatwillrun/scripts/check.py` follows the route for Claude, and uses the package above for commands.
+`skills/whatwillrun/scripts/check.py` follows the route for Claude, and uses the package above for commands. Its libraries are locked: after a change in its header, run `uv lock --script skills/whatwillrun/scripts/check.py`.
 
 - `route/case.py` holds a check: its steps, what they found, what is missing. It is written on the disk after each step, for the panel and the report.
 - `route/files.py`, `projects.py`, `links.py` and `commands.py` choose the steps for each kind of target. `rules.py` weighs what they found.
+- `route/nature.py` keeps malware apart from what a cheat, a spoofer or a driver does by nature. `route/setup.py` is the first route, the one of `/whatwillrun:setup`.
 - `route/tools.py` installs the analysis tools of `references/tools.json`. A new version needs its new fingerprints, and a look at what changed.
 - `route/learning.py` remembers the checks, notes the lessons and keeps the learned rules. A lesson never makes an answer softer, and a test checks it. [improving.md](skills/whatwillrun/references/improving.md) says how a lesson becomes a correction.
 - `hooks/register.tsx` draws the panel, and `route/report.py` the page. `claude plugin validate .` and `claude plugin test .` check the panel.
@@ -41,12 +44,13 @@ The tests need no network. If you change a sentence or a signal, run `uv run pyt
 
 1. Change the number in `pyproject.toml`, `src/whatwillrun/__init__.py` and `.claude-plugin/plugin.json`, then run `uv lock`. A test compares them.
 2. In `CHANGELOG.md`, the title of the version must be its number and nothing else.
-3. Push the tag `v` followed by the number. The tests run again, then the release is made with the part of the changelog about it. Without that part, nothing is published.
+3. Push the tag `v` followed by the number. GitHub runs the tests again, then the release is made with the part of the changelog about it. Without that part, nothing is published.
 
 ## Rules I hold to
 
 - What is checked is never run. The package in `src` starts nothing and writes nothing on the disk; the plugin only starts the tools of its list, git, gh and the antivirus of the system, and never sends a file.
 - What could not be followed is said. A gap is not a detail: it forbids NOTHING FOUND.
 - A new signal comes with an attack that needs it, in `bench/attacks.py` or in the tests, and must not give STOP to any installer of `bench/installers.txt`.
+- A correction never makes an answer softer about an attack, a cheat, a spoofer or a driver. `tests/test_route_nature.py` only grows, and the one of the last version runs against the new code.
 - No real malware in the repository. Copies use `.example` addresses and empty programs.
 - Every sentence exists in English and French, in `messages.py`, and is understandable without knowing the field.

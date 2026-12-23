@@ -10,6 +10,7 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 - A page that sends text able to act on the terminal of the reader.
 - A key (`VT_API_KEY`, `ABUSECH_AUTH_KEY`, `GITHUB_TOKEN`) sent to another site than its own, or shown.
 - A script that makes the tool answer NOTHING FOUND by breaking it. A failure must give CHECK FIRST.
+- A text in a file, a page or an issue that makes Claude, or the tool, soften an answer.
 
 ## How the tool protects itself
 
@@ -18,6 +19,29 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 - It refuses private addresses, checks the address it connects to, and stops after 5 redirections.
 - It limits the size, the time, the depth and the number of steps.
 - Everything that comes from outside is shown with its control characters written out.
+- A lesson makes an answer stricter, never softer. The tests of the last version about cheats, spoofers and drivers judge the new one.
+
+## What the plugin does on your computer
+
+| | |
+|---|---|
+| Starts | [uv](https://docs.astral.sh/uv/) and Python, the analysis tools of [tools.json](skills/whatwillrun/references/tools.json), git, gh, and Microsoft Defender or ClamAV |
+| Writes | In `~/.whatwillrun` only: the reports, the tools, the lessons. Its copies of the checked files are deleted at the end |
+| Reads | What you give it. When a rule is learned, some ordinary programs and scripts of your computer too, to refuse a rule that rings on them |
+| Sends | Fingerprints, names of sites and packages, and to VirusTotal the address of a link. Never a file. The [whole list](README.md#privacy) is in the README, and each report says what was told to whom |
+| The panel | Reads one file written by the check and draws it. It starts a program only when you press the button that opens the report |
+| Never | Runs what it checks, asks for administrator rights, starts with the computer, updates itself |
+
+## Check a release
+
+Each release is built by GitHub Actions from the public code, and signed there:
+
+```sh
+gh release download v0.4.0 -R a12-shift/whatwillrun
+gh attestation verify whatwillrun-0.4.0-py3-none-any.whl -R a12-shift/whatwillrun
+```
+
+To see what the panel does before you install the plugin, clone the project and run `claude plugin validate whatwillrun`. It lists each thing that the panel asks Claude Code for.
 
 ## Versions
 

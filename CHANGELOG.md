@@ -2,10 +2,30 @@
 
 ## 0.4.0
 
+**Cheats, spoofers and drivers**
+
+- They are checked like anything else, and get two answers that are never mixed: is it malware, and what does it do to the computer. The panel, the report and the answer of Claude keep them apart.
+- Such a tool never gets NOTHING FOUND, even when it steals nothing. No explanation, no correction and no lesson can soften it, and the tests of the last version check the next one.
+- A script that turns the list of vulnerable drivers of Windows back on is no longer taken for one that turns it off.
+
+**Getting started**
+
+- `/whatwillrun:setup` shows what is ready on the computer and what is missing, installs the tools after a yes, and ends with a try on a harmless trap.
+- In a terminal too narrow for the panel, a line says where the check is.
+- The libraries of the plugin come from a lock file, with their fingerprints.
+
+**It learns**
+
 - The plugin learns from its checks, on your computer. What was judged STOP is STOP again, and an earlier good answer never counts in favour of anything.
 - Claude can keep a YARA rule for what the other steps missed. A rule that also rings on the ordinary files of your computer is refused.
 - When you say that an answer was wrong, the next check of the same thing takes it into account.
-- `check.py share` writes an issue from a lesson, without your name, your folders or a private address. You read it and send it yourself, or not.
+- The plugin can write an issue from a lesson, without your name, your folders or a private address. You read it and send it yourself, or not.
+
+**Also**
+
+- A step that Claude could not settle is shown with a warning, no longer with a tick.
+- The plugin says CHECK FIRST, like the command. It said TO CHECK.
+- Install commands, installers and attacks were measured again: same answers as version 0.2.0 on the same lists.
 
 ## 0.3.0
 

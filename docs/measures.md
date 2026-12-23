@@ -2,6 +2,10 @@
 
 The commands were measured on 21 December 2026 with version 0.1.0, the programs on 22 December with the code of 0.2.0. The commands were then measured again with [the real answers of VirusTotal](#with-the-real-answers-of-virustotal). Installers change, and so does what the antivirus engines know, so a later run can differ.
 
+**Version 0.4.0**, measured on 23 December 2026 without any key, gives the same answers as the corrected rows below: 88 NOTHING FOUND and 15 CHECK FIRST for the 103 install commands, 44 STOP and 11 CHECK FIRST for the 55 attacks, 66 NOTHING FOUND and 34 CHECK FIRST for the 100 Windows installers, 7 STOP and 93 CHECK FIRST for the 100 recent malware.
+
+All of this is about the `whatwillrun` command. The plugin adds the reading of the files themselves, which these lists do not measure: they hold commands and fingerprints, not files.
+
 ## What was measured
 
 | List | What is in it |

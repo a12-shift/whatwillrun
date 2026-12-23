@@ -27,7 +27,7 @@ FAILED = 3
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="whatwillrun",
-        description="See what will really run before you paste a command or install something. Nothing is run.",
+        description="See what will really run before you install something. Nothing is run.",
         epilog="Exit codes: 0 nothing found, 1 check first, 2 stop, 3 the check itself failed. "
         "Optional keys, read from the environment: VT_API_KEY, ABUSECH_AUTH_KEY, GITHUB_TOKEN.",
     )
