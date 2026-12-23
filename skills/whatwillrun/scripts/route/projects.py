@@ -6,7 +6,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +16,7 @@ from whatwillrun.github import Origin
 from whatwillrun.render import to_json
 
 from . import history, kinds, learning, nature, registries, rules, startup, system, traces, unpack
-from .case import NOTE, ODD, PROOF, SERIOUS, YOURS, Case, Step
+from .case import CONTEXT, NOTE, ODD, PROOF, SERIOUS, YOURS, Case, Step
 from .commands import Target, chain, weigh
 from .files import FileRoute
 from .registries import Got
@@ -109,6 +109,8 @@ class ProjectRoute(FileRoute):
             say("Which places of the code must be read?", "Quels passages du code faut-il lire ?"),
             "GuardDog",
         )
+        fresh = plan("fresh", "origin", say("Did people have time to examine this version?", "A-t-on eu le temps d'examiner cette version ?"),
+                     say("Its date", "Sa date"))  # fmt: skip
         self._plan_traces()
         words, others = (
             self.case.step("traces"),
@@ -119,7 +121,7 @@ class ProjectRoute(FileRoute):
         with self.case.working(got):
             self._copy(got, target)
         if not self.items:
-            for step in (what, carried, local, yara, alone, secret, code, words, *others):
+            for step in (what, carried, local, yara, alone, secret, code, fresh, words, *others):
                 self.case.unable(step, say("no copy to look at", "pas de copie à regarder"))  # type: ignore[arg-type]
             self._do(maker, self._maker)
             self._do(listed, self._listed)
@@ -199,7 +201,7 @@ class ProjectRoute(FileRoute):
                 pool.submit(self._do, step, work) for id, work in (
                     ("what", self._what), ("maker", self._maker), ("listed", self._listed), ("carried", self._carried),
                     ("antivirus", self._antivirus), ("yara", self._yara), ("hidden", self._hidden), ("traces", self._traces),
-                    ("readme", self._readme), ("released", self._released), ("history", self._history), ("rights", self._rights),
+                    ("readme", self._readme), ("released", self._released), ("fresh", self._fresh), ("history", self._history), ("rights", self._rights),
                     ("cymru", self._cymru), ("filescan", self._filescan), ("virustotal", self._virustotal),
                 ) if (step := self.case.step(id))
             ]  # fmt: skip
@@ -534,6 +536,57 @@ class ProjectRoute(FileRoute):
                 if told.get("archived"):
                     lines.append(say("archived", "archivé"))
         step.result = " · ".join(lines) or say("nobody is named", "personne n'est nommé")
+
+    def _fresh(self, step: Step) -> None:
+        """A trap put in a known package is mostly found within days. Waiting costs nothing, and changes no answer."""
+        say, got, french = self.case.say, self.got, self.case.lang == "fr"
+        version, day, (old, since) = got.version, got.updated, got.rested
+        if not got.name and self.repository:
+            rows = self._releases()
+            version = max(rows, key=lambda tag: rows[tag], default="")
+            day, (old, since) = rows.get(version, "")[:10], registries.rested(rows, version)
+        age = _age(day)
+        if age is None:
+            self.case.skip(step, say("its date is not known", "sa date n'est pas connue") if version else say("nothing was published", "rien n'a été publié"))  # fmt: skip
+            return
+        out = say(
+            f"version {version} is out for {age} day(s)",
+            f"la version {version} est sortie il y a {age} jour(s)",
+        )
+        if age >= registries.REST:
+            step.result = out
+            self.case.good(step)
+            return
+        until = f"{date.fromisoformat(day) + timedelta(days=registries.REST):%Y-%m-%d}"
+        wait = say(f"wait until {until}", f"attendez le {_day(until)}")
+        weak = self._holes(old) if old and got.ecosystem in ("npm", "PyPI") else 0
+        if old and weak:
+            other = say(f". Version {old} is older, and has {weak} known hole(s): this one may correct them",
+                        f". La version {old} est plus ancienne, et a {weak} faille(s) connue(s) : celle-ci les corrige peut-être")  # fmt: skip
+        elif old:
+            other = say(f", or take version {old}, out since {since}", f", ou prenez la version {old}, sortie le {_day(since)}")  # fmt: skip
+        else:
+            other = say(". There is no older one", ". Il n'y en a pas de plus ancienne")
+        step.result = f"{out}. {wait[0].upper()}{wait[1:]}{other}" if french else f"{out}: {wait}{other}"
+        step.tone = ODD
+        self.case.find(NOTE, CONTEXT, say(f"Version {version} is out for {age} day(s): traps put in a known package are mostly found within a week",
+                       f"La version {version} n'a que {age} jour(s) : les pièges glissés dans un paquet connu sont presque tous trouvés en moins d'une semaine"), step)  # fmt: skip
+
+    def _releases(self) -> dict[str, str]:
+        """The versions that the repository published, and their day. Neither trials nor drafts."""
+        text, _ = self.github._ask(f"/repos/{self.repository}/releases?per_page=30")
+        try:
+            told = json.loads(text or "[]")
+        except ValueError:
+            return {}
+        known = [one for one in told if isinstance(one, dict)] if isinstance(told, list) else []
+        return {str(one.get("tag_name")): str(one.get("published_at") or "") for one in known
+                if not one.get("prerelease") and not one.get("draft")}  # fmt: skip
+
+    def _holes(self, version: str) -> int:
+        told, _ = registries.post("https://api.osv.dev/v1/query",
+                                  {"package": {"name": self.got.name, "ecosystem": self.got.ecosystem}, "version": version})  # fmt: skip
+        return len(told.get("vulns") or ())
 
     # Known
 

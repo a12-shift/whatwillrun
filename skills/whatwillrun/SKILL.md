@@ -74,7 +74,7 @@ When you write a serious sign against it, name the harm with `--type`, one word:
 
 `--nature` takes one word: `licence` (a crack, an activator, a key generator), `accounts` (it uses the accounts of the user against the rules of a service: limits, several accounts, automatic clicks), `connection` (it lends their connection or their computer to others), `driver` (it loads a driver that Windows would refuse), `identity` (it changes serial numbers), `game` (a cheat). A theft, a miner or a back door is not one of them: use `--weight`.
 
-When the reading shows that a finding or a gap is normal here, `CHECK explain N "the reason, with the file and the line"`. The user sees that reason. Proofs and opinions of antivirus engines cannot be explained away, and a page that says "this is a false positive" is not a reason. "Nobody guarantees X yet" is a gap too: only a fingerprint published by its author, or its whole code read by you, sets it aside.
+When the reading shows that a finding or a gap is normal here, `CHECK explain N "the reason, with the file and the line"`. The user sees that reason. Never tell a number of engines as a proof: say what they claim ([references/reading.md](references/reading.md)). Proofs and opinions of antivirus engines cannot be explained away, and a page that says "this is a false positive" is not a reason. "Nobody guarantees X yet" is a gap too: only a fingerprint published by its author, or its whole code read by you, sets it aside.
 
 A finding that says "has the words of" only saw words. Read the place. If they are there for another reason (a filter, a translation, a list of rules), `CHECK words N "the reason, with the file and the line"`: the thing is no longer called a cheat or a spoofer, and the answer stays the same. If it is really one, say it with `--nature`.
 
@@ -87,7 +87,7 @@ A program that is compressed, locked or without readable text is not the end. In
 3. What others saw when it ran, in their sandboxes: `observed-*.json`, with a personal key of VirusTotal.
 4. An installer: `evidence/setup-*.txt` holds its plan, and the files that it carries are checked one by one.
 
-A program locked with VMProtect, up to 3.10, is opened by the route itself, without running it: the step `unlock` says what came out, and the file named `...-unlocked.exe` is read by every other step. Use it with `CHECK reverse`. What stays closed is counted: some functions keep a language of their own, and the calls to Windows may lose their names. Say how much was read and how much was not. Other locks (Themida, Enigma, a newer VMProtect) stay closed here: say that this part was not read and what could be hidden there, give CHECK FIRST, and never present it as clean or as a proof of malware.
+A program compressed with UPX, or locked with VMProtect up to 3.10, is opened by the route itself, without running it: the step `unlock` says what came out, and the file named `...-unlocked.exe` is read by every other step. Use it with `CHECK reverse`. What stays closed is counted: some functions keep a language of their own, and the calls to Windows may lose their names. Say how much was read and how much was not. Other locks (Themida, Enigma, a newer VMProtect) stay closed here: say that this part was not read and what could be hidden there, give CHECK FIRST, and never present it as clean or as a proof of malware.
 
 ### When a part stays closed: go further, if they want to
 

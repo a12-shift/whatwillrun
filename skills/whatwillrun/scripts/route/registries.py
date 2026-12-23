@@ -13,6 +13,7 @@ import tarfile
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -34,6 +35,10 @@ class Got:
     publisher: str = ""
     created: str = ""  # first publication
     updated: str = ""  # publication of this version
+    rested: tuple[str, str] = (
+        "",
+        "",
+    )  # the last version that is out for a week, and its day, when this one is younger
     repository: str = ""  # owner/name on GitHub, as the package declares it
     ecosystem: str = ""  # as OSV.dev names it
     page: str = ""  # where a person can read about it
@@ -43,6 +48,20 @@ class Got:
     problem: str = ""
     sha256: str = ""
     lost: list[str] = field(default_factory=list)  # what could not be taken out of the archive
+
+
+REST = 7  # days. Eight of ten known attacks through a package were found in less: see references/reading.md
+
+
+def rested(dates: dict[str, str], current: str) -> tuple[str, str]:
+    """The last version that people had a week to examine, when the current one is younger. No trial version."""
+    limit = f"{datetime.now(UTC) - timedelta(days=REST):%Y-%m-%d}"
+    if not re.match(r"\d{4}-\d\d-\d\d", dates.get(current, "")) or dates[current][:10] <= limit:
+        return "", ""
+    old = [(day[:10], version) for version, day in dates.items()
+           if version != current and re.fullmatch(r"v?\d+(\.\d+)*(\.post\d+)?", version) and day[:10] <= limit]  # fmt: skip
+    day, version = max(old, default=("", ""))
+    return version, day
 
 
 def bring(web: Fetcher, registry: str, name: str, folder: Path) -> Got:
@@ -106,6 +125,8 @@ def _npm(web: Fetcher, name: str, folder: Path) -> Got:
     release = (told.get("versions") or {}).get(got.version) or {}
     dates = told.get("time") or {}
     got.created, got.updated = dates.get("created", "")[:10], dates.get(got.version, "")[:10]
+    alive = {one: str(dates[one]) for one in told.get("versions") or {} if one in dates}
+    got.rested = rested(alive, got.version)
     got.publisher = str((release.get("_npmUser") or {}).get("name", ""))
     got.repository = _github(
         (release.get("repository") or {}).get("url", "")
@@ -138,6 +159,12 @@ def _pypi(web: Fetcher, name: str, folder: Path) -> Got:
     got.created = min(
         (str(one.get("upload-time", "")) for one in files if one.get("upload-time")), default=""
     )[:10]
+    days: dict[str, str] = {}
+    for one in files:  # the simple catalogue gives files: "name-1.2.tar.gz", "name-1.2-py3-none-any.whl"
+        shown = re.match(r"(?i)[\w.]+?-(\d[\w.!+]*?)(?:-|\.tar|\.zip|$)", str(one.get("filename", "")))
+        if shown and one.get("upload-time") and not one.get("yanked"):
+            days[shown[1]] = min(days.get(shown[1], "9"), str(one["upload-time"]))
+    got.rested = rested(days, got.version)
     links = [str(link) for link in (about.get("project_urls") or {}).values()] + [
         str(about.get("home_page") or "")
     ]

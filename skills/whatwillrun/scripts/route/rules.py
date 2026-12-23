@@ -172,10 +172,14 @@ def worth(them: Opinions, lang: str) -> str:
         said.append(f"{them.told} marques, mais environ {them.apart} avis distincts : les autres revendent le même moteur" if french else
                     f"{them.told} brands, but about {them.apart} separate opinions: the others sell the same engine")  # fmt: skip
     if them.locked:
-        said.append(f"{them.locked} dise(nt) seulement que son code est verrouillé" if french else f"{them.locked} only say(s) that its code is locked")  # fmt: skip
+        many = them.locked > 1
+        said.append(f"{them.locked} di{'sent' if many else 't'} seulement que son code est verrouillé" if french else
+                    f"{them.locked} only say{'' if many else 's'} that its code is locked")  # fmt: skip
     if them.tools > them.locked:
         number = them.tools - them.locked
-        said.append(f"{number} parle(nt) d'un genre d'outil, pas d'un malware" if french else f"{number} speak(s) of a kind of tool, not of malware")  # fmt: skip
+        many = number > 1
+        said.append(f"{number} parle{'nt' if many else ''} d'un genre d'outil, pas d'un malware" if french else
+                    f"{number} speak{'' if many else 's'} of a kind of tool, not of malware")  # fmt: skip
     return ". ".join(said)
 
 

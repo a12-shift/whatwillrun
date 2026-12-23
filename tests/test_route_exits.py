@@ -3,10 +3,11 @@
 import base64
 import json
 import zlib
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from route import exits, files, locks, traces
+from route import exits, files, locks, projects, registries, traces
 from route.case import PROOF, Case
 from route.tools import Tool
 from whatwillrun.reputation import BAZAAR, MalwareBazaar
@@ -168,3 +169,40 @@ def test_a_program_that_upx_refuses_is_said(tmp_path, monkeypatch):
         and "changed" in why
         and any("can no longer open it" in one.text for one in case.findings)
     )
+
+
+# A version that has just come out
+
+
+def days_ago(count):
+    return (datetime.now(UTC) - timedelta(days=count)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_the_last_version_that_people_had_time_to_examine():
+    dates = {
+        "1.0.0": days_ago(400),
+        "1.1.0": days_ago(30),
+        "2.0.0-beta.1": days_ago(20),
+        "1.2.0": days_ago(2),
+    }
+    assert registries.rested(dates, "1.2.0") == ("1.1.0", days_ago(30)[:10])
+    assert registries.rested(dates, "1.1.0") == ("", "")
+    assert registries.rested({"1.2.0": days_ago(2)}, "1.2.0") == ("", "")
+    assert registries.rested({}, "1.2.0") == ("", "")
+
+
+@pytest.mark.parametrize(("age", "rested", "holes", "words"), [
+    (2, ("1.1.0", "2026-01-02"), 0, "or take version 1.1.0"), (2, ("1.1.0", "2026-01-02"), 3, "3 known holes"), (2, ("", ""), 0, "no older one"), (30, ("", ""), 0, "out for 30 days"),
+])  # fmt: skip
+def test_a_young_version_gives_an_advice_and_no_accusation(tmp_path, monkeypatch, age, rested, holes, words):
+    monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
+    case = Case.open("thing", "package", "thing", "en")
+    made = projects.ProjectRoute(case)
+    made.got = registries.Got(
+        name="thing", version="1.2.0", updated=days_ago(age)[:10], rested=rested, ecosystem="npm"
+    )
+    monkeypatch.setattr(registries, "post", lambda address, question: ({"vulns": [{}] * holes}, ""))
+    step = case.plan("fresh", "origin", "?", "Its date")
+    made._do(step, made._fresh)
+    assert words in step.result and ("wait until" in step.result) == (age < 7)
+    assert all(one.weight == "note" for one in case.findings) and len(case.findings) == (age < 7)
