@@ -127,7 +127,7 @@ def _recall(case: Case, step: Step) -> None:
         return
     last = twins[-1]
     answer = last.get("corrected") or last["answer"]
-    shown = {"stop": "STOP", "check": say("TO CHECK", "À VÉRIFIER"), "nothing_found": say("NOTHING FOUND", "RIEN TROUVÉ")}[answer]  # fmt: skip
+    shown = {"stop": "STOP", "check": say("CHECK FIRST", "À VÉRIFIER"), "nothing_found": say("NOTHING FOUND", "RIEN TROUVÉ")}[answer]  # fmt: skip
     step.result = say(f"yes, on {_day(case, last)}: {shown}", f"oui, le {_day(case, last)} : {shown}")
     if last.get("corrected"):
         step.result += say(", corrected by hand", ", corrigé à la main")

@@ -19,7 +19,7 @@ _STAGES = {
 }  # fmt: skip
 ANSWERS = {
     "stop": ("Do not run it", "Ne le lancez pas", "STOP", "STOP"),
-    "check": ("Not proven safe", "Rien ne prouve qu'il est sûr", "TO CHECK", "À VÉRIFIER"),
+    "check": ("Not proven safe", "Rien ne prouve qu'il est sûr", "CHECK FIRST", "À VÉRIFIER"),
     "nothing_found": ("Nothing was found", "Rien n'a été trouvé", "NOTHING FOUND", "RIEN TROUVÉ"),
     "ready": ("Ready to check", "Prête à vérifier", "READY", "PRÊTE"),
     "incomplete": ("Something is missing", "Il manque quelque chose", "INCOMPLETE", "INCOMPLÈTE"),

@@ -28,6 +28,7 @@ check.py share N [--name]                           an issue to send, already wr
 check.py forget N | RULE | all                      drop a lesson, a rule, or everything
 check.py tools [install [NAME ...]]                 the analysis tools and the sources
 check.py connect virustotal                         1000 free questions a day for this person, after a clear yes
+check.py infected                                   what to do when it was already run
 """
 
 from __future__ import annotations
@@ -53,6 +54,7 @@ from route.case import DONE, ODD, SERIOUS, YOURS, Case, Finding, Gap, Step, Verd
 from route.keys import key  # noqa: E402
 from route.report import page, summary  # noqa: E402
 from whatwillrun import target as reader  # noqa: E402
+from whatwillrun.messages import INFECTED, Speaker  # noqa: E402
 
 MARKS = {"plain": " ", "odd": "?", "bad": "!"}
 
@@ -78,6 +80,7 @@ def main() -> int:
             "forget",
             "tools",
             "connect",
+            "infected",
         ),
     )
     parser.add_argument("words", nargs="*")
@@ -348,6 +351,11 @@ def _remove(folder: Path) -> None:
 
 def _show(options: argparse.Namespace) -> int:
     print(json.dumps(_case(options).as_dict(), ensure_ascii=False, indent=1))
+    return 0
+
+
+def _infected(options: argparse.Namespace) -> int:
+    print(INFECTED[Speaker(options.lang or _language()).place])
     return 0
 
 

@@ -8,7 +8,7 @@ Read only the part that fits. The raw answers of the tools are in the folder `ev
 - `capa-*.json`: what the code is able to do, with the address of each function. "Able to" is not "does": a backup tool also reads many files.
 - `floss-*.json`: texts that the program builds in memory. An address or a path that only appears there was hidden on purpose.
 - `code-*.cs.txt`: the code of a .NET program. Start at `Main`, then follow what is sent (`HttpClient`, `WebClient`, `Socket`), started (`Process.Start`), loaded (`Assembly.Load`) and decrypted.
-- Locked or compressed (VMProtect, Themida, Alcatraz, UPX): its real code was not read. The answer cannot be better than TO CHECK.
+- Locked or compressed (VMProtect, Themida, Alcatraz, UPX): its real code was not read. The answer cannot be better than CHECK FIRST.
 - Made with PyInstaller: the names of its modules are listed with the file. `browser_cookie3`, `pynput`, `win32crypt`, `discord` in a tool that has nothing to do with them is a reason to stop.
 - A driver, or a program that loads one (kdmapper, WinRing0, iqvw64e.sys): it opens the heart of Windows to everybody, even without any theft. Say it.
 

@@ -2,11 +2,140 @@
 
 # whatwillrun
 
-**See what will really run before you paste a command.**
+**See what will really run before you install something.**
 
-[![PyPI](https://img.shields.io/pypi/v/whatwillrun)](https://pypi.org/project/whatwillrun/) [![Python](https://img.shields.io/pypi/pyversions/whatwillrun)](https://pypi.org/project/whatwillrun/) [![CI](https://github.com/a12-shift/whatwillrun/actions/workflows/ci.yml/badge.svg)](https://github.com/a12-shift/whatwillrun/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/whatwillrun?color=orange)](https://pypi.org/project/whatwillrun/) [![Downloads](https://static.pepy.tech/personalized-badge/whatwillrun?period=weekly&units=international_system&left_color=grey&right_color=brightgreen&left_text=downloads%2Fweek)](https://pepy.tech/projects/whatwillrun) [![CI](https://img.shields.io/github/actions/workflow/status/a12-shift/whatwillrun/ci.yml?branch=main&label=CI)](https://github.com/a12-shift/whatwillrun/actions/workflows/ci.yml) [![CodeQL](https://img.shields.io/github/actions/workflow/status/a12-shift/whatwillrun/codeql.yml?branch=main&label=CodeQL)](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml) [![Provenance](https://img.shields.io/badge/provenance-attested-brightgreen)](#check-it-before-you-install-it) [![Python](https://img.shields.io/badge/python-%3E%3D3.11-brightgreen)](https://pypi.org/project/whatwillrun/) [![License: MIT](https://img.shields.io/badge/license-MIT-yellowgreen)](LICENSE)
 
-[Install](#install) · [Usage](#usage) · [With Claude Code](#with-claude-code) · [What it catches](#what-it-catches) · [Accuracy](#accuracy) · [Limits](#limits) · [Privacy](#privacy) · [Français](README.fr.md)
+[Get started](#get-started) · [What you can give it](#what-you-can-give-it) · [Check it first](#check-it-before-you-install-it) · [Without Claude](#without-claude) · [Accuracy](#accuracy) · [Limits](#limits) · [Privacy](#privacy) · [Français](README.fr.md)
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/check-phone.svg">
+  <img src="docs/check.svg" width="100%" alt="Somebody gives Claude my-game.zip and asks if it is safe. A panel fills up beside the conversation: ZIP archive, 2 files, no threat for Microsoft Defender, never seen by VirusTotal. Then the file is read: it looks for the passwords saved in Chrome and Firefox, and sends them to a Discord channel. The answer is STOP: do not open it, and warn your friend, whose account may be stolen.">
+</picture>
+
+<sub>A real check, sped up, of a harmless copy of a common trap. Some steps are left out.</sub>
+
+</div>
+
+You are about to open a file from Discord, install an extension or paste a command that a website gave you. Ask Claude "is this safe?" first. whatwillrun takes the thing apart **without running it**, shows you each step, and answers **STOP**, **CHECK FIRST** or **NOTHING FOUND**, with the reasons and what it could not check. It never says "safe".
+
+It is a plugin for [Claude Code](https://code.claude.com/docs/en/overview), free and open source. For install commands, there is also [a command line tool](#without-claude) that needs no AI.
+
+## Get started
+
+1. In Claude Code, type:
+
+   ```text
+   /plugin install whatwillrun --marketplace a12-shift/whatwillrun
+   ```
+
+   In the desktop app: **+**, **Plugins**, **Add marketplace**, then `a12-shift/whatwillrun`.
+
+2. Type `/whatwillrun:setup`. It shows what your computer already has, asks before it installs anything, and ends with a try on a harmless trap.
+
+3. Give Claude a file, a link, a command or a project, and ask "is this safe?".
+
+| What it needs | Why | Without it |
+|---|---|---|
+| [uv](https://docs.astral.sh/uv/getting-started/installation/) | Runs the plugin, with Python | Nothing works |
+| Analysis tools, 116 MB on Windows | Open archives and read programs. Official releases, compared with their fingerprints | It sees less, and says so |
+| VirusTotal, optional | What 70 antivirus engines say. A free identity for you alone, without an account | The free sources still answer |
+
+## With Claude Code
+
+### What you can give it
+
+| You give | What is looked at |
+|---|---|
+| A file | Its real type, what is hidden inside, its signature, what its code can do, what it starts when it is opened (macros, shortcuts, PDF actions) |
+| A link or a mail | Imitated names, lists of dangerous sites, age and owner of the site, what the page asks for. The page is read, never opened in a browser |
+| A command | Every script that it fetches, down to the last program |
+| A project, a package, an extension, a skill, an MCP server | What runs at installation, hidden orders for an AI, names that copy another one, the rights it asks for, whether the store has removed it |
+| A cheat, a spoofer, a driver | Whether it steals, and separately [what it does to your computer](#cheats-spoofers-and-drivers) |
+
+### The route
+
+1. **Identify**: what it really is, whatever its name says.
+2. **Open**: archives, installers and documents are taken apart.
+3. **Already known?** Fingerprints and names are compared with public sources.
+4. **Read inside**: rules and tools read the content, then Claude reads the places that they point at.
+5. **Where it comes from**: who publishes it, since when, and whether this is the real one.
+6. **Judge**: one proof, or two serious signs of different kinds, give STOP. A source that does not answer, or a content that could not be read, forbids NOTHING FOUND.
+
+Claude may make the answer stricter. To set aside a sign, it must write the reason, which you see in the report. It can never set aside a proof or what antivirus engines say.
+
+### Where you see it
+
+| You use Claude Code in | You see |
+|---|---|
+| VS Code (extension 2.1.299 or later) | The panel beside the conversation |
+| The desktop app, Code tab (2.1.286 or later) | The same panel, except in WSL and SSH sessions |
+| A terminal (2.1.287 or later), also inside VS Code or JetBrains | The same panel if the window has 144 columns. In a smaller one, a line says where the check is, and `/route` opens the panel |
+| `claude -p`, the Agent SDK, some cloud sessions | No panel. The answer, and the report as a page |
+
+Everywhere, the whole route is kept as a page, `report.html`, with the evidence and the list of what left your computer. The panel stays after `/clear`, and `/route` brings it back.
+
+### Cheats, spoofers and drivers
+
+People get stealers by looking for these, so they are checked like anything else, without a lecture. You get two answers that are never mixed:
+
+- **Is it malware?** Yes, no sign, or not settled, with the proofs. A part that nobody could read keeps the answer at CHECK FIRST.
+- **What does it do to the computer?** A driver with every right, an antivirus, Secure Boot or a TPM switched off, serial numbers changed.
+
+A cheat that steals nothing is still never NOTHING FOUND: it can get you banned and leaves the computer weaker. The plugin does not help to install it or to get around an anti-cheat, and [nothing that it learns](#it-learns) can soften this answer.
+
+### It learns
+
+- **On your computer.** What was judged STOP is STOP again, and "it was fine last time" never counts. When Claude finds something that no step had seen, it can write a rule for the next checks. The rule must recognise the trap, and is refused if it also rings on ordinary files of your computer.
+- **From you.** Say that an answer was wrong and why. The next check of the same thing takes it into account.
+- **For everybody, if you want.** This is what happens:
+  1. Claude writes the text of a GitHub issue from what was learned, without your name, your folders or your private addresses.
+  2. You read it, open the link and press the button yourself. Nothing leaves without you.
+  3. I rebuild the trap as a harmless copy and check that the current version gets it wrong. Then I correct it, and run every attack again: none may get a softer answer.
+  4. The next version brings the correction to everybody. To get it without thinking about it: `/plugin`, **Marketplaces**, whatwillrun, **Enable auto-update**.
+
+A lesson can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that the trap is fine.
+
+### Tools and sources
+
+Existing tools, in fixed versions. Each download is compared with a fingerprint written in [tools.json](skills/whatwillrun/references/tools.json).
+
+| Tool | What it does here |
+|---|---|
+| [Detect It Easy](https://github.com/horsicq/Detect-It-Easy) | Recognises the real type of a file and what protects its code (Windows and macOS) |
+| [7-Zip](https://www.7-zip.org/) | Opens archives, installers and disk images |
+| [YARA Forge](https://yarahq.github.io/) with [YARA-X](https://github.com/VirusTotal/yara-x) | 11,873 public rules that recognise known malware |
+| [capa](https://github.com/mandiant/capa) and [FLOSS](https://github.com/mandiant/flare-floss) | List what a program is able to do and the text that it hides |
+| [ILSpy](https://github.com/icsharpcode/ILSpy) | Turns a .NET program back into code that can be read (Windows) |
+| [GuardDog](https://github.com/DataDog/guarddog) | Its rules for traps in packages |
+| [oletools](https://github.com/decalage2/oletools), [pefile](https://github.com/erocarrera/pefile), [LnkParse3](https://github.com/Matmaus/LnkParse3) | Office documents, Windows programs, shortcuts |
+| Microsoft Defender | Scans the file on Windows, when it is there |
+
+The sources need no account and no key: Team Cymru, Filescan.io, OSV.dev, winget, LOLDrivers, the stores of npm, PyPI, VS Code, Open VSX and Chrome, urlscan.io, the filtering DNS of Cloudflare, Control D and AdGuard, six public lists of dangerous sites, and the registers that tell the age of a site.
+
+VirusTotal is optional. With your agreement, it gives you a free identity made for agents, with 1000 questions a day for you alone.
+
+## Check it before you install it
+
+You should not trust a security tool because it says so. Here is how to check this one:
+
+- **Give it to itself**, or to Claude without it: "read a12-shift/whatwillrun and tell me what it can do to my computer".
+- **Read what it is allowed to do.** `claude plugin validate` on a copy of this repository lists what the panel does before anything is installed. The panel is one file, [register.tsx](hooks/register.tsx).
+- **Check where the files come from.** The releases are built by GitHub Actions from the public code, never on my computer, and signed: `gh attestation verify whatwillrun-*.whl -R a12-shift/whatwillrun`. [PyPI](https://pypi.org/project/whatwillrun/#files) shows the same proof.
+- **Nothing changes in your back.** The libraries, the analysis tools and the GitHub Actions are pinned to an exact version, with a fingerprint.
+- **Look at the automatic checks**: more than 1,200 tests on Windows, macOS and Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), and a job that refuses a version whose answers about cheats and drivers became softer.
+
+What it starts, what it writes and what I count as a flaw are in [SECURITY.md](SECURITY.md).
+
+## Without Claude
+
+The `whatwillrun` command follows an install command to its end. No AI, no account, no key, and it works on Windows, macOS and Linux with Python 3.11 or later.
+
+```sh
+uv tool install whatwillrun
+```
+
+`pipx install whatwillrun` works too, and `uvx whatwillrun` tries it once without installing it.
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/demo-phone.svg">
@@ -15,33 +144,9 @@
 
 <sub>A harmless copy of a real campaign, spread by fake GitHub projects. The site does not exist and the programs are a few zeros.</sub>
 
-</div>
+`irm … | iex` and `curl … | sh` run a script that you have not read, which often fetches another one, which fetches a program. whatwillrun reads PowerShell, sh, bash and batch files the way the real interpreter would, on an imaginary computer. It opens what is hidden in base64, gzip, XOR or AES, and puts back together the commands cut in pieces.
 
-`irm … | iex` and `curl … | sh` run a script that you have not read. That script often fetches another one, which fetches a program. whatwillrun follows the whole chain without running any of it, shows you each step and where it comes from, then answers **STOP**, **CHECK FIRST** or **NOTHING FOUND**.
-
-- Reads PowerShell, sh, bash and batch files the way the real interpreter would, on an imaginary computer.
-- Opens code hidden in base64, gzip, XOR or AES, and commands cut in pieces to escape a search.
-- Takes a command, an address, a GitHub project, a file or a SHA-256 fingerprint.
-- Lists what it could not check, and never says "safe".
-- Works on Windows, macOS and Linux, in English and French. You need no account and no key.
-
-With [Claude Code](#with-claude-code), it also checks files, links, mails, packages, extensions, skills and MCP servers, and you watch the check move forward step by step.
-
-## Install
-
-With [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/), and Python 3.11 or later:
-
-```sh
-uv tool install whatwillrun
-```
-
-```sh
-pipx install whatwillrun
-```
-
-To try it once without installing it, type `uvx whatwillrun`.
-
-## Usage
+### Usage
 
 Put the command between quotes:
 
@@ -125,64 +230,6 @@ All three are free, and are read from the environment.
 | `ABUSECH_AUTH_KEY` | The malware collection of [MalwareBazaar](https://auth.abuse.ch/), for a non-commercial use only |
 | `GITHUB_TOKEN` | More than 60 questions an hour to GitHub |
 
-## With Claude Code
-
-The repository is also a plugin. Give Claude anything that you do not trust and ask "is this safe?":
-
-```text
-/plugin marketplace add a12-shift/whatwillrun
-/plugin install whatwillrun@whatwillrun
-```
-
-| You give | What is looked at |
-|---|---|
-| A file | Its real type, what is hidden inside, its signature, what its code can do, what it starts when it is opened (macros, shortcuts, PDF actions) |
-| A link | Imitated names, lists of dangerous sites, age and owner of the site, what the page asks for. The page is read, never opened in a browser |
-| A command | The whole chain, as above, then each file that it fetches |
-| A project, a package, an extension, a skill, an MCP server | What runs at installation, hidden orders for an AI, names that copy another one, the rights it asks for, whether the store has removed it |
-
-### You see the route
-
-A panel opens beside the conversation and fills up while the check runs: the step in progress, the tool or the source used, what it answered, what could not be checked. The same thing is kept as a page, with the evidence and the list of what left your computer. The check stays there after `/clear`, and `/route` brings the panel back.
-
-1. **Identify**: what it really is, whatever its name says.
-2. **Open**: archives, installers and documents are taken apart. Nothing is run.
-3. **Known**: fingerprints and names are compared with public sources.
-4. **Read**: rules and tools read the content, then Claude reads the places that they point at.
-5. **Origin**: who publishes it, since when, and whether this is the real one.
-6. **Judge**: one proof, or two serious signs of different kinds, give STOP. A source that does not answer, or a content that could not be read, forbids NOTHING FOUND.
-
-Claude may make the answer stricter. It cannot make it softer without writing a reason, which you see in the report, and it can never set aside a proof or what antivirus engines say.
-
-### It learns
-
-- **On your computer.** Each check is remembered: the same thing judged STOP is STOP again, and "it was fine last time" never counts. When Claude finds by reading what no step had seen, it can write a rule that serves in the next checks. That rule must recognise the trap, and is refused if it also rings on ordinary files of your computer.
-- **From you.** Say that an answer was wrong and why. The next check of the same thing takes it into account.
-- **For everybody, if you want.** The plugin can write an issue from what it learned, without your name, your folders or your private addresses. You read it, and you press the button. I turn it into a test and a correction, and the next version brings it to everybody. Claude Code does not update such plugins by itself: type `/plugin`, open **Marketplaces**, choose whatwillrun and turn auto-update on.
-
-A lesson can make an answer stricter, never softer. Otherwise the author of a trap would only have to teach the tool that his trap is fine.
-
-### Tools and sources
-
-The tools are existing ones, in a fixed version. Each download is compared with a fingerprint written in [tools.json](skills/whatwillrun/references/tools.json), and Claude asks before the first download.
-
-| Tool | What it does here |
-|---|---|
-| [Detect It Easy](https://github.com/horsicq/Detect-It-Easy) | Recognises the real type of a file and what protects its code (Windows and macOS) |
-| [7-Zip](https://www.7-zip.org/) | Opens archives, installers and disk images |
-| [YARA Forge](https://yarahq.github.io/) with [YARA-X](https://github.com/VirusTotal/yara-x) | 11,873 public rules that recognise known malware |
-| [capa](https://github.com/mandiant/capa) and [FLOSS](https://github.com/mandiant/flare-floss) | List what a program is able to do and the text that it hides |
-| [ILSpy](https://github.com/icsharpcode/ILSpy) | Turns a .NET program back into code that can be read (Windows) |
-| [GuardDog](https://github.com/DataDog/guarddog) | Its rules for traps in packages |
-| [oletools](https://github.com/decalage2/oletools), [pefile](https://github.com/erocarrera/pefile), [LnkParse3](https://github.com/Matmaus/LnkParse3) | Office documents, Windows programs, shortcuts |
-| Microsoft Defender | Scans the file on Windows, when it is there |
-
-The sources need no account and no key: Team Cymru, Filescan.io, OSV.dev, winget, LOLDrivers, the stores of npm, PyPI, VS Code, Open VSX and Chrome, urlscan.io, the filtering DNS of Cloudflare, Control D and AdGuard, six public lists of dangerous sites, and the registers that tell the age of a site.
-
-VirusTotal is optional. If you say yes, it gives you a free identity made for agents, with 1000 questions a day for you alone. Nobody shares a limit with anybody, and without it the other steps still work.
-
-You need [uv](https://docs.astral.sh/uv/). The panel needs a version of Claude Code that draws panels. Elsewhere, the page of the report shows the same thing.
-
 ## What it catches
 
 | | For example |
@@ -209,7 +256,7 @@ The `whatwillrun` command has no code that can start a program or write a file, 
 
 ## Accuracy
 
-These are first tries, on commands and files that the tool had never met. For the programs and the malware, it received only a fingerprint. For the install commands, every program was declared clean, to measure how well the scripts are read:
+The answers below are first tries, on commands and files that the tool had never met, with versions 0.1 and 0.2. For the programs and the malware, it received only a fingerprint. For the install commands, every program was declared clean, to measure how well the scripts are read:
 
 | | Number | STOP | CHECK FIRST | NOTHING FOUND |
 |---|--:|--:|--:|--:|
@@ -220,19 +267,24 @@ These are first tries, on commands and files that the tool had never met. For th
 | Published malware, with keys | 135 | 71 | 63 | 1 |
 | Malware of the last two days, without a key | 100 | 7 | 93 | 0 |
 
-Its mistakes were a false alarm on winutil, three installers declared NOTHING FOUND although it had missed a step, and eleven traps that it did not see. I corrected those. On the same lists, nothing malicious gets NOTHING FOUND any more, and two official programs that many antivirus engines report still get STOP. Those corrected results are flattering, so expect the ones above from a script that the tool has never met.
+Its mistakes were a false alarm on winutil, three installers declared NOTHING FOUND although it had missed a step, and eleven traps that it did not see. I corrected them.
 
-I then asked again with the real answers of VirusTotal and MalwareBazaar, once the rules were corrected:
+**Version 0.4.0, on the same lists**, measured again on 23 December 2026 without any key:
 
-| With the free keys | Number | STOP | CHECK FIRST | NOTHING FOUND |
+| | Number | STOP | CHECK FIRST | NOTHING FOUND |
 |---|--:|--:|--:|--:|
-| Install commands of known projects | 103 | 0 | 45 | 58 |
-| Official Windows installers | 100 | 3 | 14 | 83 |
-| Malware of the last two days, VirusTotal only | 100 | 60 | 40 | 0 |
+| Install commands of known projects | 103 | 0 | 15 | 88 |
+| Official Windows installers | 100 | 0 | 34 | 66 |
+| Harmless copies of known attacks | 55 | 44 | 11 | 0 |
+| Malware of two days | 100 | 7 | 93 | 0 |
 
-So expect CHECK FIRST often, even on good projects. For half of those 45 commands, the only reason is a version so new that fewer than 10 people had sent it to VirusTotal: uv, Deno and rclone were in this case. The tool cannot excuse them, because 6 of the 100 malware were not reported by any engine either.
+These corrected results are flattering, since I had seen the lists. Expect the first table from a script that the tool has never met. With a free key for VirusTotal, 60 of the 100 malware get STOP instead of 7, and none gets NOTHING FOUND.
 
-The method, the corrected results and every mistake are in [docs/measures.md](docs/measures.md). To measure the attacks again, clone the project and run `uv run python bench/run.py attacks`. It asks nothing to any site and takes a second.
+So expect CHECK FIRST often, even on good projects. The usual reason is a version so new that almost nobody had sent it to VirusTotal. The tool cannot excuse them, because 6 of the 100 malware were not reported by any engine either.
+
+These numbers are about the command. What the plugin adds, reading the inside of the files, is tested on harmless samples and not yet measured on a large scale.
+
+The method, the raw results and every mistake are in [docs/measures.md](docs/measures.md). To measure the attacks again, clone the project and run `uv run python bench/run.py attacks`. It contacts nobody and takes a second.
 
 ## Limits
 

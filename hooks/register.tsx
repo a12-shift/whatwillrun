@@ -22,7 +22,7 @@ const STAGES: [id: string, english: string, french: string][] = [
 ]
 const ANSWERS = {
   stop: { color: 'error', english: 'STOP: do not run it', french: 'STOP : ne le lancez pas' },
-  check: { color: 'warning', english: 'TO CHECK: not proven safe', french: "À VÉRIFIER : rien ne prouve qu'il est sûr" },
+  check: { color: 'warning', english: 'CHECK FIRST: not proven safe', french: "À VÉRIFIER : rien ne prouve qu'il est sûr" },
   nothing_found: { color: undefined, english: 'NOTHING FOUND', french: "RIEN TROUVÉ : rien n'est ressorti" },
   ready: { color: undefined, english: 'READY', french: 'PRÊTE' },
   incomplete: { color: 'warning', english: 'SOMETHING IS MISSING', french: 'IL MANQUE QUELQUE CHOSE' },

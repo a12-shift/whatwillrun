@@ -1,6 +1,6 @@
 ---
 name: whatwillrun
-description: Check anything before it is opened, installed or run - a file (exe, zip, Office, PDF, shortcut, script), a link, a mail, an install command, a GitHub project, an npm or PyPI package, a browser or VS Code extension, a skill, a plugin, an MCP server, a game cheat, a spoofer or a driver. Follows a visible route of audited local tools and public sources, runs nothing of what it checks, and ends with STOP, TO CHECK or NOTHING FOUND. Use whenever the user asks "is this safe?", "is there a virus?", "can I install this?", "is this link a scam?", "what does this command do?", pastes an `irm | iex`, `curl | sh`, `mshta` or "Windows + R" command, or gives a file or a link they do not trust. Use it too before you suggest, run or install any third-party tool, and when they think they already ran something bad.
+description: Check anything before it is opened, installed or run - a file (exe, zip, Office, PDF, shortcut, script), a link, a mail, an install command, a GitHub project, an npm or PyPI package, a browser or VS Code extension, a skill, a plugin, an MCP server, a game cheat, a spoofer or a driver. Follows a visible route of audited local tools and public sources, runs nothing of what it checks, and ends with STOP, CHECK FIRST or NOTHING FOUND. Use whenever the user asks "is this safe?", "is there a virus?", "can I install this?", "is this link a scam?", "what does this command do?", pastes an `irm | iex`, `curl | sh`, `mshta` or "Windows + R" command, or gives a file or a link they do not trust. Use it too before you suggest, run or install any third-party tool, and when they think they already ran something bad.
 ---
 
 # whatwillrun
@@ -85,7 +85,7 @@ CHECK verdict check "One sentence: the reason" "One sentence: what to do now"
 
 Then answer in the language of the user, short:
 
-1. **STOP, TO CHECK or NOTHING FOUND**, and the reason in one sentence.
+1. **STOP, CHECK FIRST or NOTHING FOUND**, and the reason in one sentence.
 2. What it really is, and the two or three steps that decided.
 3. What was not checked. Never leave this out.
 4. What to do: the official way to get it when there is one, what to refuse, how to remove it.
@@ -95,7 +95,7 @@ Then answer in the language of the user, short:
 
 Check them like anything else. Do not refuse, and do not give a lecture in place of the answer: people who get such a file need to know if it steals from them. The output, the panel and the report keep two answers apart, and so do you, in this order:
 
-1. **Is it malware?** A stealer, a miner, a back door: yes, no sign, or not settled, with the proofs. Engines often report a cheat as `gamehack`, `hacktool` or `vulndriver`: that names what it is, and says nothing of a theft. A part that nobody could read, or a loader that fetches the rest from its server after a key, stays TO CHECK, never "clean".
+1. **Is it malware?** A stealer, a miner, a back door: yes, no sign, or not settled, with the proofs. Engines often report a cheat as `gamehack`, `hacktool` or `vulndriver`: that names what it is, and says nothing of a theft. A part that nobody could read, or a loader that fetches the rest from its server after a key, stays CHECK FIRST, never "clean".
 2. **What it does to the computer**, even when it steals nothing: a driver with every right, an antivirus, Secure Boot or a TPM switched off, serial numbers changed. Say what stays after it is closed.
 3. **One short warning at the end**: not recommended, unfair to the other players, risk of a ban, a PC less stable or less protected. One sentence, not a sermon.
 
@@ -117,4 +117,4 @@ The script remembers each check on this computer: the same thing judged STOP is 
 
 ## If they already ran it
 
-`uvx whatwillrun --infected` gives the steps in order, starting with the first one: disconnect that computer from the internet, and change nothing important from it. Do not start by looking for the malware with them.
+`CHECK infected` gives the steps in order, starting with the first one: disconnect that computer from the internet, and change nothing important from it. Do not start by looking for the malware with them.

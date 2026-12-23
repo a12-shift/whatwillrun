@@ -216,3 +216,10 @@ def test_a_step_that_claude_could_not_settle_has_no_good_sign(case, monkeypatch)
     assert check.main() == 0
     again = Case.load(case.folder)
     assert (again.steps[0].tone, again.gaps[0].text) == ("odd", "personne")
+
+
+@pytest.mark.parametrize(("language", "first"), [("en", "internet"), ("fr", "internet")])
+def test_what_to_do_when_it_was_already_run(language, first, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["check.py", "--lang", language, "infected"])
+    assert check.main() == 0
+    assert first in capsys.readouterr().out.lower()
