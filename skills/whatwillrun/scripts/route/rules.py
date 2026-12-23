@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from whatwillrun import families
-from whatwillrun.opinions import Opinions, called
+from whatwillrun.opinions import Opinions, called, precise
 from whatwillrun.reputation import Reputation
 
 from . import behaviour, nature
@@ -156,12 +156,30 @@ def engines_say(told: Reputation, lang: str) -> tuple[str, str, str]:
         text = (f"{them.named} antivirus, chacun de son côté, disent que c'est {name}{known}" if french else
                 f"{them.named} engines, each on its own, say that it is {name}{known}")  # fmt: skip
         return PROOF, text, them.harm
-    text = (f"{told.malicious} antivirus sur {told.engines} s'en méfient, sans dire ce qu'il ferait" if french else
-            f"{told.malicious} of {told.engines} engines distrust it, without saying what it would do")  # fmt: skip
-    if them.harm:
-        name = behaviour.name(them.harm, lang)
-        text = (f"{told.malicious} antivirus sur {told.engines} s'en méfient. {them.named} seulement parle{'nt' if them.named > 1 else ''} d'{name}" if french else
-                f"{told.malicious} of {told.engines} engines distrust it. Only {them.named} of them speak{'' if them.named > 1 else 's'} of {name}")  # fmt: skip
+    many = (
+        f"{told.malicious} antivirus sur {told.engines} s'en méfient"
+        if french
+        else f"{told.malicious} of {told.engines} engines distrust it"
+    )
+    if not them.harm:
+        text = f"{many}, sans dire ce qu'il ferait" if french else f"{many}, without saying what it would do"
+        if them.family:
+            text += (
+                f". Plusieurs l'appellent « {them.family} »"
+                if french
+                else f". Several call it “{them.family}”"
+            )
+        return SERIOUS, text, ""
+    name = behaviour.name(them.harm, lang)
+    if them.known:
+        name = f"{them.known}, {name}"
+    s = them.named > 1
+    if them.named < them.apart:
+        text = (f"{many}. Sur environ {them.apart} avis distincts, {them.named} parle{'nt' if s else ''} de : {name}" if french else
+                f"{many}. Of about {them.apart} separate opinions, {them.named} speak{'' if s else 's'} of {name}")  # fmt: skip
+    else:
+        text = (f"{many}, et parlent de : {name}. Ils sont trop peu nombreux pour en être sûr" if french else
+                f"{many}, and speak of {name}. They are too few to be sure")  # fmt: skip
     return SERIOUS, text, them.harm
 
 
@@ -184,14 +202,14 @@ def worth(them: Opinions, lang: str) -> str:
 
 
 def vague_threat(name: str) -> bool:
-    """Names that an antivirus gives when it only finds a new program unusual: they say nothing of what it does."""
+    """Names that an antivirus gives when it only finds a program unusual, or when it warns of a kind of tool."""
+    if re.search(r"(?i)^(pua|hacktool|riskware|risktool|not-a-virus|virtool|program|adware)[:.]", name):
+        return True
     if families.named(name):
         return False
-    told = re.search(
-        r"(?i)!(ml|cl|rfn|mtb)\b|wacatac|sabsik|^(pua|hacktool|riskware|not-a-virus|virtool|program)[:.]",
-        name,
-    )
-    return bool(told) or not (called(name) or re.match(r"(?i)(virus|worm|ddos)[:.]", name))
+    if re.search(r"(?i)!(ml|cl|rfn|mtb)\b|wacatac|sabsik", name):
+        return True
+    return not (called(name) or precise(name))
 
 
 # Programs
@@ -551,17 +569,22 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     say = case.say
     proofs = [found for found in case.findings if found.weight == PROOF]
     # The antivirus of the PC is also one of the engines of VirusTotal: together they are one voice, never two signs.
-    serious = {
-        ("reputation" if found.family == "antivirus" else found.family): found
-        for found in case.findings
-        if found.weight == SERIOUS and nature.stands(case, found)
-    }
+    # In each family, what tells the most speaks: an act before what a risky tool does by nature, and a number last.
+    # Whoever answers last changes nothing.
+    serious: dict[str, Finding] = {}
+    for found in case.findings:
+        family = "reputation" if found.family == "antivirus" else found.family
+        if found.weight == SERIOUS and nature.stands(case, found):
+            best = serious.setdefault(family, found)
+            if (found.counted, bool(found.nature)) < (best.counted, bool(best.nature)):
+                serious[family] = found
     # A cheat that also changes serial numbers and loads a driver is one kind of thing, not two signs of malware.
     aside = (*nature.FAMILIES, nature.ONLY_WORDS, CONTEXT)
     own = {family: found for family, found in serious.items() if family not in aside}
     acts = {family: found for family, found in serious.items() if family != CONTEXT}
-    # A driver loader that the engines distrust is one thing said twice, not two signs of malware.
-    malware = any(not found.nature and not behaviour.vague(found) for found in own.values())
+    # A driver loader that the engines distrust is one thing said twice: a number only adds to what something else shows.
+    shown = [found for found in own.values() if not found.counted]
+    malware = any(not found.nature for found in shown)
     for name in unread:
         case.gap(say(f"{name}: its real code is locked or compressed, nobody can read it from outside",
                      f"{name} : son vrai code est verrouillé ou compressé, illisible de l'extérieur"), None, name, unread=True)  # fmt: skip
@@ -574,7 +597,7 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         proofs.sort(key=lambda found: not behaviour.harm(found))  # the one that says what it does comes first
         kind = behaviour.kind_of(proofs)
         return Verdict(STOP, _named(case, kind, _said(case, proofs[0])), kind=kind)
-    if len(own) >= 2 or (malware and len(acts) >= 2):
+    if len(shown) >= 2 or (malware and len(acts) >= 2):
         first = {**own, **acts}
         kind = behaviour.kind_of([found for found in own.values() if not found.nature])
         return Verdict(

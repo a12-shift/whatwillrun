@@ -39,6 +39,7 @@ class Got:
         "",
         "",
     )  # the last version that is out for a week, and its day, when this one is younger
+    alone: bool = False  # it is the only version that ever came out
     repository: str = ""  # owner/name on GitHub, as the package declares it
     ecosystem: str = ""  # as OSV.dev names it
     page: str = ""  # where a person can read about it
@@ -53,15 +54,24 @@ class Got:
 REST = 7  # days. Eight of ten known attacks through a package were found in less: see references/reading.md
 
 
+_VERSION = re.compile(r"(\w*?[-_/])?v?(\d+(?:\.\d+)*)(?:\.post\d+)?(?:\+[\w.-]+)?")
+
+
+def _parts(version: str) -> tuple[str, tuple[int, ...]] | None:
+    """What comes before the number, and the number. None for a trial version."""
+    found = _VERSION.fullmatch(version)
+    return (found[1] or "", tuple(map(int, found[2].split(".")))) if found and len(version) < 60 else None
+
+
 def rested(dates: dict[str, str], current: str) -> tuple[str, str]:
-    """The last version that people had a week to examine, when the current one is younger. No trial version."""
-    limit = f"{datetime.now(UTC) - timedelta(days=REST):%Y-%m-%d}"
-    if not re.match(r"\d{4}-\d\d-\d\d", dates.get(current, "")) or dates[current][:10] <= limit:
+    """The version just below this one that people had a week to examine, when this one is younger. Of the same major
+    number when there is one: an update of an old branch is no replacement. No trial version."""
+    limit, now = f"{datetime.now(UTC) - timedelta(days=REST):%Y-%m-%d}", _parts(current)
+    if not now or not re.match(r"\d{4}-\d\d-\d\d", dates.get(current, "")) or dates[current][:10] <= limit:
         return "", ""
-    old = [(day[:10], version) for version, day in dates.items()
-           if version != current and re.fullmatch(r"v?\d+(\.\d+)*(\.post\d+)?", version) and day[:10] <= limit]  # fmt: skip
-    day, version = max(old, default=("", ""))
-    return version, day
+    old = [(number[:1] == now[1][:1], number, version, day[:10]) for version, day in dates.items()
+           for before, number in [_parts(version) or ("?", ())] if before == now[0] and number < now[1] and day[:10] <= limit]  # fmt: skip
+    return max(old)[2:] if old else ("", "")  # type: ignore[return-value]
 
 
 def bring(web: Fetcher, registry: str, name: str, folder: Path) -> Got:
@@ -125,8 +135,9 @@ def _npm(web: Fetcher, name: str, folder: Path) -> Got:
     release = (told.get("versions") or {}).get(got.version) or {}
     dates = told.get("time") or {}
     got.created, got.updated = dates.get("created", "")[:10], dates.get(got.version, "")[:10]
-    alive = {one: str(dates[one]) for one in told.get("versions") or {} if one in dates}
-    got.rested = rested(alive, got.version)
+    known = told.get("versions") or {}
+    alive = {one: str(dates[one]) for one in known if one in dates and (one == got.version or not (known[one] or {}).get("deprecated"))}  # fmt: skip
+    got.rested, got.alone = rested(alive, got.version), len(known) == 1
     got.publisher = str((release.get("_npmUser") or {}).get("name", ""))
     got.repository = _github(
         (release.get("repository") or {}).get("url", "")
@@ -161,9 +172,12 @@ def _pypi(web: Fetcher, name: str, folder: Path) -> Got:
     )[:10]
     days: dict[str, str] = {}
     for one in files:  # the simple catalogue gives files: "name-1.2.tar.gz", "name-1.2-py3-none-any.whl"
-        shown = re.match(r"(?i)[\w.]+?-(\d[\w.!+]*?)(?:-|\.tar|\.zip|$)", str(one.get("filename", "")))
+        # "my-pkg-1.2.tar.gz", "my_pkg-1.2-py3-none-any.whl": dashes, dots and underscores are the same in a name.
+        own = "[-_.]+".join(map(re.escape, re.split(r"[-_.]+", name)))
+        shown = re.match(rf"(?i){own}-(\d[\w.!+]*?)(?:-|\.tar|\.zip|$)", str(one.get("filename", "")))
         if shown and one.get("upload-time") and not one.get("yanked"):
             days[shown[1]] = min(days.get(shown[1], "9"), str(one["upload-time"]))
+    got.alone = len(days) == 1
     got.rested = rested(days, got.version)
     links = [str(link) for link in (about.get("project_urls") or {}).values()] + [
         str(about.get("home_page") or "")

@@ -7,6 +7,22 @@
 - The report starts with those two answers. The first one names the kind: a stealer, a remote control, a program that locks files, a miner, a spy, a loader. It gives the proofs, who else does the same thing honestly, and what nobody could read. The second one says in plain sentences what the program will do on your PC, and how it is known.
 - STOP now needs a harm that something shows. A young site, no signature or an unknown publisher are written apart, as the context. They ask for care, and no longer add up to STOP. A theft, a remote control or a trap do.
 
+**A number of antivirus engines is not a proof**
+
+- The tool said "yes, a known malware" of any file that 20 engines reported. That was wrong. On the 151 answers of VirusTotal that I had kept, two official tools of GitHub got it: frp, reported by 28 engines, and SharpHound, by 47.
+- What the engines claim now decides, not how many they are. The brands that sell the same engine count once: seven reports on one archive were a single opinion. STOP needs three separate opinions that name the same harm, or two that name a known malware. The others are told as what they are: "31 engines out of 62 distrust it, without saying what it would do".
+- The price is written in [the measures](docs/measures.md#what-the-engines-claim-not-how-many-they-are): no honest file is called malware any more, and 22 of the 44 malware that had STOP for their number alone now get CHECK FIRST, until something shows what they do.
+- The register of Team Cymru and Filescan.io give a number without any name. They can worry, and no longer prove.
+
+**Known stealers, and where the data would go**
+
+- When a malware has a name, the report says what it is known to take, with the page of [MITRE ATT&CK](https://attack.mitre.org/) or Malpedia: 92 families, from Lumma to Mirai.
+- A new step looks for the way out: a Discord channel, a Telegram bot, a mailbox, a server. It also reads the ones that are hidden in base64, in hexadecimal or backwards. The secret part of these addresses is never shown. With your own abuse.ch key, ThreatFox and MalwareBazaar say which malware uses this server.
+
+**A version of two days can wait**
+
+- For a package or a repository, the report gives the age of the version. Under a week, it says until when to wait, and which older version to take meanwhile. When the older one has known holes, it says that too. This is an advice: it changes no answer.
+
 **Each question gets its own answer**
 
 - "Does it look for passwords or accounts?" could be answered by "touches the protections: antivirus exclusion". Each of these is now a step of its own.
@@ -16,6 +32,7 @@
 
 - I had written that nobody reads a program locked with VMProtect in a few minutes. That was wrong. Its compression can be undone without running anything, up to version 3.10: on a real loader of 64 MB, the five missing places came back in three seconds, and one of them named a driver that no step had seen before. The report counts what stays closed: here, 62 functions out of 3,384. On my computer, 21 locked programs out of 23 open this way. The way is described by [VMPUnpacker](https://github.com/oureveryday/VMPUnpacker), [VMPStaticUnpacker](https://github.com/YuroGod/VMPStaticUnpacker) and [VMPStatic](https://github.com/notsnakesilent/VMPStatic).
 - When a part stays closed, Claude asks whether you want to go further. A page shows how, and at what cost: first a search by fingerprint, then two services that run the file on a computer made for that, where what you send becomes public. You send it yourself, or not.
+- Programs compressed with [UPX](https://upx.github.io/) are opened with its official release, on Windows and Linux. When somebody changed the file so that UPX itself refuses it, the report says so.
 - Detect It Easy sometimes names VMProtect in a program whose code is in clear. That name no longer counts when nothing in the file shows such a lock.
 - When a program shows something serious, or is too long to be read whole, the instructions around the places that matter are read with [capstone](https://www.capstone-engine.org/). `check.py reverse` lets Claude follow any text or function of Windows through a program: two to five seconds for 75 MB.
 - With your own VirusTotal key, the report says what a program did in the sandboxes where others ran it. Nothing is sent: only the fingerprint is asked. On 120 files of the week, two sandboxes agreed against 17 of the 49 malware that they had run, and against none of the 26 honest programs. One sandbox alone is told, and does not weigh.

@@ -76,7 +76,11 @@ def ask(url: str, form: dict[str, str] | None = None, headers: dict[str, str] | 
             with urllib.request.urlopen(request, timeout=60) as answer:
                 return bytes(answer.read(BIGGEST + 1))
         except urllib.error.HTTPError as error:
-            if error.code < 500 or not wait:
+            if (
+                error.code == 429 and wait
+            ):  # too many questions: the same address is shared by many computers of GitHub
+                time.sleep(10 * wait)
+            elif error.code < 500 or not wait:
                 raise
         except OSError:
             if not wait:

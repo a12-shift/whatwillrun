@@ -50,7 +50,7 @@ HARMS: dict[str, Harm] = {
                   ("What you type, say or show can be recorded", "Ce que vous tapez, dites ou montrez peut être enregistré"),
                   ("Games, shortcuts and video calls do it too", "Les jeux, les raccourcis clavier et la visioconférence le font aussi")),
     "mines": Harm(("Does it use the PC to make cryptocurrency?", "Se sert-il du PC pour fabriquer de la cryptomonnaie ?"),
-                  ("a hidden miner of cryptocurrency", "un mineur de cryptomonnaie caché"),
+                  ("a miner of cryptocurrency", "un mineur de cryptomonnaie"),
                   ("The PC slows down, heats up and works for a stranger", "Le PC ralentit, chauffe et travaille pour un inconnu"),
                   ("A miner that says what it is belongs to the one who starts it", "Un mineur qui dit ce qu'il est sert celui qui le lance")),
     "brings": Harm(("Does it bring and start something else without saying it?", "Va-t-il chercher et lancer autre chose sans le dire ?"),
@@ -107,9 +107,6 @@ STATES = {
     "usual": ("not looked for in its code: many people already have it, without any alarm", "pas cherché dans son code : beaucoup de gens l'ont déjà, sans aucune alerte"), "no": ("nothing found", "rien trouvé"),
 }  # fmt: skip
 
-# Steps that only repeat what engines say. Without a harm in their words, they tell a distrust and nothing else.
-_COUNTED = ("virustotal", "cymru", "filescan", "antivirus")
-
 # Which harms are looked for in each kind of target, and the steps that would see them.
 _CODE = ("steals", "controls", "destroys", "spies", "mines", "brings", "tricks", "hides", "disarms", "stays")
 _ASKED = {
@@ -158,7 +155,7 @@ def signs(case: Case) -> list[Finding]:
 
 def vague(found: Finding) -> bool:
     """Engines that distrust a file without saying what it does. A tool that is new, locked or risky gets the same."""
-    return found.weight != PROOF and found.step in _COUNTED and not harm(found)
+    return found.weight != PROOF and found.counted and not harm(found)
 
 
 def _distrust(case: Case) -> list[Finding]:

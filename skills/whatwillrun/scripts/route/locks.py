@@ -122,15 +122,15 @@ def squeezed(start: bytes, end: bytes = b"") -> bool:
 
 
 def upx(tool: str, path: Path, to: Path, room: int) -> Opened | str:
-    """The program as it was before UPX, written in `to`. Otherwise why not: changed, late or big."""
-    ran = run([tool, "-d", "-qqq", "--no-color", "-o", str(to), "--", str(path)], PATIENCE,
+    """The program as it was before UPX, written in `to`. Otherwise why not: changed, other, late or big."""
+    ran = run([tool, "-d", "--no-color", "--no-progress", "-o", str(to), "--", str(path)], PATIENCE,
               too_much=lambda: to.is_file() and to.stat().st_size > min(room, MOST))  # fmt: skip
     if ran.late:
         to.unlink(missing_ok=True)
         return "big" if room < MOST else "late"
     if ran.code not in (0, 2) or not to.is_file():  # 2: done, with a warning
         to.unlink(missing_ok=True)
-        return "changed"
+        return "other" if b"NotPackedException" in ran.err + ran.out else "changed"
     data = to.read_bytes()
     to.unlink()
     return Opened(data, "UPX", len(data), whole=True)

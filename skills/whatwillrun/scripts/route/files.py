@@ -108,6 +108,7 @@ class FileRoute:
         # Programs whose lock I opened, and what came out
         self.unlocked: dict[int, tuple[locks.Opened, Item]] = {}
         self.outs: dict[str, list[exits.Exit]] = {}  # where each file could send what it takes
+        self.budget = exits.Budget()  # for the texts that are hidden in others
         self.hosts: list[str] = []  # who it talked to in a sandbox
         self.servers: list[tuple[str, str]] = []  # the ones that a register knows, with their malware
 
@@ -338,6 +339,7 @@ class FileRoute:
             ).state = YOURS
         self._keep_reading()
         self._known_malware()
+        self._silent_registers()
         learning.recall(self.case, self.items)
         self.case.verdict = rules.decide(
             self.case, [item.name for item in own], [item.name for item in [*unread, *carried]][:5]
@@ -884,13 +886,14 @@ class FileRoute:
             why, count = "", len(self.items)
             if locks.squeezed(data[:4_096], data[-4_096:]):
                 opened, why = self._unsqueeze(item, folder)
-            opened = opened or locks.vmprotect(data)
+            opened = (locks.vmprotect(opened.data) or opened) if opened else locks.vmprotect(data)
             if opened:
                 self._keep_all(item, folder, [(f"{name.stem}-unlocked{name.suffix}", opened.data)])
             if not opened or len(self.items) == count:
                 told = why or say("no: I only know how to open UPX, and VMProtect up to 3.10. This lock opens once the program runs, and nothing is run here",
                                   "non : je ne sais ouvrir qu'UPX, et VMProtect jusqu'à la 3.10. Ce verrou s'ouvre quand le programme tourne, et rien n'est lancé ici")  # fmt: skip
                 step.result = " · ".join(filter(None, [before, told if item.number == 1 else f"{name.name}{say(':', ' :')} {told}"]))  # fmt: skip
+                self.unread.add(item.number)
                 if not self.unlocked:
                     self.case.unable(step, step.result)
                 return ""
@@ -913,6 +916,8 @@ class FileRoute:
         opened = locks.upx(str(tool), Path(item.path), folder / "upx.part", self.room)
         if not isinstance(opened, str):
             return opened, ""
+        if opened == "other":
+            return None, say("no: it holds the mark of UPX, and UPX does not recognise it", "non : il porte la marque d'UPX, et UPX ne le reconnaît pas")  # fmt: skip
         if opened == "changed":
             self.case.find(NOTE, "hidden", say(
                 "It is compressed with UPX, then was changed so that UPX itself can no longer open it",
@@ -1099,7 +1104,7 @@ class FileRoute:
                 )
                 self.case.find(SERIOUS, "antivirus", say(
                     f"{step.by} distrusts it, without saying what it does ({', '.join(names[:SHOWN])})",
-                    f"{step.by} s'en méfie, sans dire ce qu'il fait ({', '.join(names[:SHOWN])})"), step)  # fmt: skip
+                    f"{step.by} s'en méfie, sans dire ce qu'il fait ({', '.join(names[:SHOWN])})"), step, counted=True)  # fmt: skip
         elif state == "clean":
             step.result = say("no threat known", "aucune menace connue")
             guard = system.guard() if system.defender() else None
@@ -1179,7 +1184,7 @@ class FileRoute:
             # This register gives a share and no name: it can worry, and never prove.
             self.case.find(SERIOUS if share >= 20 else NOTE, "reputation", say(
                 f"{share} % of the engines of Team Cymru distrust it, and it does not say why",
-                f"{share} % des antivirus de Team Cymru s'en méfient, sans dire pourquoi"), step, item.name)  # fmt: skip
+                f"{share} % des antivirus de Team Cymru s'en méfient, sans dire pourquoi"), step, item.name, counted=True)  # fmt: skip
         step.result = ", ".join(
             f"{Path(item.name).name} : {share} %" for item, share in known[:SHOWN]
         ) or self._absent(len(asked))
@@ -1240,7 +1245,7 @@ class FileRoute:
                 # One engine alone is only a hint, and several without a name are no proof.
                 self.case.find(SERIOUS if bad >= 3 else NOTE, "reputation", say(
                     f"{bad} of the {count} engines of Filescan.io distrust(s) it, without saying why",
-                    f"{bad} antivirus sur {count} s'en méfie(nt) chez Filescan.io, sans dire pourquoi"), step, item.name)  # fmt: skip
+                    f"{bad} antivirus sur {count} s'en méfie(nt) chez Filescan.io, sans dire pourquoi"), step, item.name, counted=True)  # fmt: skip
                 self.case.worsen(step, ODD)
         silent += max(0, len(self.runnable) - len(asked))
         step.result = self._votes("Filescan.io", rows, unknown, silent)
@@ -1284,7 +1289,9 @@ class FileRoute:
             rows.append((item, told.malicious, told.engines, ""))
             if told.state in ("malware", "detected"):
                 weight, text, harm = rules.engines_say(told, self.case.lang)
-                self.case.find(weight, "reputation", text, step, item.name, kind=harm)
+                self.case.find(
+                    weight, "reputation", text, step, item.name, kind=harm, counted=weight != PROOF
+                )
                 worth[item.number] = rules.worth(told.opinions, self.case.lang)
             elif told.state == "doubt":  # one or two engines: no proof, and worth a look
                 self.case.worsen(step, ODD)
@@ -1405,7 +1412,9 @@ class FileRoute:
             if item.notes.get(
                 "unlocked"
             ):  # the same program: its rights and its names were judged with the locked one
-                if {"random_code", "empty_code"} & set(told.packed) - _spared(told):  # a lock behind the lock
+                # Only the parts that VMProtect leaves closed are counted apart. Behind UPX, a closed part is another lock.
+                spared = _spared(told) if item.notes["unlocked"] == "VMProtect" else set()
+                if {"random_code", "empty_code"} & set(told.packed) - spared:
                     self.unread.add(item.number)
                 continue
             rules.judge_program(self.case, step, item, told, item.notes.get("signed", ""))
@@ -1503,9 +1512,9 @@ class FileRoute:
 
     def _ways_out(self, name: str, lines: list[str], seen: list[traces.Trace]) -> list[traces.Trace]:
         """Keep where it could send things. A channel that is hidden counts like one that is written as it is."""
-        found = exits.find(lines, any(one.group == "secrets" for one in seen))
+        found = exits.find(lines, any(one.group == "secrets" for one in seen), self.budget)
         if found:
-            self.outs[name] = found
+            self.outs.setdefault(name, []).extend(one for one in found if one not in self.outs.get(name, ()))
         met = {one.name for one in seen}
         return [traces.Trace("drops", exits.GROUPS[one.kind], f"{exits.PLACES[one.kind][0]}, {exits.HIDDEN[one.hidden][0]}")
                 for one in found if one.hidden and one.kind in exits.GROUPS and exits.GROUPS[one.kind] not in met]  # fmt: skip
@@ -1524,21 +1533,39 @@ class FileRoute:
                 )
         places = [one.where.rpartition("//")[2].split(":")[0] for found in self.outs.values() for one in found if one.kind == "server"]  # fmt: skip
         own = key("abusech")
-        known = exits.threatfox(own, self.items[0].sha256, places) if own else []
+        known = (
+            exits.threatfox(own, self.items[0].sha256, places)
+            if own and self.items and self.items[0].sha256
+            else []
+        )
         rows = [(place, malware, "tria.ge", "") for place, malware in self.servers]
         rows += [(one.where, one.malware, "ThreatFox", one.link) for one in known or () if one.sure >= 75]
+        own_places = {one.where for one in known or () if one.seen}
         for place, malware, by, link in rows[:5]:
             met = families.named(malware) if malware else None
             lines.append(say(f"{place}, known as a server of {malware or 'malware'} ({by})", f"{place}, connu comme serveur de {malware or 'malware'} ({by})"))  # fmt: skip
-            self.case.find(PROOF if malware else SERIOUS, "reputation", say(
-                f"It talks to {place}, which {by} knows as a server of {malware or 'malware'}",
-                f"Il parle à {place}, que {by} connaît comme un serveur de {malware or 'malware'}"), step, link=link, kind=met.harm if met else "")  # fmt: skip
+            told = (say(f"It holds the address of {place}, which {by} knows as a server of {malware or 'malware'}",
+                        f"Il contient l'adresse de {place}, que {by} connaît comme un serveur de {malware or 'malware'}") if place in own_places else
+                    say(f"{by} knows this very file, with a server of {malware or 'malware'}: {place}",
+                        f"{by} connaît ce fichier précis, avec un serveur de {malware or 'malware'} : {place}"))  # fmt: skip
+            self.case.find(
+                PROOF if malware else SERIOUS,
+                "reputation",
+                told,
+                step,
+                link=link,
+                kind=met.harm if met else "",
+            )
         if self.hosts:
             shown = ", ".join(dict.fromkeys(self.hosts[:3]))
             lines.append(
                 say(f"in a sandbox, it talked to {shown}", f"dans un bac à sable, il a contacté {shown}")
             )
         self.case.keep("exits.json", json.dumps({name: [asdict(one) for one in found] for name, found in self.outs.items()}, ensure_ascii=False, indent=1))  # fmt: skip
+        if self.budget.cut:
+            self.case.gap(say("It holds so much coded text that all of it was not read", "Il contient tant de texte codé que tout n'a pas été lu"), step, unread=True)  # fmt: skip
+        if not lines:  # another step can have seen one in its own way
+            lines = [one.text for one in self.case.findings if one.family == "drops"][:2]
         shut = self.unread - self.late - self._open_ones()
         if lines:
             step.result = " · ".join(dict.fromkeys(lines[:6]))
@@ -1547,6 +1574,14 @@ class FileRoute:
         else:
             step.result = say("no channel, no anonymous site and no hidden server in what could be read",
                               "aucun salon, aucun site anonyme et aucun serveur caché dans ce qui a pu être lu")  # fmt: skip
+
+    def _silent_registers(self) -> None:
+        """These registers only repeat what engines say. When one of them answered, the silence of another changes nothing:
+        a free service that is down, or tired of so many questions, must not make every file doubtful."""
+        ids = ("cymru", "filescan", "virustotal", "bazaar")
+        steps = [one for one in map(self.case.step, ids) if one]
+        if any(one.state == DONE for one in steps if one.id != "bazaar"):
+            self.case.gaps = [gap for gap in self.case.gaps if gap.step not in ids or gap.unread]
 
     def _known_malware(self) -> None:
         """What a malware that has a name takes, and where it is described: "Lumma" alone tells nothing to a person."""
@@ -1834,6 +1869,10 @@ class FileRoute:
                 for row in told.get(part) or ()
             ]
             seen = traces.look(hidden)
+            built = exits.find(hidden, any(one.group == "secrets" for one in seen), self.budget)
+            self.outs.setdefault(item.name, []).extend(
+                exits.Exit(one.kind, one.where, "built") for one in built
+            )
             if seen:
                 rules.judge_traces(self.case, step, {item.name: [asdict(one) for one in seen]}, hidden=True)
             self.links += traces.addresses(hidden)
@@ -1962,6 +2001,7 @@ class FileRoute:
             report.starts = [one for one in report.starts if not re.search(r"(?i)\b(rundll32|regsvr32|loaddll)", one)]  # fmt: skip
         self.hosts += report.hosts
         seen = traces.look(report.lines)
+        self._ways_out(item.name, report.lines, seen)
         before = say("Seen in a sandbox, it ", "Vu dans un bac à sable, il ")
         if seen:
             rules.judge_traces(self.case, step, {item.name: [asdict(one) for one in seen]}, before=before)

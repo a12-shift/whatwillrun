@@ -184,7 +184,9 @@ class Engines(VirusTotal):
         if status != 200 or not told:
             return Opinion({404: "unknown", 429: "limited"}.get(status, "no_answer"), link=link)
         bad, count = _count(told)
-        labels = tuple(str(one) for one in told.get("detections") or ())[:5]
+        labels = tuple(str(one) for one in told.get("detections") or ())
+        labels = labels or tuple(str(one.get("result")) for one in (told.get("last_analysis_results") or {}).values()
+                                 if isinstance(one, dict) and one.get("category") == "malicious")  # fmt: skip
         return Opinion("found", bad, count, labels, str(told.get("report_url") or link))
 
 

@@ -118,8 +118,8 @@ def state_of(malicious: int, opinions: Opinions) -> str:
     """How many engines report a file proves nothing: an official tool that opens tunnels was reported by 36 of them."""
     if opinions.sure:
         return "malware"
-    apart = opinions.apart if opinions.told else malicious
-    return "detected" if apart >= 3 else "doubt" if malicious else "clean"
+    # Brands that sell one engine are one opinion: that takes away a proof, and never an alarm.
+    return "detected" if malicious >= 3 else "doubt" if malicious else "clean"
 
 
 class VirusTotal:

@@ -1,5 +1,7 @@
 """What the names given by antivirus engines are worth. The labels are real ones, received in December 2026."""
 
+import time
+
 import pytest
 
 from route import behaviour, rules
@@ -131,12 +133,13 @@ def test_a_locked_loader_that_engines_distrust_is_risky_and_not_a_known_malware(
         case.plan("antivirus", "known", "?", "Microsoft Defender"),
     )
     weight, text, harm = rules.engines_say(Reputation("detected", 32, 63, opinions=weigh(LOCKED)), "en")
-    case.find(weight, "reputation", text, many, kind=harm)
+    case.find(weight, "reputation", text, many, kind=harm, counted=True)
     case.find(
         SERIOUS,
         "antivirus",
         "Microsoft Defender distrusts it, without saying what it does (Trojan:Win32/Kepavll!rfn)",
         own,
+        counted=True,
     )
     case.find(
         SERIOUS, "mapper", "Loads unsigned drivers", case.plan("nature", "read", "?", "x"), nature="driver"
@@ -146,3 +149,96 @@ def test_a_locked_loader_that_engines_distrust_is_risky_and_not_a_known_malware(
     assert "no proof" in told["said"] and "yes" not in told["said"]
     answer = rules.decide(case, [], [])
     assert answer.answer == "check" and answer.reason.startswith("Risky by its nature")
+
+
+# What two hostile readings found
+
+
+RESOLD = ["Trojan.Script.1091944"] * 5 + [
+    "Trojan.Script.D10A968",
+    "zip.trojan.generic",
+    "Trojan/Script.Agent",
+]
+
+
+def test_brands_that_sell_one_engine_never_take_an_alarm_away():
+    """A real malware: eight brands, one engine. It got NOTHING FOUND, as if one or two engines were wrong."""
+    them = weigh(RESOLD)
+    assert them.apart == 2 and state_of(8, them) == "detected"
+    assert state_of(2, weigh(["Unsafe", "Malicious"])) == "doubt"
+
+
+def test_engines_that_number_their_names_are_not_one_engine():
+    labels = ["Gen:Variant.Lumma.1234", "Trojan.PWS.Lumma.1567", "Trojan.Lumma.Win32.2345", "Trojan.Win64.Lumma.16008244", "W32.AIDetectMalware",
+              "Mal/Generic-S", "malicious (high confidence)"]  # fmt: skip
+    them = weigh(labels)
+    assert (them.apart, them.sure, them.known) == (7, True, "Lumma Stealer")
+
+
+def test_a_packed_malware_keeps_its_name():
+    them = weigh(
+        [
+            "Win.Packed.AsyncRAT-9861056-1",
+            "Backdoor.MSIL.AsyncRAT.gen",
+            "W32.AIDetect",
+            "Mal/Generic-S",
+            "ml.x",
+        ]
+    )
+    assert (them.known, them.locked) == ("AsyncRAT", 0) and them.sure
+
+
+@pytest.mark.parametrize("name", ["PUA:Win64/XMRig", "HackTool:Win32/Meterpreter", "Trojan:Win32/Kepavll!rfn", "Trojan:Win32/Wacatac.B!ml", "Trojan:Win32/Agent", "Program:Win32/Uwamson.A!ml"])  # fmt: skip
+def test_a_name_that_says_nothing_or_warns_of_a_tool(name):
+    assert rules.vague_threat(name)
+
+
+@pytest.mark.parametrize("name", ["Trojan:Win32/Ursnif.A", "Trojan:Win32/Zbot", "Trojan:Win32/Glupteba.A", "Rootkit:Win32/Necurs", "Trojan:Win64/ShadowPad.A", "Trojan:Win32/LummaStealer!rfn"])  # fmt: skip
+def test_a_precise_name_of_the_antivirus_of_the_pc_is_a_proof(name):
+    assert not rules.vague_threat(name)
+
+
+def decided(tmp_path, monkeypatch, *found):
+    monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
+    case = Case.open("a.exe", "file", "a.exe", "en")
+    for group, text, more in found:
+        case.find(SERIOUS, group, text, None, **more)
+    return rules.decide(case, [], []).answer
+
+
+NUMBER = ("reputation", "30 of 60 engines distrust it", {"counted": True})
+NAMED_BY_TWO = (
+    "reputation",
+    "30 of 60 engines distrust it. Of about 20 separate opinions, 2 speak of a stealer",
+    {"counted": True, "kind": "steals"},
+)
+DRIVER = ("kernel", "It can load a driver", {"nature": "driver"})
+LOADER = ("mapper", "Goes through a driver", {"nature": "driver"})
+OFF = ("guards", "Switches the antivirus off", {"nature": "antivirus"})
+FETCHES = ("brings", "Brings other code: hidden PowerShell", {})
+
+
+@pytest.mark.parametrize(("found", "answer"), [
+    ((NUMBER, DRIVER), "check"), ((NUMBER, LOADER), "check"), ((NAMED_BY_TWO, NUMBER, LOADER), "check"), ((NUMBER, NAMED_BY_TWO, LOADER), "check"),
+    ((NUMBER, FETCHES), "stop"), ((FETCHES, NUMBER), "stop"), ((OFF, DRIVER), "stop"), ((NUMBER,), "check"),
+])  # fmt: skip
+def test_the_answer_does_not_depend_on_who_answers_last(tmp_path, monkeypatch, found, answer):
+    assert (
+        decided(tmp_path, monkeypatch, *found) == decided(tmp_path, monkeypatch, *reversed(found)) == answer
+    )
+
+
+@pytest.mark.parametrize(("labels", "words"), [
+    (["Trojan.Lumma.A", "Win32/Lumma.B", "Lumma!C", "LummaStealer.D"], ("Lumma Stealer", "too few to be sure")),
+    (["Backdoor.Odd.A", "Unsafe", "Malicious", "Mal/Generic-S", "ml.x", "W32.AI"], ("Of about 6 separate opinions, 1 speaks of",)),
+    (["Unsafe", "Malicious", "ml.x"], ("without saying what it would do",)),
+])  # fmt: skip
+def test_the_sentence_is_true_for_odd_counts(labels, words):
+    weight, text, _ = rules.engines_say(Reputation("detected", len(labels), 60, opinions=weigh(labels)), "en")
+    assert weight == SERIOUS and all(one in text for one in words) and "Only" not in text
+
+
+def test_a_hostile_label_is_read_at_once():
+    began = time.perf_counter()
+    weigh(["trojan." + "a.1" * 100_000, "", "é" * 5_000, "generic." * 50_000 + "12"])
+    assert time.perf_counter() - began < 2

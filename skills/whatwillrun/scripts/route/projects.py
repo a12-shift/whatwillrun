@@ -59,6 +59,7 @@ class ProjectRoute(FileRoute):
         self.starts: list[startup.Start] = []
         self.first: set[str] = set()  # files that run during the installation
         self.repository = ""
+        self.ref = ""  # the branch, the tag or the commit that was asked
 
     @property
     def runnable(self) -> list[Item]:
@@ -257,6 +258,7 @@ class ProjectRoute(FileRoute):
             item for item in self.runnable if item.number not in self.vouched and not item.notes.get("signed")
         ]
         self._doubt(unknown, [])
+        self._silent_registers()
         learning.recall(self.case, self.items)
         self.case.verdict = rules.decide(self.case, [item.name for item in unknown], [])
         self.case.save()
@@ -277,6 +279,7 @@ class ProjectRoute(FileRoute):
                                   f"Son dossier .git nomme un programme que git lancerait ici : {name}"), step)  # fmt: skip
         elif target.kind == "repository":
             self.repository, ref, part = _where(target.value)
+            self.ref = ref
             told, _ = self.github._json(f"/repos/{self.repository}")
             light = int(told.get("size") or 0) > HEAVY
             problem = registries.clone(self.repository, ref, folder, light)
@@ -540,14 +543,26 @@ class ProjectRoute(FileRoute):
     def _fresh(self, step: Step) -> None:
         """A trap put in a known package is mostly found within days. Waiting costs nothing, and changes no answer."""
         say, got, french = self.case.say, self.got, self.case.lang == "fr"
-        version, day, (old, since) = got.version, got.updated, got.rested
+        version, day, (old, since), alone, newer = got.version, got.updated, got.rested, got.alone, ""
         if not got.name and self.repository:
             rows = self._releases()
-            version = max(rows, key=lambda tag: rows[tag], default="")
+            version = (
+                self.ref
+                if self.ref in rows
+                else ""
+                if self.ref
+                else max(rows, key=lambda tag: rows[tag], default="")
+            )
             day, (old, since) = rows.get(version, "")[:10], registries.rested(rows, version)
+            alone = len(rows) == 1
+            if (
+                version and not self.ref
+            ):  # the copy that is read here is the code of today, and not the one of the release
+                told, _ = self.github._json(f"/repos/{self.repository}")
+                newer = str(told.get("pushed_at") or "")[:10]
         age = _age(day)
-        if age is None:
-            self.case.skip(step, say("its date is not known", "sa date n'est pas connue") if version else say("nothing was published", "rien n'a été publié"))  # fmt: skip
+        if age is None or age < 0:
+            self.case.skip(step, say("its date is not known", "sa date n'est pas connue") if version or self.ref else say("nothing was published", "rien n'a été publié"))  # fmt: skip
             return
         out = say(
             f"version {version} is out for {age} day(s)",
@@ -555,18 +570,22 @@ class ProjectRoute(FileRoute):
         )
         if age >= registries.REST:
             step.result = out
-            self.case.good(step)
+            if newer > day:
+                step.result += say(f". The code that was read here is newer: its last change is of {newer}", f". Le code lu ici est plus récent : dernier changement le {_day(newer)}")  # fmt: skip
+            else:
+                self.case.good(step)
             return
         until = f"{date.fromisoformat(day) + timedelta(days=registries.REST):%Y-%m-%d}"
         wait = say(f"wait until {until}", f"attendez le {_day(until)}")
         weak = self._holes(old) if old and got.ecosystem in ("npm", "PyPI") else 0
+        other = ""
         if old and weak:
             other = say(f". Version {old} is older, and has {weak} known hole(s): this one may correct them",
                         f". La version {old} est plus ancienne, et a {weak} faille(s) connue(s) : celle-ci les corrige peut-être")  # fmt: skip
-        elif old:
+        elif old and weak is not None:
             other = say(f", or take version {old}, out since {since}", f", ou prenez la version {old}, sortie le {_day(since)}")  # fmt: skip
-        else:
-            other = say(". There is no older one", ". Il n'y en a pas de plus ancienne")
+        elif alone:
+            other = say(". It is the first one", ". C'est la première")
         step.result = f"{out}. {wait[0].upper()}{wait[1:]}{other}" if french else f"{out}: {wait}{other}"
         step.tone = ODD
         self.case.find(NOTE, CONTEXT, say(f"Version {version} is out for {age} day(s): traps put in a known package are mostly found within a week",
@@ -583,10 +602,11 @@ class ProjectRoute(FileRoute):
         return {str(one.get("tag_name")): str(one.get("published_at") or "") for one in known
                 if not one.get("prerelease") and not one.get("draft")}  # fmt: skip
 
-    def _holes(self, version: str) -> int:
-        told, _ = registries.post("https://api.osv.dev/v1/query",
+    def _holes(self, version: str) -> int | None:
+        """How many holes are known in this version. None: nobody answered, and it is not advised."""
+        told, problem = registries.post("https://api.osv.dev/v1/query",
                                   {"package": {"name": self.got.name, "ecosystem": self.got.ecosystem}, "version": version})  # fmt: skip
-        return len(told.get("vulns") or ())
+        return None if problem else len(told.get("vulns") or ())
 
     # Known
 
@@ -850,8 +870,7 @@ class ProjectRoute(FileRoute):
             lines = text.splitlines()
             links.update(traces.addresses(lines)[:100])
             seen = traces.look(lines)
-            if seen or name in self.first:
-                seen += self._ways_out(name, lines, seen)
+            seen += self._ways_out(name, lines, seen)
             if seen:
                 everything[name] = [asdict(one) for one in seen]
                 for one in seen:
@@ -860,7 +879,9 @@ class ProjectRoute(FileRoute):
             self.case.gap(say(f"{len(self.runnable) - 200} programs were not read",
                               f"{len(self.runnable) - 200} programmes n'ont pas été lus"), step)  # fmt: skip
         for item in self.runnable[:200]:
-            seen = traces.look(traces.strings(item.data))
+            lines = traces.strings(item.data)
+            seen = traces.look(lines)
+            seen += self._ways_out(item.name, lines, seen)
             if seen:
                 everything[item.name] = [asdict(one) for one in seen]
         self.links += sorted(links)[:400]

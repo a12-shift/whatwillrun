@@ -78,6 +78,19 @@ MalwareBazaar had 13 of them and none of the honest files, but VirusTotal alread
 
 All these malicious files come from published reports. Engines know them better than a malware made this morning, so expect more CHECK FIRST on that one.
 
+### What the engines claim, not how many they are
+
+Version 0.5.0 no longer takes a number of engines for a proof. I compared the two rules on the 151 answers of VirusTotal that I had kept, without asking anything again.
+
+| | Files known to VirusTotal | "Known malware", by the number | "Known malware", by what they claim |
+|---|--:|--:|--:|
+| Honest | 60 | 2 | 0 |
+| Malicious | 64 | 44 | 23 |
+
+The two honest ones were frp (28 engines) and SharpHound (47), two official releases of GitHub. The 22 malicious ones that lose STOP keep CHECK FIRST: the engines distrust them, and none, or only one or two, says what they do. The old rule was right about them by luck, for the reason that made it wrong about the others. One malicious file gained STOP.
+
+The tables below and above were measured with the old rule.
+
 ### Archives
 
 I found the rule on closed archives by looking at the 170 files, so their corrected rows are flattering. To test it, I drew 80 archives that I had never measured, in [`archives.txt`](../bench/archives.txt): 40 malicious ones, from the most recent reports (30 are from 2026), and 40 official ones that are not on GitHub.

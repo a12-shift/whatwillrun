@@ -342,8 +342,12 @@ class LinkRoute:
         )
         step.link = worst.link
         if worst.malicious >= 2:
-            self.case.find(PROOF if worst.malicious >= 5 else SERIOUS, "reputation", say(
-                f"{worst.malicious} of {worst.engines} services report it", f"{worst.malicious} services sur {worst.engines} le signalent"), step)  # fmt: skip
+            # These services often copy each other, and a new site is easily reported: a number is no proof here either.
+            phish = sum("phish" in label.lower() for label in worst.labels)
+            what = say(f", {phish} of them for phishing", f", dont {phish} pour hameçonnage") if phish else ""
+            self.case.find(SERIOUS, "reputation", say(
+                f"{worst.malicious} of {worst.engines} services report it{what}", f"{worst.malicious} services sur {worst.engines} le signalent{what}"),
+                step, kind="phishes" if phish >= 3 else "", counted=True)  # fmt: skip
         elif worst.malicious:
             self.case.worsen(step, ODD)
         else:

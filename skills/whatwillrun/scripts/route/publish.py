@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 from whatwillrun import __version__
 
-from . import learning, sites
+from . import exits, learning, sites
 from .case import NOTE, Case, Finding, Gap, Step, Verdict, write
 
 GIST = "https://gist.github.com/"
@@ -111,7 +111,9 @@ def cleaned(case: Case, named: bool = True) -> Case:
     def clean(text: str, most: int = 400) -> str:
         if text in becomes:
             return becomes[text]
-        return learning.anonymous(names.sub(lambda one: becomes[one[0]], text) if names else text)[:most]
+        return exits.cover(
+            learning.anonymous(names.sub(lambda one: becomes[one[0]], text) if names else text)
+        )[:most]
 
     name = case.name if named else say("(name kept private)", "(nom non communiqué)")
     if case.kind == "url":

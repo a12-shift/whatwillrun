@@ -267,15 +267,62 @@ def _wide(data: bytes) -> Iterator[str]:
             yield data[start : run.end() : 2].decode("ascii")
 
 
-# The part of an address that opens the channel.
+# The part of an address that opens the channel, whatever the way the slashes and the colon are written.
+_S = r"(?:\\?/|%2f)+"
 _SECRET = re.compile(
-    r"(?i)(webhooks/\d{0,4})\d*(/[\w-]+)?|(bot\d{0,4})\d*:[\w-]{20,}|(?<![\w:])(\d{4})\d{4,6}:AA[\w-]{33}"
+    rf"(?i)(webhooks{_S}\d{{0,4}})\d*(?:{_S}[\w-]*)?"
+    r"|(bot\d{4})\d{2,}(?::|%3a)[\w-]*"
+    r"|(?<![\w:])(\d{4})\d{4,6}(?::|%3a)AA[\w-]{10,}"
+    rf"|[\w-]*{_S}\d*(\d{{4}}{_S}skoohbew)"
+    r"|[\w-]*:\d*(\d{4}tob/)"
 )
 
 
-def mask(text: str) -> str:
-    """The same line without what opens the channel: whoever has it reads what was stolen, and can send there too."""
-    return _SECRET.sub(lambda one: f"{one[1] or one[3] or one[4]}…", text)
+def _hidden(text: str) -> tuple[str, set[str]]:
+    secrets: set[str] = set()
+
+    def hide(one: re.Match[str]) -> str:
+        kept = one[1] or one[2] or one[3]
+        secrets.update(re.findall(r"[\w-]{16,}", one[0].replace(kept or one[4] or one[5], " ", 1)))
+        return f"{kept}…" if kept else f"…{one[4] or one[5]}"
+
+    low = text.lower()
+    if any(one in low for one in ("webhooks", "bot", "skoohbew", "tob/", ":aa", "%3aaa")):
+        text = _SECRET.sub(hide, text)
+    return text, secrets
+
+
+def secrets(text: str) -> set[str]:
+    """The secret parts themselves, to hide them where they were cut from their address."""
+    return _hidden(text)[1]
+
+
+def mask(text: str, known: Iterable[str] = ()) -> str:
+    """The same text without what opens the channel: whoever has it reads what was stolen, and can send there too."""
+    text, found = _hidden(text)
+    for one in (*found, *known):  # the end of the address, written alone somewhere else
+        text = text.replace(one, "…")
+        for size in range(len(one) - 1, 5, -1):  # or cut, at one end of a short extract
+            if text.startswith(one[-size:]):
+                text = f"…{text[size:]}"
+                break
+        for size in range(len(one) - 1, 5, -1):
+            if text.endswith(one[:size]):
+                text = f"{text[:-size]}…"
+                break
+    return text
+
+
+def _shown(text: str, first: int, last: int) -> str:
+    """The line around a match. What is secret is hidden before the line is cut: a piece of a secret is still one."""
+    start = max(text.rfind("\n", 0, first) + 1, first - 1_000)
+    end = text.find("\n", last)
+    line = text[start : min(end if end > 0 else len(text), last + 1_000)]
+    whole, place = mask(line), first - start
+    if whole != line:  # the place moved
+        moved = whole.lower().find(text[first:last].lower())
+        place = moved if moved >= 0 else whole.find("…")
+    return whole[max(0, place - 40) :][:160].strip()
 
 
 def look(lines: Iterable[str]) -> list[Trace]:
@@ -289,13 +336,11 @@ def look(lines: Iterable[str]) -> list[Trace]:
         for name, (pattern, words) in names.items():
             match = _search(pattern, words, plain, there)
             if match:
-                start = max(text.rfind("\n", 0, match.start()) + 1, match.start() - 40)
-                end = text.find("\n", match.end())
                 seen.append(
                     Trace(
                         group,
                         name,
-                        mask(text[start : min(end if end > 0 else len(text), start + 160)]).strip(),
+                        _shown(text, match.start(), match.end()),
                     )
                 )
     return seen

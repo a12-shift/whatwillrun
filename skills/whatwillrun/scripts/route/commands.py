@@ -7,6 +7,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from whatwillrun import target as reader
@@ -250,18 +251,23 @@ def _keep_scripts(case: Case, report: Report) -> None:
         ).state = YOURS
 
 
-def weigh(case: Case, step: Step, report: Report, item: str = "") -> None:
-    """Bring the steps and the signals of whatwillrun into the case."""
+def weigh(case: Case, step: Step, report: Report, item: str = "", source: str = "") -> None:
+    """Bring the steps and the signals of whatwillrun into the case. `source`: the text that was read."""
     french = case.lang == "fr"
     first = Path(item).name if item else case.say("the command", "la commande")
     names = {
         one.number: one.name.splitlines()[0][:80] if one.name else first if one.depth == 0 else one.kind
         for one in report.steps
     }
+    known = traces.secrets("\n".join([source, case.target, *(one.url for one in report.steps), *(one.evidence for one in report.signals)]))  # fmt: skip
+    # A step takes the name of the last part of its address, which can be the secret of a stolen channel.
+    names |= {
+        one.number: shown for one in report.steps if one.url and (shown := traces.mask(one.url)) != one.url
+    }
     if not item:
         case.items = [
             {"number": one.number, "name": names[one.number], "kind": one.kind, "size": one.size, "sha256": one.sha256,
-             "parent": one.parent, "depth": one.depth, "disguises": [], "notes": {"from": one.url}, "vouched": "yes" if one.verified else ""}
+             "parent": one.parent, "depth": one.depth, "disguises": [], "notes": {"from": traces.mask(one.url)}, "vouched": "yes" if one.verified else ""}
             for one in report.steps if not one.elsewhere
         ]  # fmt: skip
     for signal in report.signals:
@@ -270,8 +276,9 @@ def weigh(case: Case, step: Step, report: Report, item: str = "") -> None:
         rule = LEVELS[signal.rule]
         text = SAID[signal.rule][french]
         said = f"{names.get(signal.step, '')} {text}".strip()
-        if signal.evidence:
-            said += f" : {signal.evidence[:120]}" if french else f": {signal.evidence[:120]}"
+        evidence = traces.mask(signal.evidence, known)
+        if evidence:
+            said += f" : {evidence[:120]}" if french else f": {evidence[:120]}"
         case.find(
             rule.level,
             rule.family,
@@ -279,10 +286,11 @@ def weigh(case: Case, step: Step, report: Report, item: str = "") -> None:
             step,
             item or names.get(signal.step, ""),
             nature=_NATURE.get(signal.rule, ""),
+            counted=signal.rule == "detected",
         )
     for gap in report.gaps:
-        case.gap(case.say(f"One place was not followed ({gap.reason}): {gap.evidence[:100]}",
-                          f"Un passage n'a pas été suivi ({gap.reason}) : {gap.evidence[:100]}"), step, item or names.get(gap.step, ""))  # fmt: skip
+        case.gap(case.say(f"One place was not followed ({gap.reason}): {traces.mask(gap.evidence, known)[:100]}",
+                          f"Un passage n'a pas été suivi ({gap.reason}) : {traces.mask(gap.evidence, known)[:100]}"), step, item or names.get(gap.step, ""))  # fmt: skip
     if not item:
         for one in report.steps:  # what it brings, in its order. The first one is the command itself
             if one.depth and not one.elsewhere and one.url.startswith("http"):
@@ -308,9 +316,7 @@ def weigh(case: Case, step: Step, report: Report, item: str = "") -> None:
 def _reason(case: Case, report: Report) -> str:
     if report.reasons:
         signal = report.reasons[0]
-        return (
-            f"{SAID[signal.rule][case.lang == 'fr']}{': ' + signal.evidence[:120] if signal.evidence else ''}"
-        )
+        return f"{SAID[signal.rule][case.lang == 'fr']}{': ' + traces.mask(signal.evidence)[:120] if signal.evidence else ''}"
     if report.answer == "check":
         return case.say(
             "One step could not be followed or recognised", "Une étape n'a pas pu être suivie ou reconnue"
@@ -321,6 +327,15 @@ def _reason(case: Case, report: Report) -> str:
     )
 
 
+def _covered(told: Any, known: set[str]) -> Any:
+    """The same answer, without the secret part of an address in any of its texts."""
+    if isinstance(told, dict):
+        return {name: _covered(one, known) for name, one in told.items()}
+    if isinstance(told, list):
+        return [_covered(one, known) for one in told]
+    return traces.mask(told, known) if isinstance(told, str) else told
+
+
 def read_script(case: Case, step: Step, text: str, language: str, name: str) -> Report:
     """A script that is already here: what it would fetch and run."""
     web = Fetcher()
@@ -328,7 +343,7 @@ def read_script(case: Case, step: Step, text: str, language: str, name: str) -> 
     case.contacted(web)
     case.keep(
         f"script-{re.sub(r'[^A-Za-z0-9]+', '-', name)[-60:]}.json",
-        json.dumps(json.loads(to_json(report)), ensure_ascii=False),
+        json.dumps(_covered(json.loads(to_json(report)), traces.secrets(text)), ensure_ascii=False),
     )
-    weigh(case, step, report, name)
+    weigh(case, step, report, name, text)
     return report

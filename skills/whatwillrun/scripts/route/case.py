@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from .traces import mask
+
 # The order of the route. The four last ones are the first route, which prepares the computer (setup.py).
 STAGES = ("identify", "open", "known", "read", "origin", "judge", "computer", "install", "sources", "ready")
 WAITING, RUNNING, DONE, SKIPPED, FAILED, YOURS = "waiting", "running", "done", "skipped", "failed", "yours"
@@ -63,6 +65,7 @@ class Finding:
     nature: str = ""  # what the tool does to the computer, which is not a sign of malware (nature.py)
     words: bool = False  # known only from words kept inside, which may be there for another reason
     kind: str = ""  # the harm that it points to (behaviour.py). Empty: the one of its family
+    counted: bool = False  # engines or services that distrust it: a number, which never proves
 
 
 @dataclass
@@ -213,6 +216,7 @@ class Case:
         nature: str = "",
         words: bool = False,
         kind: str = "",
+        counted: bool = False,
     ) -> None:
         with self._lock:
             found = Finding(
@@ -225,6 +229,7 @@ class Case:
                 nature=nature,
                 words=words,
                 kind=kind,
+                counted=counted,
             )
             if found not in self.findings:
                 self.findings.append(found)
@@ -253,7 +258,10 @@ class Case:
         """Write a raw answer in the folder of the case, so that anybody can check what a step said."""
         place = self.folder / "evidence" / re.sub(r"[^\w.-]+", "_", name)[:120]
         place.parent.mkdir(parents=True, exist_ok=True)
-        place.write_bytes(data.encode("utf-8", "replace") if isinstance(data, str) else data)
+        text = data if isinstance(data, str) else data.decode("utf-8", "surrogateescape")
+        place.write_bytes(
+            mask(text).encode("utf-8", "surrogateescape" if isinstance(data, bytes) else "replace")
+        )
         return str(place.relative_to(self.folder)).replace("\\", "/")
 
     def contacted(self, web: Any) -> None:
@@ -428,8 +436,8 @@ def ago(days: int, lang: str) -> str:
 
 def plain(text: str) -> str:
     """What is checked can hold line ends, or letters that turn a text around, to write false lines in the check."""
-    return "".join(
-        chr(0x2400 + ord(char)) if char < " " else "\ufffd" if _acts(char) else char for char in text
+    return mask(
+        "".join(chr(0x2400 + ord(char)) if char < " " else "\ufffd" if _acts(char) else char for char in text)
     )
 
 
