@@ -190,6 +190,33 @@ def test_an_archive_of_malwarebazaar_is_opened(site, tmp_path, monkeypatch):
     assert not (tmp_path / "one" / "locked.zip").exists()
 
 
+def test_the_archive_of_an_hour_is_brought_once(site, tmp_path, monkeypatch):
+    seven = weekly.tools.catalogue()["7z"].path()
+    if not seven:
+        pytest.skip("7-Zip is not installed here")
+    names = []
+    for body in (b"harmless", b"harmless too"):
+        names.append(hashlib.sha256(body).hexdigest())
+        (tmp_path / f"{names[-1]}.js").write_bytes(body)
+    weekly.run([str(seven), "a", "-tzip", "-pinfected", "-mem=AES256", str(tmp_path / "a.zip"), *(str(tmp_path / f"{one}.js") for one in names)], 30)  # fmt: skip
+    web = site({"/2026-12-23-17.zip": (tmp_path / "a.zip").read_bytes()})
+    monkeypatch.setattr(weekly, "HOURLY", web.url + "/")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    for number, name in enumerate(names):
+        asked = row("malicious", name="a.js", sha256=name, batch="2026-12-23-17")
+        place = weekly.fetch(asked, tmp_path / "work" / "files" / str(number))
+        assert hashlib.sha256(place.read_bytes()).hexdigest() == name
+    monkeypatch.setattr(weekly, "HOURLY", "http://127.0.0.1:9/")  # it is already there
+    weekly.fetch(
+        row("malicious", name="a.js", sha256=names[0], batch="2026-12-23-17"),
+        tmp_path / "work" / "files" / "9",
+    )
+
+
+def test_the_hour_of_a_file():
+    assert weekly._hour({"first_seen": "2026-12-23 17:04:11"}) == "2026-12-23-17"
+
+
 def test_a_wrong_call_or_a_crash_is_not_an_answer(tmp_path):
     """0, 1 and 2 are answers. Everything else is 3."""
     script, env = str(weekly.SCRIPTS / "check.py"), {"WHATWILLRUN_HOME": str(tmp_path), "PYTHONUTF8": "1"}

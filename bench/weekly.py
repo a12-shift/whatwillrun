@@ -36,6 +36,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -55,6 +56,8 @@ Row = dict[str, Any]
 GITHUB = "https://api.github.com/repos/microsoft/winget-pkgs/commits"
 PAGES = "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests"
 BAZAAR = "https://mb-api.abuse.ch/api/v1/"
+# Everything that came in one hour, in one archive. MalwareBazaar asks for this way instead of one download for each file.
+HOURLY = "https://datalake.abuse.ch/malware-bazaar/hourly/"
 DAYS = 7
 BIGGEST = 300_000_000  # one recent installer out of twenty is bigger, and would take the time of ten others
 PATIENCE = 900  # seconds for one check
@@ -144,8 +147,16 @@ def _installer(named: tuple[str, str]) -> Row | None:
             "name": _safe(name), "url": url, "sha256": sha256}  # fmt: skip
 
 
-def draw_malicious(count: int, chance: random.Random) -> list[Row]:
-    """The most recent ones of each kind, and never twice the same family in a kind."""
+def recent_hours(chance: random.Random, count: int = 32, among: int = 72) -> list[str]:
+    """Some hours of the last days, drawn at random among the ones that have an archive."""
+    names = sorted(set(re.findall(r"(\d{4}-\d\d-\d\d-\d\d)\.zip", ask(HOURLY).decode("utf-8", "replace"))))[
+        -among:
+    ]
+    return sorted(chance.sample(names, min(count, len(names))))
+
+
+def draw_malicious(count: int, chance: random.Random, hours: Sequence[str] = ()) -> list[Row]:
+    """The most recent ones of each kind, and never twice the same family in a kind. `hours`: only what came then."""
     key = os.environ.get("ABUSECH_AUTH_KEY") or sys.exit("ABUSECH_AUTH_KEY is missing: https://auth.abuse.ch")
     scale, rows = count / sum(KINDS.values()), []
     week, month = (f"{datetime.now(UTC) - timedelta(days=days):%Y-%m-%d}" for days in (DAYS, 30))
@@ -156,7 +167,11 @@ def draw_malicious(count: int, chance: random.Random) -> list[Row]:
         told.sort(
             key=lambda one: str(one.get("first_seen", "")) < week
         )  # those of the month only fill the gaps
-        recent = [one for one in told if str(one.get("first_seen", "")) >= month]
+        recent = [
+            one
+            for one in told
+            if str(one.get("first_seen", "")) >= month and (not hours or _hour(one) in hours)
+        ]
         families: set[str] = set()
         for one in recent:
             family = str(one.get("signature") or "")
@@ -166,8 +181,14 @@ def draw_malicious(count: int, chance: random.Random) -> list[Row]:
                 families.add(family or one["sha256_hash"])
                 name = str(one.get("file_name") or f"{one['sha256_hash'][:12]}.{kind}")
                 rows.append({"side": "malicious", "about": family or "no known family", "type": kind,
-                             "name": _safe(name), "url": "", "sha256": one["sha256_hash"]})  # fmt: skip
+                             "name": _safe(name), "url": "", "sha256": one["sha256_hash"],
+                             "batch": _hour(one) if hours else ""})  # fmt: skip
     return rows
+
+
+def _hour(one: dict[str, Any]) -> str:
+    """The archive that holds this file: 2026-12-23 17:04:11 is in 2026-12-23-17."""
+    return str(one.get("first_seen", ""))[:13].replace(" ", "-")
 
 
 def _safe(name: str) -> str:
@@ -184,12 +205,16 @@ def fetch(row: Row, folder: Path) -> Path:
     place = folder / row["name"]
     if row["side"] == "malicious":
         _only_on_a_lost_computer()
-        form = {"query": "get_file", "sha256_hash": row["sha256"]}
-        locked = folder / "locked.zip"
-        locked.write_bytes(ask(BAZAAR, form, {"Auth-Key": os.environ["ABUSECH_AUTH_KEY"]}))
-        seven = tools.catalogue()["7z"].path()
-        run([str(seven), "e", "-y", "-pinfected", f"-o{folder / 'out'}", "--", str(locked)], 120)
-        locked.unlink()
+        seven, only = tools.catalogue()["7z"].path(), []
+        if row.get("batch"):
+            locked, only = _batch(row["batch"], folder.parent.parent / "batches"), [f"{row['sha256']}*"]
+        else:
+            locked = folder / "locked.zip"
+            form = {"query": "get_file", "sha256_hash": row["sha256"]}
+            locked.write_bytes(ask(BAZAAR, form, {"Auth-Key": os.environ["ABUSECH_AUTH_KEY"]}))
+        run([str(seven), "e", "-y", "-pinfected", f"-o{folder / 'out'}", "--", str(locked), *only], 120)
+        if not only:
+            locked.unlink()
         inside = [one for one in (folder / "out").glob("*") if one.is_file()]
         if len(inside) != 1:
             raise ValueError("the archive could not be opened")
@@ -203,6 +228,23 @@ def fetch(row: Row, folder: Path) -> Path:
         raise ValueError("too big")
     if hashlib.sha256(place.read_bytes()).hexdigest() != row["sha256"]:
         raise ValueError("the file is no longer the one of the list")
+    return place
+
+
+_LOCK = threading.Lock()
+
+
+def _batch(name: str, folder: Path) -> Path:
+    """One archive for all the files of an hour, brought once."""
+    _only_on_a_lost_computer()
+    with _LOCK:
+        folder.mkdir(parents=True, exist_ok=True)
+        place = folder / f"{name}.zip"
+        if not place.is_file():
+            data = ask(f"{HOURLY}{name}.zip")
+            if len(data) > BIGGEST:
+                raise ValueError("the archive of this hour is too big")
+            place.write_bytes(data)
     return place
 
 
@@ -396,8 +438,9 @@ def main() -> int:
     parser.add_argument("--quick", action="store_true", help="without the steps that take minutes")
     options = parser.parse_args()
     if options.action == "draw":
-        chosen = {"honest": draw_honest, "malicious": draw_malicious}[options.what[0]]
-        rows = chosen(options.count, random.Random(options.seed))
+        chance = random.Random(options.seed)
+        rows = (draw_honest(options.count, chance) if options.what[0] == "honest" else
+                draw_malicious(options.count, chance, recent_hours(chance)))  # fmt: skip
         print(f"{len(rows)} files")
         text = json.dumps(rows, indent=1, ensure_ascii=False)
     else:
