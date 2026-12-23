@@ -24,4 +24,4 @@ jobs:
           uvx --python 3.13 --from cisco-ai-skill-scanner==2.3.4 skill-scanner scan-all skills
           --recursive --use-behavioral --policy balanced --format markdown --output report.md --fail-on-severity high
       - if: always()
-        run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+        run: tee -a "$GITHUB_STEP_SUMMARY" < report.md
