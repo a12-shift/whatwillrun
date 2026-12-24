@@ -1,6 +1,10 @@
 """Getting started: what is ready, what is missing, and nothing installed without a yes."""
 
+import os
 import re
+import shutil
+import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -63,9 +67,34 @@ def test_the_command_ends_with_1_when_something_is_missing(case, monkeypatch, ca
 
 
 @pytest.mark.parametrize("skill", ["whatwillrun", "setup"])
-def test_the_skills_ask_for_the_locked_libraries(skill):
+def test_the_skills_ask_for_the_libraries_of_the_lock(skill):
+    """--locked also compares the lock with the settings of the computer: a person who asked uv to leave out the versions
+    of the week could not start the check at all."""
     text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
-    assert "uv run --quiet --locked --project" in text
+    assert "uv run --quiet --frozen --project" in text and "--locked" not in text
+
+
+def test_the_lock_is_the_one_of_the_script():
+    """--frozen takes the lock as it is, and says nothing when somebody forgot to write it again."""
+    script = (ROOT / "skills/whatwillrun/scripts/check.py").read_text(encoding="utf-8")
+    head = tomllib.loads("\n".join(line.removeprefix("# ") for line in script.split("# ///")[1].splitlines()[1:]))
+    lock = tomllib.loads((ROOT / "skills/whatwillrun/scripts/check.py.lock").read_text(encoding="utf-8"))
+    wanted = {re.match(r"[\w.-]+", one)[0].lower().replace("_", "-"): one for one in head["dependencies"]}
+    told = {one["name"]: one["name"] + one["specifier"] for one in lock["manifest"]["requirements"]}
+    assert {name: one.lower() for name, one in wanted.items()} == told
+    assert head["requires-python"] == lock["requires-python"]
+
+
+@pytest.mark.skipif(not shutil.which("uv"), reason="needs uv")
+def test_the_check_starts_when_uv_waits_before_it_takes_a_new_version(tmp_path):
+    home = ROOT / "skills/whatwillrun"
+    told = re.search(r"`(uv run [^`]+)`", (home / "SKILL.md").read_text(encoding="utf-8"))[1]
+    words = [one.strip('"').replace("${CLAUDE_SKILL_DIR}", str(home)) for one in told.split()]
+    ran = subprocess.run([*words, "--help"], env=os.environ | {"UV_EXCLUDE_NEWER": "7 days", "UV_OFFLINE": "1"},
+                         cwd=tmp_path, capture_output=True, text=True)  # fmt: skip
+    if "network" in ran.stderr.lower() or "offline" in ran.stderr.lower():
+        pytest.skip("the libraries are not on this computer yet")
+    assert ran.returncode == 0 and "usage: check.py" in ran.stdout, ran.stderr
 
 
 def test_every_library_of_the_script_has_a_fingerprint():

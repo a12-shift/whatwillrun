@@ -8,7 +8,7 @@ compatibility: Needs uv, and internet access to download the tools.
 
 # Getting started
 
-`CHECK` stands for `uv run --quiet --locked --project "${CLAUDE_PLUGIN_ROOT}/skills/whatwillrun" --script "${CLAUDE_PLUGIN_ROOT}/skills/whatwillrun/scripts/check.py"`. Add `--lang fr` when the user writes in French, `--lang en` otherwise.
+`CHECK` stands for `uv run --quiet --frozen --project "${CLAUDE_PLUGIN_ROOT}/skills/whatwillrun" --script "${CLAUDE_PLUGIN_ROOT}/skills/whatwillrun/scripts/check.py"`. Add `--lang fr` when the user writes in French, `--lang en` otherwise.
 
 1. If `uv --version` does not answer, everything stops there: whatwillrun runs with [uv](https://docs.astral.sh/uv/getting-started/installation/). Give the command of that page for this system, say what it does, and wait for a yes before you run it.
 2. `CHECK setup`. The panel beside the conversation fills up while it works (`/route` brings it back). Nothing is installed at this step.
