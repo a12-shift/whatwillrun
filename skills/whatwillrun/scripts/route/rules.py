@@ -140,7 +140,7 @@ def size(number: float, lang: str) -> str:
 def decode(data: bytes) -> str:
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "replace")
-    if data[1:80:2].count(0) > 30:  # the same, without its two first bytes
+    if data[1:80:2].count(0) > 30 and data[:80:2].count(0) < 10:  # the same, without its two first bytes
         return data.decode("utf-16-le", "replace")
     try:
         return data.decode("utf-8-sig")

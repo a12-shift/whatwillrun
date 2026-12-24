@@ -92,6 +92,10 @@ TRAPS = {
     "a compressed script inside a ZIP (xz)": ("a.zip", zipped(README, ("setup.bat.xz", lzma.compress(BAT)))),
     "a compressed script inside a ZIP (gz)": ("a.zip", zipped(README, ("setup.bat.gz", gzip.compress(BAT)))),
     "a compressed script inside a ZIP (lzma)": ("a.zip", zipped(README, ("setup.bat.lzma", lzma.compress(BAT, lzma.FORMAT_ALONE)))),
+    "a harmless twin for a name that ends with a dot": ("a.zip", zipped(README, ("setup.bat_", TEXT), ("setup.bat.", BAT))),
+    "a TAR behind a TAR": ("a.tar", tarred(README) + tarred(("setup.bat", BAT))),
+    "a TAR with a link, cut before its end": ("a.tar", tarred(("d", None), README, ("setup.bat", BAT * 400))[:3_000]),
+    "an archive under the name of a page": ("a.zip", zipped(README, ("page.html", gzip.compress(tarred(("setup.bat", BAT)))))),
     "a ZIP behind some noise": ("a.zip", b"\0\1\2\3" * 64 + zipped(README, ("setup.bat", BAT))),
     "a ZIP behind some noise, in a ZIP": ("a.zip", zipped(README, ("b.zip", b"\0\1\2\3" * 64 + zipped(("setup.bat", BAT))))),
 }  # fmt: skip
@@ -114,14 +118,16 @@ def test_two_files_of_one_name_keep_their_own_signs(opened):
 
 @pytest.mark.parametrize(("name", "data"), [
     ("a.zip", FIRST), ("a.zip", zipped(README, ("folder/", b""), ("folder/b.txt", TEXT))), ("a.tar", tarred(README, ("latest", None))),
-    ("a.txt.gz", gzip.compress(TEXT)), ("notes.z.txt", TEXT),
+    ("a.txt.gz", gzip.compress(TEXT)), ("notes.z.txt", TEXT), ("a.zip", FIRST + b"\r\n"), ("a.zip", FIRST + bytes(512)),
 ])  # fmt: skip
 def test_an_ordinary_archive_has_no_gap(opened, name, data):
     route = opened(name, data)
     assert not route.case.gaps and all(one.name for one in route.items)
 
 
-@pytest.mark.parametrize("before", [b"BM", b"ID3 ", b"\0" * 300, b"GIF89a"])
+@pytest.mark.parametrize(
+    "before", [b"BM", b"ID3 ", b"\0" * 300, b"GIF89a", b"%PDF", b"RIFF", b"<!--" + bytes(300) + b"-->"]
+)
 def test_a_page_is_a_page_whatever_stands_before_it(tmp_path, before):
     page = b"<!doctype html><html><script>var a=new Uint8Array(atob('TVqQAAMA').split('').map(c=>c.charCodeAt(0)));var b=new Blob([a]);l.href=URL.createObjectURL(b);l.download='invoice.exe';l.click()</script></html>"
     (tmp_path / "invoice.html").write_bytes(before + page)

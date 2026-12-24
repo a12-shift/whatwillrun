@@ -11,6 +11,7 @@ import struct
 import time
 import zlib
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
@@ -94,9 +95,10 @@ def contents(seven: str, path: str, password: str = "") -> tuple[str, list[Liste
         told = dict(re.findall(r"(?m)^(\w[\w ]*) = (.*?)\r?$", block))
         size = told.get("Size", "")
         folder = told.get("Folder") == "+" or "D" in told.get("Attributes", "")[:1]
-        if told.get("Path") and (
-            not folder or size.strip("0")
-        ):  # a folder that holds bytes is a file that hides
+        hides = (
+            folder and form and form[1].strip() == "zip" and size.strip("0")
+        )  # a folder that holds bytes is a file
+        if told.get("Path") and (not folder or hides):
             found.append(
                 Listed(
                     told["Path"],
@@ -121,6 +123,9 @@ class Out:
     too_much: bool = False
     wrong_password: bool = False
     failed: frozenset[str] = frozenset()  # what it could not take out whole, by name
+    only_links: bool = (
+        False  # Windows refused to create the links of an archive made on Linux, and nothing else was lost
+    )
 
 
 def extract(seven: str, path: str, folder: Path, password: str = "", only: list[str] | None = None,
@@ -142,13 +147,29 @@ def extract(seven: str, path: str, folder: Path, password: str = "", only: list[
 
     done = run([*command, "--", path], 180, too_much=too_much)
     count = sum(one.is_file() for one in folder.rglob("*"))
-    failed = re.findall(r"(?m)^ERROR: [^:\r\n]+ : (.+?)\r?$", done.err.decode("utf-8", "replace"))
-    # Two ZIP files one behind the other: 7-Zip reads the first, and Windows shows the second. In a CAB, it is the signature.
-    told = done.out + done.err
-    tail = b"There are data after the end of archive" in told and b"Type = Cab" not in told
-    return Out(
-        count, done.code in (0, 1) and not tail, stopped, b"Wrong password" in done.err, frozenset(failed)
-    )
+    said = done.err.decode("utf-8", "replace")
+    failed = re.findall(r"(?m)^ERROR: [^:\r\n]+ : (.+?)\r?$", said)
+    errors = re.findall(r"(?m)^ERRORS?:.*$", said)
+    links = bool(errors) and all(_LINK.match(one) for one in errors)
+    size = re.search(rb"(?m)^Tail Size = (\d+)", done.out)
+    whole = done.code in (0, 1) and not (size and _behind(path, int(size[1])))
+    return Out(count, whole, stopped, b"Wrong password" in done.err, frozenset(failed), links)
+
+
+_LINK = re.compile(r"ERROR: (?:Cannot create (?:symbolic|hard) link|Dangerous link path was ignored)")
+_ARCHIVES = (b"PK\3\4", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\7", b"\x1f\x8b", b"MZ")
+
+
+def _behind(path: str, size: int) -> bool:
+    """Whether another archive stands behind the first one, which is all that 7-Zip reads. Windows shows the last one.
+
+    An honest file can have a line, some zeros or a signature there.
+    """
+    with suppress(OSError), open(path, "rb") as stream:
+        stream.seek(-min(size, _size(stream)), os.SEEK_END)
+        tail = stream.read(READ).lstrip(b"\0\r\n ")
+        return b"PK\5\6" in tail or tail.startswith(_ARCHIVES) or tail[257:262] == b"ustar"
+    return False
 
 
 def asar(data: bytes) -> Iterator[tuple[str, bytes]]:

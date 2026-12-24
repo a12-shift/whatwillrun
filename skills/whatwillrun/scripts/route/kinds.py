@@ -29,7 +29,7 @@ OPENS = {  # what 7-Zip can open to show what is inside
     "rpm", "apk", "jar", "extension", "vsix", "help", "archive",
 }  # fmt: skip
 # The ends of names that promise an archive. When nothing inside can be seen, that is not "a single file".
-ARCHIVES = {"zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lzma", "cab", "iso", "cpio", "lzh", "lha", "arj", "z", "wim"}  # fmt: skip
+ARCHIVES = {"zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lzma", "cab", "iso", "cpio", "lzh", "lha", "arj", "wim"}  # fmt: skip
 _STARTS: tuple[tuple[bytes, str], ...] = (
     (b"7z\xbc\xaf\x27\x1c", "7z"), (b"Rar!\x1a\x07", "rar"), (b"MSCF", "cab"), (b"\x1f\x8b", "gzip"),
     (b"BZh", "bzip2"), (b"\xfd7zXZ\0", "xz"), (b"\x28\xb5\x2f\xfd", "zstd"), (b"%PDF", "pdf"), (b"{\\rt", "rtf"),
@@ -42,6 +42,7 @@ _STARTS: tuple[tuple[bytes, str], ...] = (
     (b"SQLite format 3\0", "database"), (b"MEI\014\013\012\013\016", "pyinstaller"),
     (b"\xe4\x52\x5c\x7b\x8c\xd8\xa7\x4d", "onenote"),
 )  # fmt: skip
+_TAG = re.compile(rb"(?i)<(?:!doctype|html|head|body|script|meta|iframe|svg)\b")
 _MACS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce")
 
 
@@ -59,12 +60,8 @@ def kind(data: bytes, name: str = "") -> str:
     # Windows chooses what runs a script by the end of its name: "BM>nul" or a zero in a comment changes nothing.
     if ending in SCRIPTS and ending not in {"hta", "ts"}:
         return "script"
-    if ending in (
-        "html",
-        "htm",
-        "xhtml",
-        "hta",
-    ):  # a browser does the same: "BM" before the page makes no picture of it
+    # A browser does the same: "BM" before the page makes no picture of it. An archive under this name is still opened.
+    if ending in ("hta", "html", "htm", "xhtml") and (_TAG.search(data) or not _opens(data)):
         return "web_page"
     if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
         return "msi" if ending in ("msi", "msp", "mst") else "ole"
@@ -106,6 +103,12 @@ def kind(data: bytes, name: str = "") -> str:
     if head.startswith("#!"):
         return "script"
     return "text"
+
+
+def _opens(data: bytes) -> bool:
+    return data[257:262] == b"ustar" or any(
+        data.startswith(start) and name in OPENS for start, name in _STARTS
+    )
 
 
 def _nearly_text(data: bytes) -> bool:

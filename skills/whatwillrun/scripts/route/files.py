@@ -106,6 +106,7 @@ class FileRoute:
         self.blind: list[str] = []  # the documents that could not be read whole
         self.to_read: dict[str, list[str]] = {}  # what Claude has to read, and why
         self.room = unpack.MOST_BYTES  # how much may still be written on the disk
+        self.searching = float(unpack.PATIENCE)
         self.left: list[tuple[int, str]] = []  # what stayed closed in a file, said if nobody guarantees it
         self.marks: dict[str, list[str]] = {}  # the texts of each file that my list of traces recognised
         # Programs whose lock I opened, and what came out
@@ -857,6 +858,11 @@ class FileRoute:
         # 7-Zip writes setup.bat_ for "setup.bat.", and Windows gives setup.bat to the person.
         written = {re.sub(r"[ .]+(?=/|$)", lambda end: "_" * len(end[0]), one.name.replace("\\", "/")): one.name.replace("\\", "/")
                    for one in listed}  # fmt: skip
+        # "setup.bat_" beside "setup.bat.": nobody can tell which copy is which.
+        given = {one.name.replace("\\", "/") for one in listed}
+        twins = len(written) < len(given) or any(
+            name != real and name in given for name, real in written.items()
+        )
         for path in sorted(draft.rglob("*")):
             name = str(path.relative_to(draft)).replace("\\", "/")
             name = written.get(name, name)
@@ -876,16 +882,13 @@ class FileRoute:
                 form  # an installer keeps its program outside of its archive: nobody guarantees it for that
             )
         links = sum(one.link for one in listed)
-        refused = [one for one in out.failed if not _only_a_link(one, listed)]
         if out.wrong_password:
             self._closed(
                 item, step, say("this password is not the right one", "ce mot de passe n'est pas le bon")
             )
         elif out.too_much:
             self._closed(item, step, say("it becomes too big", "il devient trop gros"))
-        elif out.count < (len(only) if only else len(listed) - links) or not (
-            out.whole or (links and not refused)
-        ):
+        elif twins or out.count < (len(only) if only else len(listed) - links) or not (out.whole or (links and out.only_links)):  # fmt: skip
             self._closed(item, step)
         elif item.kind == "tar" and only is None and not links and unpack.only_files(Path(item.path)):
             item.notes["opened"] = "whole"  # a tar adds nothing to its files: they are read one by one
@@ -979,9 +982,12 @@ class FileRoute:
         7-Zip gets them all at once: programs made with Bun hold hundreds of small pieces, which need a
         dictionary of Bun and stay closed. They make one line, and not one alarm each.
         """
-        until = time.monotonic() + unpack.PATIENCE
-        places = list(unpack.frames(data, until))
-        if time.monotonic() >= until:
+        began = time.monotonic()
+        places = list(unpack.frames(data, began + self.searching))
+        self.searching -= (
+            time.monotonic() - began
+        )  # for the whole check: an archive can hold many such programs
+        if self.searching <= 0:
             self.left.append((item.number, self.case.say(
                 f"{item.name}: its data was made to be too long to search", f"{item.name} : ses données sont faites pour être trop longues à fouiller")))  # fmt: skip
         if not places:
@@ -2131,10 +2137,3 @@ def _squeezed(item: Item) -> bool:
 
 def _site(address: str) -> str:
     return re.sub(r"^https?://([^/]+).*$", r"\1", address)
-
-
-def _only_a_link(refused: str, listed: list[unpack.Listed]) -> bool:
-    """Windows often refuses to create the links of an archive made on Linux: no content is lost. A file behind one is."""
-    ends = [part.replace("\\", "/") for part in refused.split(" : ")]
-    names = [one.name.replace("\\", "/") for one in listed if one.link]
-    return any(end == name or end.endswith(f"/{name}") for end in ends for name in names)
