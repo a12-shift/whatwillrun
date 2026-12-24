@@ -14,7 +14,7 @@ An ordinary installer has no reason to do any of this.
 | `page_as_program` | runs a web page as a program with full rights (mshta) | hidden |
 | `fake_check` | ends with a message that imitates a human check, as fake captcha pages do | lure |
 | `steals_and_sends` | reads passwords, keys or wallets, and sends data out | theft |
-| `destroys_data` | erases a disk, the backups or a whole system folder | damage |
+| `destroys_data` | erases a disk, the backups, your documents or a whole system folder | damage |
 | `answer_as_code` | runs what a name server (DNS) or a finger server answers, a way in that nothing watches | hidden |
 | `picture_as_code` | runs code hidden in a picture | hidden |
 | `runs_in_memory` | loads a program from the internet directly into memory, so that no file can be examined | hidden |
@@ -33,6 +33,7 @@ Some honest installers do one of these. Few do two of different kinds.
 | `protection_off` | turns off a protection of the system | evasion |
 | `quarantine_removed` | removes the mark that makes macOS check a downloaded file | evasion |
 | `erases_traces` | erases traces (history, logs) | hidden |
+| `moves_data` | copies your documents elsewhere, then erases them from their place | damage |
 | `hidden_window` | runs in a hidden window | evasion |
 | `hidden_file` | runs a hidden file from a temporary folder | evasion |
 | `password_archive` | opens an archive whose password is written in the script, which blinds the antivirus | hidden |

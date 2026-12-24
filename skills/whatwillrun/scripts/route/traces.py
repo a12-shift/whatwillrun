@@ -35,9 +35,13 @@ TRACES: dict[str, dict[str, str]] = {
     "secrets": {
         "Chrome, Edge, Brave": r"\\user data\\(default|local state|profile)|\\login data\b|\blogin data for account\b"
         # The first sentence is in every program built on Chromium, which counts its own passwords.
-        r"|from logins\b(?! where blacklisted_by_user = 0)|encrypted_value from cookies|os_crypt.{0,20}encrypted_key|app_bound_encrypted_key",
+        r"|from logins\b(?! where blacklisted_by_user = 0)|encrypted_value from cookies|os_crypt.{0,20}encrypted_key|app_bound_encrypted_key"
+        # The same path in pieces: os.path.join(base, "User Data", "Default", "Login Data").
+        r"|[\"']user data[\"']\s*[,/]\s*[\"'](default|local state|profile)"
+        r"|[\"']default[\"']\s*[,/]\s*[\"'](network[\"']\s*[,/]\s*[\"'])?(login data|cookies|web data)[\"']|join\(.{0,200}[\"']login data[\"']",
         "Firefox": r"\bkey4\.db\b|\blogins\.json\b|\bmoz_cookies\b|\bcookies\.sqlite\b",
-        "Discord": r"dqw4w9wgxcq|discord(canary|ptb)?\\local storage\\leveldb|[\\/]discord[\\/].{0,40}leveldb",
+        "Discord": r"dqw4w9wgxcq|discord(canary|ptb)?\\local storage\\leveldb|[\\/]discord[\\/].{0,40}leveldb"
+        r"|[\"']discord(canary|ptb)?[\"']\s*,\s*[\"']local storage[\"']",
         "Steam": r"\bssfn\d*|\\config\\loginusers\.vdf|\\steam\\config\\config\.vdf",
         "Telegram": r"telegram desktop\\tdata|\btdata\\d877f783d5d3ef8c",
         "Roblox": r"\.roblosecurity",

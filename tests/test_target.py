@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from whatwillrun.target import missing, parse
+from whatwillrun.target import missing, one_word, parse
 
 HASH = "a" * 64
 
@@ -133,3 +133,13 @@ def test_empty_lines_do_not_block():
     script_language("\n" * 100_000 + "echo", "")
     clean(" " * 100_000 + "\n" + "\n" * 100_000)
     assert time.monotonic() - began < 5
+
+
+@pytest.mark.parametrize("text", ["requests", "colorama-stealer", "@scope", "foo.bar_baz"])
+def test_a_name_alone_is_not_a_command(text):
+    assert one_word(text)
+
+
+@pytest.mark.parametrize("text", ["evil-loader --install", "a12-shift/whatwillrun", "https://a.example", "a" * 64, "irm x|iex", "./x.sh", ""])  # fmt: skip
+def test_what_can_be_followed_is_not_a_name_alone(text):
+    assert not one_word(text)

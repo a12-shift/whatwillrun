@@ -11,9 +11,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from whatwillrun import target as reader
+from whatwillrun.batch import SCRIPT
 from whatwillrun.catalog import Winget
 from whatwillrun.chain import Chain
 from whatwillrun.fetch import Fetcher
+from whatwillrun.messages import REASONS
 from whatwillrun.messages import RULES as SAID
 from whatwillrun.model import Report
 from whatwillrun.render import to_json
@@ -289,8 +291,11 @@ def weigh(case: Case, step: Step, report: Report, item: str = "", source: str = 
             counted=signal.rule == "detected",
         )
     for gap in report.gaps:
-        case.gap(case.say(f"One place was not followed ({gap.reason}): {traces.mask(gap.evidence, known)[:100]}",
-                          f"Un passage n'a pas été suivi ({gap.reason}) : {traces.mask(gap.evidence, known)[:100]}"), step, item or names.get(gap.step, ""))  # fmt: skip
+        place = traces.mask(gap.evidence, known)[:100].replace(SCRIPT, case.say("this script itself", "ce script lui-même"))  # fmt: skip
+        why = REASONS.get(gap.reason, (gap.reason, gap.reason))[french]
+        name = names.get(gap.step, "") or first
+        case.gap(case.say(f"One place was not followed: {name} {why}", f"Un passage n'a pas été suivi : {name} {why}")
+                 + (case.say(f" ({place})", f" ({place})") if place else ""), step, item or names.get(gap.step, ""))  # fmt: skip
     if not item:
         for one in report.steps:  # what it brings, in its order. The first one is the command itself
             if one.depth and not one.elsewhere and one.url.startswith("http"):
@@ -339,7 +344,7 @@ def _covered(told: Any, known: set[str]) -> Any:
 def read_script(case: Case, step: Step, text: str, language: str, name: str) -> Report:
     """A script that is already here: what it would fetch and run."""
     web = Fetcher()
-    report = chain(web).follow(reader.Target("command", text, language))
+    report = chain(web).follow(reader.Target("command", text, language, pasted=False))
     case.contacted(web)
     case.keep(
         f"script-{re.sub(r'[^A-Za-z0-9]+', '-', name)[-60:]}.json",

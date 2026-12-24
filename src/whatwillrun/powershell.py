@@ -1756,7 +1756,7 @@ class Reader:
         if tricky and (key in _KNOWN_COMMANDS or base_name(key) in ("powershell", "cmd", "mshta")):
             self.world.act("disguised_command", line, name)
         handler = getattr(self, "c_" + key.replace("-", "_"), None) if "-" in key else None
-        harm = damage.check(key, [option or _val(value).text for option, value in args])
+        harm = damage.harm(self.world, key, [option or _val(value).text for option, value in args])
         if harm:
             self.world.act(harm[0], line, harm[1])
         if handler:

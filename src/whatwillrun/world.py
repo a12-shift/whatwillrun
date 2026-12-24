@@ -169,6 +169,7 @@ class World:
 
     given: dict[str, str] = field(default_factory=dict)  # variables that the programs it starts receive
     script: str = ""  # where the script being read is, when it comes from a copied repository
+    copied: set[str] = field(default_factory=set)  # what was copied elsewhere before (damage.py)
 
     def inside(self, repository: str, path: str) -> None:
         """The script being read is a file of a copied repository, next to all the others."""

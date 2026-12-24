@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import struct
+import time
 import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -91,8 +92,11 @@ def contents(seven: str, path: str, password: str = "") -> tuple[str, list[Liste
     found = []
     for block in rows.split("\n\n"):
         told = dict(re.findall(r"(?m)^(\w[\w ]*) = (.*?)\r?$", block))
-        if told.get("Path") and told.get("Folder") != "+" and "D" not in told.get("Attributes", "")[:1]:
-            size = told.get("Size", "")
+        size = told.get("Size", "")
+        folder = told.get("Folder") == "+" or "D" in told.get("Attributes", "")[:1]
+        if told.get("Path") and (
+            not folder or size.strip("0")
+        ):  # a folder that holds bytes is a file that hides
             found.append(
                 Listed(
                     told["Path"],
@@ -139,7 +143,12 @@ def extract(seven: str, path: str, folder: Path, password: str = "", only: list[
     done = run([*command, "--", path], 180, too_much=too_much)
     count = sum(one.is_file() for one in folder.rglob("*"))
     failed = re.findall(r"(?m)^ERROR: [^:\r\n]+ : (.+?)\r?$", done.err.decode("utf-8", "replace"))
-    return Out(count, done.code in (0, 1), stopped, b"Wrong password" in done.err, frozenset(failed))
+    # Two ZIP files one behind the other: 7-Zip reads the first, and Windows shows the second. In a CAB, it is the signature.
+    told = done.out + done.err
+    tail = b"There are data after the end of archive" in told and b"Type = Cab" not in told
+    return Out(
+        count, done.code in (0, 1) and not tail, stopped, b"Wrong password" in done.err, frozenset(failed)
+    )
 
 
 def asar(data: bytes) -> Iterator[tuple[str, bytes]]:
@@ -167,18 +176,24 @@ _FRAME = b"\x28\xb5\x2f\xfd"
 SMALLEST = 4_096  # a shorter one is more often a constant of the code than a file
 
 
-def frames(data: bytes) -> Iterator[tuple[int, int]]:
+PATIENCE = 20  # seconds to look for them in one program
+
+
+def frames(data: bytes, until: float = float("inf")) -> Iterator[tuple[int, int]]:
     """Where the zstd archives start and end inside a program: installers written in Rust keep their files so.
 
     The four bytes of the start are also found in the code of every program that reads zstd. So each one is
     followed, block after block, down to its last block. Nothing is decompressed here.
     """
     at = data.find(_FRAME)
-    while at >= 0:
+    while at >= 0 and time.monotonic() < until:
         end = _end_of_frame(data, at)
         if end - at >= SMALLEST:
             yield at, end
         at = data.find(_FRAME, max(end, at + 4))
+
+
+_OTHER = re.compile(rb"[^\0]")
 
 
 def _end_of_frame(data: bytes, at: int) -> int:
@@ -193,6 +208,12 @@ def _end_of_frame(data: bytes, at: int) -> int:
         last, form, size = block & 1, block >> 1 & 3, block >> 3
         if form == 3 or size > 131_072:
             return 0
+        if not block:  # thousands of marks can lead to the same millions of zeros
+            other = _OTHER.search(data, here)
+            if not other:
+                return 0
+            here += (other.start() - here) // 3 * 3
+            continue
         here += 3 + (1 if form == 1 else size)
         if last:
             here += 4 * checksum

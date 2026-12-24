@@ -40,8 +40,12 @@ RULES = {
         "ajoute une source de logiciels : le système fera désormais confiance à ce qu'elle publie",
     ),
     "destroys_data": (
-        "erases a disk, the backups or a whole system folder",
-        "efface un disque, les sauvegardes ou un dossier système entier",
+        "erases a disk, the backups, your documents or a whole system folder",
+        "efface un disque, les sauvegardes, vos documents ou un dossier système entier",
+    ),
+    "moves_data": (
+        "copies your documents elsewhere, then erases them from their place",
+        "copie vos documents ailleurs, puis les efface de leur place",
     ),
     "writes_disk": (
         "writes over a whole disk: check twice which one",
@@ -492,6 +496,12 @@ TEXTS = {
         "Il n'y a pas de fichier {name}. Rien n'a été vérifié : regardez le chemin.",
     ),
     "cannot_read": ("Cannot read {name}.", "Impossible de lire {name}."),
+    "one_word": (
+        "I do not know what {name} is. Give a path, an address, a whole command or owner/repo. "
+        "The plugin also takes npm:{name} and pypi:{name}.",
+        "Je ne sais pas ce qu'est {name}. Donnez un chemin, une adresse, une commande entière ou auteur/dépôt. "
+        "Le plugin accepte aussi npm:{name} et pypi:{name}.",
+    ),
 }
 
 INFECTED = (

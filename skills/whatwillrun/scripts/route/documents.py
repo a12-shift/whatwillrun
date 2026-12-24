@@ -43,7 +43,9 @@ def look_document(case: Case, step: Step, item: Item) -> tuple[str, list[str]]:
         return _onenote(case, step, item, data)
     if item.kind == "mail":
         return _mail(case, step, item, data)
-    return _page(case, step, item, decode(data))
+    return _page(
+        case, step, item, decode(data.lstrip(b"\0")).replace("\0", "")
+    )  # a browser does not see them either
 
 
 _NAMES_OF_XML = re.compile(
@@ -163,6 +165,7 @@ def _office(case: Case, step: Step, item: Item, data: bytes) -> tuple[str, list[
         if template:
             case.find(SERIOUS, "remote", say(f"It loads something from {template[:90]} when it opens",
                       f"Il charge quelque chose depuis {template[:90]} à l'ouverture"), step, item.name)  # fmt: skip
+            links += re.findall(r"(?i)https?:.+", template)
     if not zipped:  # a zipped one keeps its links in a list, read above
         links += written(_plain_rtf(data) if item.kind == "rtf" else data)
     return ", ".join(told), links
@@ -197,6 +200,7 @@ def _relations(case: Case, step: Step, item: Item, data: bytes) -> list[str]:
         ) and re.match(r"(?i)(mhtml:)?https?:|\\\\|//|file:", target):
             case.find(SERIOUS, "remote", case.say(f"It loads something from {target[:90]} when it opens",
                       f"Il charge quelque chose depuis {target[:90]} à l'ouverture"), step, item.name)  # fmt: skip
+            links += re.findall(r"(?i)https?:.+", target)
         elif target.lower().startswith("http"):
             links.append(target)
     return links

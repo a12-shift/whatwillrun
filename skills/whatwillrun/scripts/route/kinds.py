@@ -28,6 +28,8 @@ OPENS = {  # what 7-Zip can open to show what is inside
     "zip", "7z", "rar", "cab", "gzip", "bzip2", "xz", "zstd", "tar", "iso", "disk", "installer", "msi", "dmg", "deb",
     "rpm", "apk", "jar", "extension", "vsix", "help", "archive",
 }  # fmt: skip
+# The ends of names that promise an archive. When nothing inside can be seen, that is not "a single file".
+ARCHIVES = {"zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lzma", "cab", "iso", "cpio", "lzh", "lha", "arj", "z", "wim"}  # fmt: skip
 _STARTS: tuple[tuple[bytes, str], ...] = (
     (b"7z\xbc\xaf\x27\x1c", "7z"), (b"Rar!\x1a\x07", "rar"), (b"MSCF", "cab"), (b"\x1f\x8b", "gzip"),
     (b"BZh", "bzip2"), (b"\xfd7zXZ\0", "xz"), (b"\x28\xb5\x2f\xfd", "zstd"), (b"%PDF", "pdf"), (b"{\\rt", "rtf"),
@@ -57,6 +59,13 @@ def kind(data: bytes, name: str = "") -> str:
     # Windows chooses what runs a script by the end of its name: "BM>nul" or a zero in a comment changes nothing.
     if ending in SCRIPTS and ending not in {"hta", "ts"}:
         return "script"
+    if ending in (
+        "html",
+        "htm",
+        "xhtml",
+        "hta",
+    ):  # a browser does the same: "BM" before the page makes no picture of it
+        return "web_page"
     if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
         return "msi" if ending in ("msi", "msp", "mst") else "ole"
     for start, name_of_kind in _STARTS:

@@ -758,6 +758,7 @@ class FileRoute:
         return (
             item.kind in kinds.OPENS
             or item.kind in ("ooxml", "mail")
+            or (item.kind in ("unknown", "text") and kinds.extension(item.name) in kinds.ARCHIVES)
             or name.endswith(".asar")
             or (item.kind in ("linux_program", "mac_program") and _squeezed(item))
             or (
@@ -819,7 +820,7 @@ class FileRoute:
         early = self.ahead.pop(item.number, None)
         form, listed, out = early.result() if early else self._take_out(item, seven)
         if form in PROGRAMS:  # the sections of a program are not files
-            if item.kind in kinds.OPENS:
+            if item.kind in kinds.OPENS or kinds.extension(item.name) in kinds.ARCHIVES:
                 self._closed(item, step)
             return carried
         only = None
@@ -844,12 +845,29 @@ class FileRoute:
             shutil.rmtree(draft, ignore_errors=True)
             out = None
         out = out or unpack.extract(seven, item.path, draft, self.password, only, self.room)
-        alone = out.count == 1 and item.kind in ("gzip", "bzip2", "xz", "zstd", "archive")
+        single = kinds.extension(item.name) == "lzma" or item.kind in (
+            "gzip",
+            "bzip2",
+            "xz",
+            "zstd",
+            "archive",
+        )
+        alone = out.count == 1 and single
         taken = []
+        # 7-Zip writes setup.bat_ for "setup.bat.", and Windows gives setup.bat to the person.
+        written = {re.sub(r"[ .]+(?=/|$)", lambda end: "_" * len(end[0]), one.name.replace("\\", "/")): one.name.replace("\\", "/")
+                   for one in listed}  # fmt: skip
         for path in sorted(draft.rglob("*")):
             name = str(path.relative_to(draft)).replace("\\", "/")
+            name = written.get(name, name)
+            if (
+                alone and item.number != 1 and name == Path(item.path).stem
+            ):  # named after my copy, whose name says nothing
+                name = Path(item.name.replace("\\", "/")).name
             ending = kinds.extension(name)
-            if alone and ending == kinds.extension(item.name):  # setup.bat.xz holds setup.bat
+            if (
+                alone and ending in kinds.ARCHIVES and ending == kinds.extension(item.name)
+            ):  # setup.bat.xz holds setup.bat
                 name = name.rpartition(".")[0] + (".tar" if ending in ("tgz", "txz", "tbz2") else "")
             taken.append((path, name))
         self.room -= self._adopt(item, taken)
@@ -858,13 +876,16 @@ class FileRoute:
                 form  # an installer keeps its program outside of its archive: nobody guarantees it for that
             )
         links = sum(one.link for one in listed)
+        refused = [one for one in out.failed if not _only_a_link(one, listed)]
         if out.wrong_password:
             self._closed(
                 item, step, say("this password is not the right one", "ce mot de passe n'est pas le bon")
             )
         elif out.too_much:
             self._closed(item, step, say("it becomes too big", "il devient trop gros"))
-        elif out.count < (len(only) if only else len(listed) - links) or not (out.whole or links):
+        elif out.count < (len(only) if only else len(listed) - links) or not (
+            out.whole or (links and not refused)
+        ):
             self._closed(item, step)
         elif item.kind == "tar" and only is None and not links and unpack.only_files(Path(item.path)):
             item.notes["opened"] = "whole"  # a tar adds nothing to its files: they are read one by one
@@ -958,7 +979,11 @@ class FileRoute:
         7-Zip gets them all at once: programs made with Bun hold hundreds of small pieces, which need a
         dictionary of Bun and stay closed. They make one line, and not one alarm each.
         """
-        places = list(unpack.frames(data))
+        until = time.monotonic() + unpack.PATIENCE
+        places = list(unpack.frames(data, until))
+        if time.monotonic() >= until:
+            self.left.append((item.number, self.case.say(
+                f"{item.name}: its data was made to be too long to search", f"{item.name} : ses données sont faites pour être trop longues à fouiller")))  # fmt: skip
         if not places:
             return 0
         opened, out = 0, None
@@ -1743,7 +1768,7 @@ class FileRoute:
                 lines.append((f"{Path(item.name).name} : " if len(self.items) > 1 else "") + told)
         say, found = self.case.say, " · ".join(lines)
         if starts:
-            step.result = say(f"yes: {found}", f"oui : {found}")
+            step.result = say(f"yes: {found}", f"oui : {found}") if found else say("yes, it loads something from elsewhere when it opens", "oui, il charge quelque chose d'ailleurs à l'ouverture")  # fmt: skip
         else:  # the answer first, then what it holds
             step.result = say("no, nothing starts by itself", "non, rien ne se lance tout seul") + (say(f". It holds: {found}", f". Il contient : {found}") if found else "")  # fmt: skip
         if not lines:
@@ -2091,3 +2116,10 @@ def _squeezed(item: Item) -> bool:
 
 def _site(address: str) -> str:
     return re.sub(r"^https?://([^/]+).*$", r"\1", address)
+
+
+def _only_a_link(refused: str, listed: list[unpack.Listed]) -> bool:
+    """Windows often refuses to create the links of an archive made on Linux: no content is lost. A file behind one is."""
+    ends = [part.replace("\\", "/") for part in refused.split(" : ")]
+    names = [one.name.replace("\\", "/") for one in listed if one.link]
+    return any(end == name or end.endswith(f"/{name}") for end in ends for name in names)

@@ -905,9 +905,13 @@ class ProjectRoute(FileRoute):
         """Why GitHub does not answer, or nothing when it does."""
         problem = self.github._json(f"/repos/{self.repository}")[1]
         if problem == "limited":
-            return self.case.say("its limit of questions is reached: set GITHUB_TOKEN, or try again in an hour",
-                                 "sa limite de questions est atteinte : définissez GITHUB_TOKEN, ou réessayez dans une heure")  # fmt: skip
-        return "" if problem in ("", "http_404") else self.case.say("no answer", "pas de réponse")
+            return self.case.say("the limit of questions of GitHub is reached: set GITHUB_TOKEN, or try again in an hour",
+                                 "la limite de questions de GitHub est atteinte : définissez GITHUB_TOKEN, ou réessayez dans une heure")  # fmt: skip
+        return (
+            ""
+            if problem in ("", "http_404")
+            else self.case.say("GitHub does not answer", "GitHub ne répond pas")
+        )
 
     def _readme(self, step: Step) -> None:
         report = chain(self.web).follow(reader.parse(self.repository))

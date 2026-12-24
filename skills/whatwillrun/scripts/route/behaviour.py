@@ -242,9 +242,13 @@ def _arguments(case: Case, rows: list[Finding]) -> list[dict[str, str]]:
 
 
 def _against(case: Case) -> list[dict[str, str]]:
-    found = []
+    found, shown = [], {harm(one) for one in signs(case)}
     for id in _SPEAKS_FOR:
         step = case.step(id)
+        if shown & set(
+            _READ.get(id, ())
+        ):  # it looked for this harm and missed it: its "no" speaks for nobody
+            continue
         if step and step.state == DONE and case.color(step) == GOOD and step.result:
             found.append({"text": step.result, "ask": step.title, "by": step.by})
     return found[:5]

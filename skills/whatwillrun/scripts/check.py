@@ -20,7 +20,7 @@ check.py ask ID "question"                          add a step that Claude does 
 check.py did ID "result" [--weight W --family F]    write what this step found
 check.py did ID "result" --weight good              it speaks for the thing: shown in green, changes no answer
 check.py did ID "result" --nature NATURE            it is risky by nature: licence, accounts, connection, driver, identity, game
-check.py did ID "result" --weight W --type KIND     the harm that it shows: steals, phishes, controls, destroys, spies, mines, brings, tricks, hides
+check.py did ID "result" --weight W --type KIND     the harm that it shows: steals, phishes, controls, destroys, spies, mines, brings, tricks, hides, disarms, stays
 check.py happens "sentence" "how I know it" ...     what will happen to the person who runs it, two words by two
 check.py reverse FILE "word" ...                    the code of the program that uses this text or this function of Windows
 check.py explain N "why it is normal here"          after reading the place of the finding number N
@@ -169,6 +169,10 @@ def _run(options: argparse.Namespace) -> int:
     given = " ".join(options.words) or sys.stdin.read()
     if reader.missing(given):
         print(f"There is no file {given.strip()}. Nothing was checked: look at the path.", file=sys.stderr)
+        return 3
+    if reader.one_word(given):
+        name = given.strip()
+        print(f"I do not know what {name} is: npm:{name}, pypi:{name}, owner/repo, a path or an address? Nothing was checked.", file=sys.stderr)  # fmt: skip
         return 3
     target = commands.recognise(given)
     if not target.value:

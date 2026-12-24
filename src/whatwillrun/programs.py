@@ -962,7 +962,7 @@ def run_program(
 ) -> Val | None:
     """Record what this program does. None means that the program is not known here."""
     short = base_name(name)
-    harm = damage.check(short, [arg.text for arg in args])
+    harm = damage.harm(world, short, [arg.text for arg in args])
     if harm:
         world.act(harm[0], line, harm[1])
     if short in _WRAPPERS:

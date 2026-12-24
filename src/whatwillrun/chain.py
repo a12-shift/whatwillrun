@@ -67,6 +67,7 @@ class Chain:
     def follow(self, target: Target) -> Report:
         self.report = Report(target.value)
         self.deadline = time.monotonic() + MAX_SECONDS
+        self.pasted = target.pasted
         {
             "command": self._command,
             "url": self._url,
@@ -286,12 +287,13 @@ class Chain:
             if event.url and event.kind in ("download", "upload") and event.url not in step.contacts:
                 step.contacts.append(event.url)
         self._excluded(world, step, excluded)
+        brings = any(event.url for event in world.events)
         installs = [e for e in world.events if _installs(e)]
         ran = {e.url for e in world.events if e.kind == "execute" and e.url and "elsewhere" not in e.flags}
         for event in world.events:
             with self._careful(step):
                 if event.kind == "execute":
-                    self._execute(event, step, language, opened)
+                    self._execute(event, step, language, opened, brings)
                 elif event.kind == "package" and "elsewhere" not in event.flags:
                     self._package(event, step)
         for event in world.events:
@@ -349,12 +351,13 @@ class Chain:
             if any(folder and path.startswith(folder.rstrip("/*")) for folder in folders):
                 self._signal("runs_from_excluded_folder", step, event.line, event.path)
 
-    def _execute(self, event: Event, step: Step, language: str, opened: bool) -> None:
+    def _execute(self, event: Event, step: Step, language: str, opened: bool, brings: bool) -> None:
         away = "elsewhere" in event.flags
         started = event.url or event.path or event.text or event.detail
         if "hidden" in event.flags:
             self._signal("hidden_window", step, event.line, started, away)
-            if step.kind == "command" and "silent" not in event.flags:
+            # Many honest scripts start a program of the computer in a hidden window. A line to paste has no reason to.
+            if step.kind == "command" and "silent" not in event.flags and (self.pasted or brings):
                 self._signal("hides_itself", step, event.line, started, away)
         if "admin" in event.flags:
             self._signal("asks_admin", step, event.line, started, away)

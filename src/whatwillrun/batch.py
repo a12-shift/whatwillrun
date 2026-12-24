@@ -14,7 +14,7 @@ MAX_STEPS = 20_000
 MAX_JUMPS = 200
 _ESCAPED = 0xE100  # an escaped character is moved here, so that nothing takes it for a sign
 _UNESCAPE = {_ESCAPED + code: chr(code) for code in range(128)}
-_SCRIPT = "C:\\Users\\user\\Downloads\\script.bat"
+SCRIPT = "C:\\Users\\user\\Downloads\\script.bat"
 
 
 def _plain(text: str) -> str:
@@ -486,7 +486,7 @@ class Reader:
                 else known("")
             )
         if digit == "0":
-            script = self.world.script.replace("/", "\\") or _SCRIPT
+            script = self.world.script.replace("/", "\\") or SCRIPT
             folder, _, name = script.rpartition("\\")
             if "p" in letters:
                 return known(folder + "\\" + (name if "n" in letters else ""))
@@ -598,7 +598,7 @@ class Reader:
         if handler and not re.match(r"[\\.:](?!\s|$)\w", rest.text):
             return handler(rest, line) or known("")
         if name in _QUIET and head:
-            harm = damage.check(name, [word.text for word in self.words(rest)])
+            harm = damage.harm(self.world, name, [word.text for word in self.words(rest)])
             if harm:
                 self.world.act(harm[0], line, harm[1])
             return known("")

@@ -18,7 +18,7 @@ from .messages import INFECTED, LANGUAGES, TEXTS, Speaker
 from .model import CHECK, NOTHING, STOP, Report
 from .render import to_json, to_text
 from .reputation import MalwareBazaar, VirusTotal, Web
-from .target import Target, missing, parse
+from .target import Target, missing, one_word, parse
 
 EXIT_CODES = {NOTHING: 0, CHECK: 1, STOP: 2}
 FAILED = 3
@@ -96,6 +96,9 @@ def main(arguments: list[str] | None = None, web: Web | None = None) -> int:
         return FAILED
     if not options.shell and missing(text):
         print(speaker.say(TEXTS, "missing", name=text.strip()), file=sys.stderr)
+        return FAILED
+    if not options.shell and one_word(text):
+        print(speaker.say(TEXTS, "one_word", name=text.strip()), file=sys.stderr)
         return FAILED
     target = parse(text, options.shell or "")
     if not options.offline and target.kind != "hash":

@@ -41,6 +41,7 @@ RULES: dict[str, Rule] = {
     "protection_off": Rule(SERIOUS, "evasion"),
     "quarantine_removed": Rule(SERIOUS, "evasion"),
     "erases_traces": Rule(SERIOUS, "hidden"),
+    "moves_data": Rule(SERIOUS, "damage"),
     "hidden_window": Rule(SERIOUS, "evasion"),
     "hidden_file": Rule(SERIOUS, "evasion"),
     "password_archive": Rule(SERIOUS, "hidden"),

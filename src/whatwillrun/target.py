@@ -15,6 +15,9 @@ class Target:
     value: str
     language: str = ""
     notes: list[Note] = field(default_factory=list)
+    pasted: bool = (
+        True  # typed by the person. A script received as a file is read in the same way, and may be long
+    )
 
 
 _GITHUB = re.compile(
@@ -137,6 +140,11 @@ def missing(text: str) -> bool:
         return True
     run = re.search(r"\s([-/]\w|https?:)", bare) or re.search(rf"(?i)\.({_PROGRAMS})$", first)
     return not run and not re.match(r"/(usr|s?bin|opt)/", bare) and bool(re.search(r"\.\w{1,8}$", bare))
+
+
+def one_word(text: str) -> bool:
+    """A name alone, such as "requests": as a command it does nothing that I can see, and it may name a package."""
+    return parse(text).kind == "command" and bool(re.fullmatch(r"[\w@][\w.@+-]*", text.strip()))
 
 
 def elsewhere(text: str) -> bool:
