@@ -1602,7 +1602,9 @@ class Reader:
             text = bytes.fromhex(re.sub(r"\s|\\x", "", pipe.text)).decode("utf-8", "replace")
         except ValueError:
             return _UNKNOWN
-        self.world.decoded.add(text.strip())  # an identifier can be turned into another one: it is code if it runs
+        self.world.decoded.add(
+            text.strip()
+        )  # an identifier can be turned into another one: it is code if it runs
         return known(text)
 
     def c_osascript(self, args: list[Val], pipe: Val | None, line: int) -> Val:

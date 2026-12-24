@@ -579,7 +579,8 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     # Whoever answers last changes nothing.
     serious: dict[str, Finding] = {}
     rows = [found for found in case.findings if found.weight == SERIOUS and nature.stands(case, found)]
-    beside = _together(case)
+    places = _Places(case)
+    beside = places.beside
     for found in sorted(rows, key=lambda one: one.family == "yara" and not _backed(one, rows, beside)):
         family = "reputation" if found.family == "antivirus" else found.family
         best = serious.setdefault(family, found)
@@ -599,6 +600,9 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     # The word "miner" is also in the tools that look for miners: in a list, far from any other sign, it only says where to read.
     solid = [found for found in shown if not found.talk and (found.family != "mines" or found.acts or not _is_a_list(found.item) or any(
         one.family not in ("mines", *aside) and not one.counted and (beside(found.item, one.item) or one.acts or not _is_a_list(one.item)) for one in rows))]  # fmt: skip
+    # What a number of engines can add to: each sign that something else shows, and not only the best of its family.
+    signs = [found for found in rows if found.family not in (*aside, *apart, "reputation", "antivirus")
+             and not (found.counted or found.nature or found.talk)]  # fmt: skip
     together = (
         (len(solid) >= 2 and not alone)
         or (
@@ -606,7 +610,9 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
             and not alone
             and any(found.nature or family == nature.ONLY_WORDS for family, found in acts.items())
         )
-        or ("reputation" in own and own["reputation"].counted and any(not found.talk for found in malware))
+        or any(
+            places.covers(opinion.item, found.item) for opinion in rows if opinion.counted for found in signs
+        )
         or any(
             _agree(one, two)
             for one in solid
@@ -654,44 +660,63 @@ LIBRARY = (".dll", ".sys", ".node", ".pyd")
 FEW = 20  # programs and scripts. A trap is sent in a few files, an application holds hundreds that have nothing in common
 
 
-def _together(case: Case) -> Callable[[str, str], bool]:
-    """Whether two files go together: the same one, one inside the other, or two files put side by side among few programs."""
-    above = {one["number"]: one.get("parent", 0) for one in case.items}
-    numbers: dict[str, set[int]] = {}
-    level: dict[int, int] = {}
-    crowd: dict[
-        int, int
-    ] = {}  # how many programs and scripts each place holds. Libraries do not hide what is beside them
-    for one in case.items:
-        number, place = one["number"], one.get("parent", 0)
-        numbers.setdefault(one["name"], set()).add(number)
-        # A copy that was unlocked stands where the locked program is.
-        level[number] = place = above.get(place, 0) if (one.get("notes") or {}).get("unlocked") else place
-        if one.get("kind") in unpack.RUNNABLE and not one["name"].lower().endswith(LIBRARY):
-            crowd[place] = crowd.get(place, 0) + 1
-    small = sum(one.get("kind") in unpack.RUNNABLE for one in case.items) <= FEW
+class _Places:
+    """Which files go together: the same one, one inside the other, or two files put side by side among few programs."""
 
-    @cache
-    def line(name: str) -> set[int]:
+    def __init__(self, case: Case):
+        self.above = {one["number"]: one.get("parent", 0) for one in case.items}
+        self.numbers: dict[str, set[int]] = {}
+        self.level: dict[int, int] = {}
+        self.crowd: dict[int, int] = {}  # programs and scripts that each place holds. Libraries hide nobody
+        self.boxes: set[str] = set()  # the archives and the folders, whose files are not started together
+        self.held: dict[int, int] = {}  # programs and scripts below each place, whatever the level
+        for one in case.items:
+            number, place = one["number"], one.get("parent", 0)
+            self.numbers.setdefault(one["name"], set()).add(number)
+            # A copy that was unlocked stands where the locked program is.
+            unlocked = (one.get("notes") or {}).get("unlocked")
+            self.level[number] = place = self.above.get(place, 0) if unlocked else place
+            if one.get("kind") in unpack.RUNNABLE and not one["name"].lower().endswith(LIBRARY):
+                self.crowd[place] = self.crowd.get(place, 0) + 1
+                for _ in range(unpack.DEEPEST + 1):
+                    self.held[place] = self.held.get(place, 0) + 1
+                    place = self.above.get(place, 0)
+            if one.get("kind") in _BOXES:
+                self.boxes.add(one["name"])
+        self.small = sum(one.get("kind") in unpack.RUNNABLE for one in case.items) <= FEW
+        self.main = next((one["name"] for one in case.items), "")
+        self._line = cache(self._ancestors)
+
+    def _ancestors(self, name: str) -> frozenset[int]:
         met: set[int] = set()
-        for number in numbers[name]:
+        for number in self.numbers[name]:
             while number and number not in met:
                 met.add(number)
-                number = above.get(number, 0)
-        return met
+                number = self.above.get(number, 0)
+        return frozenset(met)
 
-    @cache
-    def places(name: str) -> set[int]:
-        return {level[number] for number in numbers[name]} - {0}
-
-    def beside(one: str, two: str) -> bool:
-        if small or one == two or one not in numbers or two not in numbers:  # no name: the whole thing
+    def beside(self, one: str, two: str) -> bool:
+        numbers = self.numbers
+        if self.small or one == two or one not in numbers or two not in numbers:  # no name: the whole thing
             return True
-        if line(one) & numbers[two] or line(two) & numbers[one]:
+        if self._line(one) & numbers[two] or self._line(two) & numbers[one]:
             return True
-        return any(crowd.get(place, 0) <= FEW for place in places(one) & places(two))
+        both = {self.level[number] for number in numbers[one]} & {
+            self.level[number] for number in numbers[two]
+        }
+        return any(self.crowd.get(place, 0) <= FEW for place in both - {0})
 
-    return beside
+    def covers(self, opinion: str, sign: str) -> bool:
+        """Whether engines that distrust one thing speak of the file where something was read. Three engines against an
+        archive of three hundred files accuse none of them. A program is another matter: it starts what it carries."""
+        opinion = opinion if opinion in self.numbers else self.main
+        if self.small or opinion not in self.boxes or sign in ("", opinion) or sign not in self.numbers:
+            return self.beside(opinion, sign)
+        few = any(self.held.get(number, 0) <= FEW for number in self.numbers[opinion])
+        return few and self.beside(opinion, sign)
+
+
+_BOXES = ("folder", "zip", "7z", "rar", "tar", "gzip", "bzip2", "xz", "zstd", "cab", "archive", "iso", "disk", "vsix", "extension")  # fmt: skip
 
 
 # Written as an order, and not between quotes: a tool that looks for these words holds them too.

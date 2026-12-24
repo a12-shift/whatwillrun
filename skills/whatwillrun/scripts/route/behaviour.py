@@ -81,7 +81,7 @@ _OF_FAMILY = {
     "remote": "brings", "smuggling": "brings", "active": "brings", "disguise": "tricks", "deceives": "tricks", "lure": "tricks", "sender": "tricks",
     "hidden": "hides", "hides": "hides", "guards": "disarms", "evasion": "disarms", "stays": "stays", "persistence": "stays",
 }  # fmt: skip
-_SPEAK = ("reputation", "yara", "learned", "antivirus")  # their text holds a name that somebody gave
+_SPEAK = ("reputation", "yara", "learned")  # their text holds a name that somebody gave
 
 SAID = {
     "found": ("yes: {name}", "oui : {name}"),  # said of a proof only
@@ -94,6 +94,8 @@ SAID = {
     "unread": ("nobody can say yet: a part could not be read", "impossible à dire pour l'instant : une partie n'a pas pu être lue"),
     "distrusted": ("nobody can say yet: antivirus engines distrust it, and none says what it would do. That is no proof",
                    "impossible à dire pour l'instant : des antivirus s'en méfient, sans dire ce qu'il ferait. Ce n'est pas une preuve"),
+    "accused": ("nobody can say yet: only the antivirus of this PC accuses it, and nothing that was read confirms it. That is no proof",
+                "impossible à dire pour l'instant : seul l'antivirus de ce PC l'accuse, et rien de ce qui a été lu ne le confirme. Ce n'est pas une preuve"),
     "closed": ("nobody can say yet: antivirus engines distrust it without saying why, and a part of it could not be read",
                "impossible à dire pour l'instant : des antivirus s'en méfient sans dire pourquoi, et une partie n'a pas pu être lue"),
     "unsettled": ("nothing points to it, and some points are not checked", "rien ne le montre, mais des points restent à vérifier"),
@@ -137,8 +139,8 @@ _SPEAKS_FOR = ("project", "winget", "signed", "claims", "reading", "virustotal",
 
 
 def harm(found: Finding) -> str:
-    """The harm that a finding points to. Empty when it tells none."""
-    if found.kind:
+    """The harm that a finding points to. Empty when it tells none, or when the antivirus of the PC is alone to say it."""
+    if found.kind or found.family == "antivirus":
         return found.kind
     return called(found.text) if found.family in _SPEAK else _OF_FAMILY.get(found.family, "")
 
@@ -211,7 +213,8 @@ def judge(case: Case) -> dict[str, Any] | None:
         said = ("one" if len(families) < 2 else "loose" if loose else "many") if kind else "some"
     elif distrust or gap:
         state, closed = "unsettled", bool(gap and gap.unread)
-        said = ("closed" if closed else "distrusted") if distrust else "unread" if closed else "unsettled"
+        alone = distrust and all(one.family == "antivirus" for one in distrust)
+        said = "accused" if alone else ("closed" if closed else "distrusted") if distrust else "unread" if closed else "unsettled"  # fmt: skip
     else:
         state = said = "none"
     first: Finding | Gap | None = next(iter([*rows, *distrust]), gap)

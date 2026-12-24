@@ -194,7 +194,7 @@ def test_a_name_that_says_nothing_or_warns_of_a_tool(name):
 
 
 @pytest.mark.parametrize("name", ["Trojan:Win32/Ursnif.A", "Trojan:Win32/Zbot", "Trojan:Win32/Glupteba.A", "Rootkit:Win32/Necurs", "Trojan:Win64/ShadowPad.A", "Trojan:Win32/LummaStealer!rfn"])  # fmt: skip
-def test_a_precise_name_of_the_antivirus_of_the_pc_is_a_proof(name):
+def test_a_precise_name_is_not_a_vague_one(name):
     assert not rules.vague_threat(name)
 
 

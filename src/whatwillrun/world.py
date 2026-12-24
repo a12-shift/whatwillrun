@@ -160,7 +160,9 @@ class World:
     marks: frozenset[str] = frozenset()
     depth: int = 0
     encoded_here: set[str] = field(default_factory=set)  # base64 made by the script itself, in plain sight
-    decoded: set[str] = field(default_factory=set)  # found in an answer, or made of numbers: code only if it runs
+    decoded: set[str] = field(
+        default_factory=set
+    )  # found in an answer, or made of numbers: code only if it runs
     failed: bool = False  # as I read it, the script always ends with an error
     agent: str = ""  # the name given by the next request
     accept: str = ""  # the kind of answer asked by the next request

@@ -1101,7 +1101,7 @@ class FileRoute:
             except OSError as error:
                 return error
 
-        size, names = 0, {item.name for item in self.items}
+        size, names, removed = 0, {item.name for item in self.items}, []
         with ThreadPoolExecutor(8) as pool:
             for (_, name), item in zip(taken, pool.map(one, range(len(taken)), taken), strict=True):
                 if isinstance(item, Item):
@@ -1118,13 +1118,28 @@ class FileRoute:
                 elif getattr(item, "winerror", 0) in (
                     225,
                     226,
-                ):  # Windows refuses to open a file that holds a virus
-                    self.case.find(PROOF, "antivirus", self.case.say(
-                        "The antivirus of this PC removed this file when it was taken out",
-                        "L'antivirus de ce PC a retiré ce fichier dès sa sortie"), None, name)  # fmt: skip
+                ):  # Windows refuses to open a file in which its antivirus sees a virus
+                    removed.append(name)
                 elif item:
                     self.case.gap(self.case.say(f"{name} could not be read", f"{name} n'a pas pu être lu"), None, name, unread=True)  # fmt: skip
+        self._removed(parent, removed)
         return size
+
+    def _removed(self, parent: Item, names: list[str]) -> None:
+        """What the antivirus of the PC took away before anybody could read it: its opinion, and a hole in the check."""
+        if not names:
+            return
+        say, count, alone = self.case.say, len(names), len(names) == 1
+        shown = ", ".join(names[:SHOWN]) + ("…" if count > SHOWN else "")
+        self.case.find(SERIOUS, "antivirus", say(
+            "The antivirus of this PC removed this file when it was taken out: one antivirus alone is no proof" if alone else
+            f"The antivirus of this PC removed {count} of its files when they were taken out: one antivirus alone is no proof",
+            "L'antivirus de ce PC a retiré ce fichier dès sa sortie : un antivirus seul n'est pas une preuve" if alone else
+            f"L'antivirus de ce PC a retiré {count} de ses fichiers dès leur sortie : un antivirus seul n'est pas une preuve"),
+            None, names[0] if alone else parent.name, counted=True)  # fmt: skip
+        self.case.gap(say(f"{shown} could not be read: the antivirus of this PC removed it" if alone else f"{count} files could not be read, the antivirus of this PC removed them: {shown}",
+                          f"{shown} n'a pas pu être lu : l'antivirus de ce PC l'a retiré" if alone else f"{count} fichiers n'ont pas pu être lus, l'antivirus de ce PC les a retirés : {shown}"),
+                      None, names[0] if alone else parent.name, unread=True)  # fmt: skip
 
     # Known
 
@@ -1137,8 +1152,11 @@ class FileRoute:
             sure = [name for name in names if not rules.vague_threat(name)]
             step.result = ", ".join(names[:SHOWN]) or say("a threat", "une menace")
             if sure:
-                self.case.find(PROOF, "antivirus", say(f"{step.by} recognises it: {', '.join(sure[:SHOWN])}",
-                               f"{step.by} le reconnaît : {', '.join(sure[:SHOWN])}"), step)  # fmt: skip
+                step.result += say(
+                    ". One antivirus alone is no proof", ". Un antivirus seul n'est pas une preuve"
+                )
+                self.case.find(SERIOUS, "antivirus", say(f"{step.by} calls it {', '.join(sure[:SHOWN])}: one antivirus alone is no proof",
+                               f"{step.by} l'appelle {', '.join(sure[:SHOWN])} : un antivirus seul n'est pas une preuve"), step, counted=True)  # fmt: skip
             else:
                 step.result += say(
                     ", a name that does not say what it does", ", un nom qui ne dit pas ce qu'il fait"
@@ -1641,7 +1659,10 @@ class FileRoute:
 
     def _known_malware(self) -> None:
         """What a malware that has a name takes, and where it is described: "Lumma" alone tells nothing to a person."""
-        by = {"reputation", "yara", "antivirus"}
+        by = {
+            "reputation",
+            "yara",
+        }  # not the antivirus of the PC: it is alone, and calls honest tools malware too
         for found in sorted((one for one in self.case.findings if one.family in by and one.weight != NOTE), key=lambda one: one.weight != PROOF):  # fmt: skip
             met = families.named(re.split(r" ?: ", found.text)[0] if found.family == "yara" else found.text)
             if not met:

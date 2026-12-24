@@ -77,7 +77,9 @@ def test_the_skills_ask_for_the_libraries_of_the_lock(skill):
 def test_the_lock_is_the_one_of_the_script():
     """--frozen takes the lock as it is, and says nothing when somebody forgot to write it again."""
     script = (ROOT / "skills/whatwillrun/scripts/check.py").read_text(encoding="utf-8")
-    head = tomllib.loads("\n".join(line.removeprefix("# ") for line in script.split("# ///")[1].splitlines()[1:]))
+    head = tomllib.loads(
+        "\n".join(line.removeprefix("# ") for line in script.split("# ///")[1].splitlines()[1:])
+    )
     lock = tomllib.loads((ROOT / "skills/whatwillrun/scripts/check.py.lock").read_text(encoding="utf-8"))
     wanted = {re.match(r"[\w.-]+", one)[0].lower().replace("_", "-"): one for one in head["dependencies"]}
     told = {one["name"]: one["name"] + one["specifier"] for one in lock["manifest"]["requirements"]}
