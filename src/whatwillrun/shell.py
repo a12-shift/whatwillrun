@@ -1398,6 +1398,8 @@ class Reader:
             self.world.execute_text(code, "shell", line)
             self.status = None
             return _UNKNOWN
+        if self.world.was_decoded(code.text):
+            self.world.act("encoded_code", line, code.text[:200])
         outer, self.first_line = self.first_line, line - 1
         try:
             return self.block(self._parse(code.text), pipe)
@@ -1600,7 +1602,7 @@ class Reader:
             text = bytes.fromhex(re.sub(r"\s|\\x", "", pipe.text)).decode("utf-8", "replace")
         except ValueError:
             return _UNKNOWN
-        self.world.act("encoded_code", line, text[:200])
+        self.world.decoded.add(text.strip())  # an identifier can be turned into another one: it is code if it runs
         return known(text)
 
     def c_osascript(self, args: list[Val], pipe: Val | None, line: int) -> Val:

@@ -194,7 +194,7 @@ class Chain:
         seen = typed.lower() + " ".join(world.profile.variables.values()).lower()
         for event in world.events:
             host = urlsplit(event.url).hostname or "" if HOLE not in event.url else ""
-            if event.kind == "download" and host and host not in seen:
+            if event.kind == "download" and host and not _in_clear(host, seen):
                 self._signal("hides_itself", step, event.line, event.url)
             elif event.kind == "execute" and event.text and not event.url:
                 words = set(re.findall(r"[a-z]{4,}", event.text.lower()))
@@ -673,6 +673,15 @@ _PLAIN_WORDS = set(
         "data",
     ]
 )
+
+
+def _in_clear(host: str, seen: str) -> bool:
+    """Whether the name of a site can be read, whole or cut at a dot: "https://api.$SITE" with SITE=a.example is not
+    hidden. What a stranger has to own, the two last words at least, must be written in one piece."""
+    parts = host.split(".")
+    return host in seen or any(
+        ".".join(parts[at:]) in seen and ".".join(parts[:at]) in seen for at in range(1, len(parts) - 1)
+    )
 
 
 def _harmless(code: str) -> bool:

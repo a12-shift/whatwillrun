@@ -160,7 +160,7 @@ class World:
     marks: frozenset[str] = frozenset()
     depth: int = 0
     encoded_here: set[str] = field(default_factory=set)  # base64 made by the script itself, in plain sight
-    decoded: set[str] = field(default_factory=set)  # base64 found in an answer: code only if it runs
+    decoded: set[str] = field(default_factory=set)  # found in an answer, or made of numbers: code only if it runs
     failed: bool = False  # as I read it, the script always ends with an error
     agent: str = ""  # the name given by the next request
     accept: str = ""  # the kind of answer asked by the next request
@@ -184,12 +184,16 @@ class World:
     def emit(self, kind: str, line: int, flags: frozenset[str] = frozenset(), **data) -> None:
         data["agent"], data["accept"] = self.asked.get(data.get("url", ""), ("", ""))
         if kind == "execute":
-            if data.get("text") and data["text"].strip() in self.decoded:
+            if data.get("text") and self.was_decoded(data["text"]):
                 self.act("encoded_code", line, data["text"][:200])
             data["env"] = tuple((name, text) for name, text in self.given.items() if len(text) < 500)
         event = Event(kind, self.outer_line or line, flags=flags | self.marks, **data)
         if event not in self.events:
             self.events.append(event)
+
+    def was_decoded(self, text: str) -> bool:
+        """Whether what runs holds something that the script had to decode first."""
+        return text.strip() in self.decoded or any(len(one) >= 8 and one in text for one in self.decoded)
 
     @contextlib.contextmanager
     def maybe(self) -> Iterator[None]:
