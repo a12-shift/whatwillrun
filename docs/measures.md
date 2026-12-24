@@ -279,6 +279,8 @@ Measured in the night of 23 December 2026, before the release, on computers of G
 
 **The STOP on an honest file** is Factory again. A public rule rang on the small program that starts its updates, another one on a library that makes PDF files, and a page of its help tells how to install it with one command. These are three files out of seven hundred, and they were added up as if they were one. A rule that is not sure of itself now only counts with a sign in the same file, in the one that holds it, or in a small package. I checked Factory again on my computer: CHECK FIRST. The table keeps the answer of that night. None of the malware above got STOP from such an addition.
 
+**The commands did not change.** Measured again on 24 December without a key, the 103 install commands give 0 STOP, 15 CHECK FIRST and 88 NOTHING FOUND, and the 55 attacks 44 STOP and 11 CHECK FIRST, as with 0.4.0.
+
 I do not publish the list of the malware nor the answers one by one: they would mostly help those who write them.
 
 ## What is still not followed
