@@ -403,7 +403,7 @@ def test_the_boxes_of_the_ticket_are_the_ones_of_the_form(lang, tmp_path):
 
 
 def test_each_form_speaks_one_language():
-    english, french = ((FORMS / name).read_text("utf-8") for name in ("lesson.yml", "lesson.fr.yml"))
+    english, french = ((FORMS / name).read_text("utf-8") for name in ("lesson.yml", "lesson_fr.yml"))
     assert not re.search(r"[à-ÿ]| vous ", english) and not re.search(r"\b(the|your|what|read)\b", french)
     assert re.findall(r"id: \w+|type: \w+|render: \w+", english) == re.findall(
         r"id: \w+|type: \w+|render: \w+", french

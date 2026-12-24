@@ -51,7 +51,7 @@ Malware is only downloaded inside GitHub Actions. On your computer, the script r
 - `route/files.py`, `projects.py`, `links.py` and `commands.py` choose the steps for each kind of target. `rules.py` weighs what they found.
 - `route/nature.py` keeps malware apart from what a tool does by nature: an activator, a driver loader, a cheat. `route/setup.py` is the first route, the one of `/whatwillrun:setup`.
 - `route/tools.py` installs the analysis tools of `references/tools.json`. A new version needs its new fingerprints, and a look at what changed.
-- `route/tickets.py` writes the ticket of a lesson, one box of the form for each question. The two forms, `lesson.yml` and `lesson.fr.yml`, must have the same boxes, and a test compares them.
+- `route/tickets.py` writes the ticket of a lesson, one box of the form for each question. The two forms, `lesson.yml` and `lesson_fr.yml`, must have the same boxes, and a test compares them.
 - `route/learning.py` remembers the checks, notes the lessons and keeps the learned rules. A lesson never makes an answer softer, and a test checks it. [improving.md](skills/whatwillrun/references/improving.md) says how a lesson becomes a correction.
 - `hooks/register.tsx` draws the panel, and `route/report.py` the page. `claude plugin validate .` and `claude plugin test .` check the panel.
 

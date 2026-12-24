@@ -25,7 +25,7 @@ from .case import FAILED, NOTE, UNABLE, Case, Finding, Verdict, write
 
 ISSUE = "https://github.com/a12-shift/whatwillrun/issues/new"
 # One form for each language. The versions before 0.5 fill in the box `ticket` of `lesson.yml`: both names stay.
-FORMS = {"en": "lesson.yml", "fr": "lesson.fr.yml"}
+FORMS = {"en": "lesson.yml", "fr": "lesson_fr.yml"}
 ADDRESS = 7_000  # GitHub refuses a longer one
 TITLE, SENTENCE = 120, 90  # characters: a whole title, and the part of it that Claude writes
 OFTEN = 3  # different things that taught the same lesson, before it is worth a ticket
