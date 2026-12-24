@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 from whatwillrun import __version__
 
-from . import exits, learning, sites
+from . import exits, learning, privacy, sites
 from .case import NOTE, Case, Finding, Gap, Step, Verdict, write
 
 GIST = "https://gist.github.com/"
@@ -45,9 +45,6 @@ _ENDINGS = frozenset(["odt", "ods", "odp", "odg", "pages", "numbers", "key", "ep
 _COMMON = re.compile(
     r"(?i)^(read ?me|licen[sc]e|copying|changelog|requirements|package(-lock)?|manifest|notice|authors|version)\b"
 )
-_SECRET = re.compile(
-    r"(?i)\b(authorization|bearer|(api|access|auth|secret)[-_ ]?(key|token)|token|passw(or)?d|pwd|secret)\b|://[^/\s:@]+:[^/\s@]+@"
-)
 _ADDRESS = re.compile(
     r"(?i)(?<![\w@.])(?:https?://)?[\w-]+(?:\.[\w-]+)+(?::\d+)?/[^\s\"'|;)]*|https?://[^\s\"'|;)]+"
 )
@@ -71,19 +68,37 @@ _PAGE = re.compile(
 
 def refused(case: Case) -> str:
     """Why this report stays on this computer, or nothing."""
-    say, main = case.say, next(iter(case.items), {})
     if not case.verdict or case.verdict.by != "claude":
-        return say("the check is not finished", "la vérification n'est pas finie")
+        return case.say("the check is not finished", "la vérification n'est pas finie")
+    return private(case)
+
+
+def private(case: Case) -> str:
+    """Why this thing belongs to one person, or nothing."""
+    say, main = case.say, next(iter(case.items), {})
     if case.kind in ("setup", "folder"):
         return say("it speaks of a folder of this computer", "il parle d'un dossier de ce PC")
     if case.kind in _PAPER or (main and _personal(main | {"depth": 0})):
         return say("a document or a mail can hold private things, even in its name", "un document ou un mail peut contenir des choses privées, même dans son nom")  # fmt: skip
-    if case.kind in ("command", "url") and _SECRET.search(case.target):
+    if case.kind in ("command", "url") and privacy.HOLDS.search(case.target):
         return say("it holds a password or a private key", "il contient un mot de passe ou une clé privée")
     links = [link if "://" in link else f"https://{link}" for link in _ADDRESS.findall(case.target)] if case.kind in ("command", "url") else []  # fmt: skip
     if any(sites.read(link).private for link in links):
         return say("this link was made for one person", "ce lien a été fait pour une seule personne")
     return ""
+
+
+def private_names(case: Case, shown: bool | None = None) -> list[str]:
+    """The names that no public text may hold: everything of a private thing, and the documents that a public one carries."""
+    if shown is None:
+        shown = not private(case)
+    if not shown:
+        return [case.name, *(str(one.get("name", "")) for one in case.items)]
+    return [str(one.get("name", "")) for one in case.items if one.get("depth") and _personal(one)]
+
+
+def kept_back(case: Case, shown: bool | None = None) -> re.Pattern[str] | None:
+    return privacy.hiding(tuple(private_names(case, shown)))
 
 
 def cleaned(case: Case, named: bool = True) -> Case:
@@ -111,8 +126,9 @@ def cleaned(case: Case, named: bool = True) -> Case:
     def clean(text: str, most: int = 400) -> str:
         if text in becomes:
             return becomes[text]
+        text = privacy.addresses(privacy.secrets(text))
         return exits.cover(
-            learning.anonymous(names.sub(lambda one: becomes[one[0]], text) if names else text)
+            privacy.anonymous(names.sub(lambda one: becomes[one[0]], text) if names else text)
         )[:most]
 
     name = case.name if named else say("(name kept private)", "(nom non communiqué)")

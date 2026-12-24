@@ -7,7 +7,6 @@ its own box in the form of GitHub, in one language. Nothing is sent from here: t
 
 from __future__ import annotations
 
-import copy
 import html
 import io
 import platform
@@ -20,8 +19,8 @@ from urllib.parse import urlencode
 
 from whatwillrun import __version__
 
-from . import exits, learning, nature
-from .case import FAILED, NOTE, UNABLE, Case, Finding, Verdict, write
+from . import exits, learning, nature, privacy
+from .case import FAILED, NOTE, UNABLE, Case, Finding, write
 
 ISSUE = "https://github.com/a12-shift/whatwillrun/issues/new"
 # One form for each language. The versions before 0.5 fill in the box `ticket` of `lesson.yml`: both names stay.
@@ -88,9 +87,12 @@ def offer(case: Case) -> dict[str, Any] | None:
     if not worth or case.offer:
         return None
     best = min(worth, key=lambda one: (order.index(one["type"]), -one["seen"]))
-    best["offered"] = date.today().isoformat()
-    learning.keep(known)
     page = prepare(best["id"])
+    known = learning.lessons()  # `prepare` can write there too
+    for one in known:
+        if one["id"] == best["id"]:  # only now: a page that could not be written is offered again
+            one["offered"] = date.today().isoformat()
+    learning.keep(known)
     title = case.say(*_WORTH[best["type"]][0])
     case.offer = {"id": best["id"], "title": title, "text": case.say(*_OFFER), "page": str(page)}
     case.save()
@@ -105,7 +107,11 @@ def share(number: int, named: bool | None = None, sentence: str = "") -> Ticket 
         return None
     if sentence or named is not None:  # kept for the button of the panel, and for the next time
         lesson |= {"short": learning.clean(sentence)} if sentence else {}
-        lesson |= {"named": named} if named is not None else {}
+        if (
+            named is not None
+        ):  # a yes is for what was seen, and not for the document that teaches the same thing later
+            lesson["hidden"] = not named
+            lesson["named_for"] = list(lesson.get("from", ())) if named else []
         learning.keep(known)
     return _Writer(lesson).ticket()
 
@@ -117,15 +123,22 @@ class _Writer:
         self.lesson, self.type, self.lang = lesson, str(lesson["type"]), str(lesson.get("lang", "en"))
         self.past = [told for told in reversed(learning.checks()) if told["folder"] in lesson.get("from", ())]
         self.last = self.past[0] if self.past else {}
-        self.case = _load(str(self.last.get("folder") or next(reversed(lesson.get("from", [])), "")))
-        self.named = lesson.get("named")
-        self.shown = self._shown(self.case, self.last)
+        place = str(self.last.get("folder") or next(reversed(lesson.get("from", [])), ""))
+        self.case = _load(place)
+        if not self.last and self.case:  # corrected before the check was over
+            self.last = {"folder": place, "kind": self.case.kind, "name": self.case.name}
+            self.past = [self.last]
+        self.cases = {place: self.case} | {told["folder"]: _load(told["folder"]) for told in self.past if told["folder"] != place}  # fmt: skip
+        self.shown, self.changed = self._shown(self.case, self.last), False
         self.public = publish.cleaned(self.case, self.shown) if self.case else None
-        # What is said of a thing kept private must not name it.
-        names = {str(self.last.get("name", "")), *(str(one["name"]) for one in (self.case.items if self.case else ())[:2_000])}  # fmt: skip
-        names = {name for one in names for name in (one, Path(one).name) if len(name) > 3}
-        whole = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
-        self.hidden = re.compile(whole, re.IGNORECASE) if whole and not self.shown else None
+        names: list[str] = []  # of every thing that taught the lesson: its sentence can come from any of them
+        for told in self.past or [self.last]:
+            case = self.cases.get(str(told.get("folder", "")))
+            shown = self._shown(case, told)
+            names += (
+                publish.private_names(case, shown) if case else [] if shown else [str(told.get("name", ""))]
+            )
+        self.hidden = privacy.hiding(tuple(dict.fromkeys(names)))
 
     def say(self, english: str, french: str) -> str:
         return french if self.lang == "fr" else english
@@ -135,45 +148,46 @@ class _Writer:
 
     def clean(self, text: object) -> str:
         """Without the person, and without anything that GitHub would turn into a link, a picture or a call."""
-        told = self.hidden.sub("(...)", str(text)) if self.hidden else str(text)
-        return soft(exits.cover(learning.anonymous(told)))
+        return soft(exits.cover(privacy.anonymous(str(text), self.hidden)))
+
+    def noted(self, text: str) -> str:
+        """The way in which this sentence was written in the lesson (learning.py)."""
+        from . import publish
+
+        back = publish.kept_back(self.case) if self.case else None
+        return learning.brief(back.sub("(...)", text) if back else text)
 
     def _shown(self, case: Case | None, told: dict[str, Any]) -> bool:
         """A program is a public thing. A document, a link made for one person or a command with a password are not."""
         from . import publish
 
-        if self.named is not None:
-            return bool(self.named)
+        if self.lesson.get("hidden"):
+            return False
+        if told.get("folder") in self.lesson.get("named_for", ()):
+            return True
         if not case:
             return told.get("kind") in ("package", "repository")
-        judged = copy.copy(case)
-        judged.verdict = Verdict(
-            "check", by="claude"
-        )  # only what it is matters here, and not where the check stands
-        return case.named and not publish.refused(judged)
+        return case.named and not publish.private(case)
 
     def _what(self) -> str:
         """The lesson in one sentence. What is remembered is cut at 200 characters, and the report still has it whole."""
         text = str(self.lesson.get("short") or "")
         if not text:
             text = str(self.lesson["text"])
-            whole = (
-                [one.text for one in self.case.findings if learning.clean(one.text) == text]
-                if self.case
-                else []
-            )
+            whole = [one.text for one in (self.case.findings if self.case else ()) if self.noted(one.text) == text]  # fmt: skip
             text = re.split(r"(?<=[a-zà-ÿ)»])\. ", (whole or [text])[0])[0]
         return text.rstrip(". ")
 
     # The boxes
 
     def ticket(self) -> Ticket:
+        rule = self._rule()  # first: what is said of it depends on what had to be hidden
         return Ticket(self._title(), self.lang, {
-            "checked": "\n\n".join(filter(None, (self._thing(_load(told["folder"]), told) for told in self.past[:SHOWN]))) or self._kind(self.last),
-            "ticket": self._wrong(),
+            "checked": "\n\n".join(filter(None, (self._thing(self.cases[told["folder"]], told) for told in self.past[:SHOWN]))) or self._kind(self.last),
+            "ticket": self._wrong(rule),
             "proof": "\n".join(self._proof()),
-            "rule": self._rule(),
-            "version": f"whatwillrun {self.last.get('version', __version__)}, {platform.system()}, {self.type}/{self.lesson['about']}",
+            "rule": rule,
+            "version": f"whatwillrun {self.last.get('version', __version__)}, {platform.system()}, {self.type}/{self.clean(self.lesson['about'])}",
         })  # fmt: skip
 
     def _title(self) -> str:
@@ -204,21 +218,23 @@ class _Writer:
 
         if not self._shown(case, told):
             return self._kind(told)
-        kind = kind_of(str(told.get("kind", "")), self.lang)
+        # Never the words of a stranger first on a line: they could draw a title, a ticked box or an order to an AI.
+        kind, colon = kind_of(str(told.get("kind", "")), self.lang), self.say(": ", " : ")
+        kind = f"{kind[:1].upper()}{kind[1:]}"
         if not case:
-            return f"{self.clean(told.get('name', '?'))}, {kind}\n{self.clean(told.get('same', ''))}"
+            return f"{kind}{colon}{self.clean(told.get('name', '?'))}, {self.clean(told.get('same', ''))}"
         if case.kind in ("command", "url", "package", "repository"):
-            return f"{kind[:1].upper()}{kind[1:]}\n{self.clean(case.target[:1_500])}"
+            return f"{kind}{colon}{self.clean(case.target)[:1_500]}"
         main: dict[str, Any] = next(iter(case.items), {})
         told_size = f", {size(main['size'], self.lang)}" if main.get("size", 0) > 1 else ""
-        rows = [f"{self.clean(case.name)}, {kind}{told_size}"]
+        rows = [f"{kind}{told_size}{colon}{self.clean(case.name)}"]
         if main.get("sha256"):
-            rows.append(f"SHA-256{self.say(': ', ' : ')}{main['sha256']}")
+            rows.append(f"SHA-256{colon}{main['sha256']}")
             if (main.get("notes") or {}).get("virustotal", "unknown") != "unknown":
                 rows.append(f"https://www.virustotal.com/gui/file/{main['sha256']}")
         return "\n".join(rows)
 
-    def _wrong(self) -> str:
+    def _wrong(self, rule: str) -> str:
         lesson, last = self.lesson, self.case.verdict if self.case else None
         what, why = self.clean(self._what()), self.clean(lesson.get("why", ""))
         final = f"{self._answer(last.answer)} ({self.clean(last.reason).rstrip('.')})" if last else self._answer(str(self.last.get("answer", "")))  # fmt: skip
@@ -242,7 +258,7 @@ class _Writer:
             rows = [self.say(f"This step fails: {what}", f"Cette étape tombe en panne : {what}"), "", met]
         else:
             rows = [self.say(f"No step of the tool saw this: {what}", f"Aucune étape de l'outil n'a vu ceci : {what}"), "", ruled, read,
-                    self.row(("Why", "Pourquoi"), why if why != what else ""), met, *self._about_rule()]  # fmt: skip
+                    self.row(("Why", "Pourquoi"), why if why != what else ""), met, *self._about_rule(rule)]  # fmt: skip
         return "\n".join(row for number, row in enumerate(rows) if row or number == 1).strip()
 
     def _alone(self) -> str:
@@ -263,6 +279,8 @@ class _Writer:
 
     def _proof(self) -> list[str]:
         """The signs with their file, then what did not answer. For a false alarm, the fingerprint of the file where it rang."""
+        from . import publish
+
         if not self.case or not self.public:
             return []
         steps, colon = {step.id: step for step in self.case.steps}, self.say(": ", " : ")
@@ -276,9 +294,14 @@ class _Writer:
 
         rows: list[str] = []
         if self.type == "noise":
-            prints = {str(one["name"]): str(one.get("sha256", "")) for one in self.case.items}
+            papers = set(publish.private_names(self.case, True))
+            prints = {str(one["name"]): str(one.get("sha256", "")) for one in self.case.items if one["name"] not in papers}  # fmt: skip
             for one in self.case.findings:
-                if one.weight != NOTE and learning.rule_of(one) == self.lesson["text"] and self.shown:
+                if (
+                    one.weight != NOTE
+                    and self.noted(learning.rule_of(one)) == self.lesson["text"]
+                    and self.shown
+                ):
                     print_of = f", SHA-256 {prints[one.item]}" if prints.get(one.item) else ""
                     rows.append(
                         f"- {by(one)}{colon}{self.clean(one.text)} ({self.clean(one.item) or self.clean(self.case.name)}{print_of})"
@@ -312,17 +335,25 @@ class _Writer:
         return kept.read_text("utf-8") if kept else ""
 
     def _rule(self) -> str:
-        # Three of these signs would end the block of code of GitHub. For YARA, both ways to write them are the same.
-        return tidy_rule(exits.cover(learning.anonymous(self._source()))).replace("```", r"\x60\x60\x60")
-
-    def _about_rule(self) -> list[str]:
         source = self._source()
-        if not source:
+        told = exits.cover(privacy.anonymous(self.hidden.sub("hidden", source) if self.hidden else source))
+        self.changed = told != source
+        if self.changed:  # in a text of YARA, a backslash is written twice
+            told = re.sub(r"(?<!\\)\\(?=\(\.\.\.\))|(?<=\(\.\.\.\))\\(?!\\)", lambda _: "\\\\", told)
+        # Three of these signs would end the block of code of GitHub. For YARA, both ways to write them are the same.
+        return tidy_rule(told).replace("```", r"\x60\x60\x60")
+
+    def _about_rule(self, rule: str) -> list[str]:
+        if not rule:
             return []
-        word = learning.one_name(source)
+        word = learning.one_name(rule)
+        works = self.say("recognises it, and rings on none of the ordinary programs and scripts of this computer",
+                         "le reconnaît, et ne sonne sur aucun des programmes et scripts ordinaires de ce PC")  # fmt: skip
+        if self.changed:
+            works = self.say("recognised it before a private part was hidden here: as it is, it can miss it",
+                             "le reconnaissait avant qu'une partie privée soit cachée ici : telle quelle, elle peut le rater")  # fmt: skip
         return [
-            self.row(("The rule below", "La règle ci-dessous"), self.say("recognises it, and rings on none of the ordinary programs and scripts of this computer",
-                     "le reconnaît, et ne sonne sur aucun des programmes et scripts ordinaires de ce PC")),
+            self.row(("The rule below", "La règle ci-dessous"), works),
             self.row(("Its limit", "Sa limite"), self.say(f"all its texts hold the same name ({word}): the same trap under another name would pass",
                      f"tous ses textes contiennent le même nom ({word}) : le même piège sous un autre nom passerait") if word else ""),
         ]  # fmt: skip
@@ -351,12 +382,18 @@ def short(title: str) -> str:
 
 def soft(text: str) -> str:
     """Words that can come from a stranger, still easy to read in the box: no link, no picture, no tag, nobody called."""
-    text = " ".join(text.split())
+    text = re.sub("[\ufe00-\ufe0f\U000e0100-\U000e01ef]", "", text)
+    # A sign that nobody sees is a clue: it leaves a mark.
+    text = " ".join(
+        "".join(one if one.isprintable() else " " if one.isspace() else "\ufffd" for one in text).split()
+    )
+    text = re.sub(r"&(?=#?\w+;)", "& ", text)  # GitHub reads &#x40; as the sign that calls somebody
     text = re.sub(
         r"(?i)\bh(tt)(ps?)://([^\s/]+)", lambda one: f"hxx{one[2]}://{one[3].replace('.', '[.]')}", text
     )
-    text = re.sub(r"(?i)\bwww\.", "www[.]", text).replace("](", "] (").replace("<", "&lt;").replace("`", "'")
-    return re.sub(r"#(?=\d)", "# ", re.sub(r"@(?=\w)", "(at)", text))
+    text = re.sub(r"(?i)(?<!hxxp)(?<!hxxps)://", "[:]//", text)  # the ones that hide behind a letter
+    text = re.sub(r"(?i)www\.", "www[.]", text).replace("](", "] (").replace("<", "&lt;").replace("`", "'")
+    return re.sub(r"(?i)(#|gh-)(?=\d)", r"\1 ", re.sub(r"@(?=\w)", "(at)", text))
 
 
 def tidy_rule(source: str) -> str:

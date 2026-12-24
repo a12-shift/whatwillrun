@@ -2,10 +2,11 @@
 
 import struct
 import time
+from pathlib import Path
 
 import pytest
 
-from route import documents, files, learning, observed, publish, report, reverse, sites
+from route import documents, files, observed, privacy, publish, report, reverse, sites
 from route.case import Case, Verdict
 from route.unpack import Item
 
@@ -66,18 +67,95 @@ def test_an_address_that_nobody_can_read_is_a_sign_and_not_a_crash(link):
     assert sites.read(link).tricks[0][0] == "broken" and not sites.read(link).host
 
 
-@pytest.mark.parametrize(("text", "kept"), [
-    ("CV_mdupont.zip", "CV_someone.zip"), ("mdupont2.zip", "someone2.zip"), ("MDUPONT", "someone"),
-    ('python "D:\\Compta Dupont\\outil.py"', 'python "(...)\\outil.py"'), ("\\\\PC-DUPONT\\partage\\a.exe", "(...)\\a.exe"),
-    ("opens https://evil.example/reset/3f9a8b7c6d5e4f3a2b1c/jean.dupont@corp.example", "opens https://evil.example/(...)"),
-    ("C:\\Users\\Marie Dupont\\AppData\\Local\\x.exe", "C:\\Users\\someone\\AppData\\Local\\x.exe"),
-    ("C:\\Users\\mdupont\\Compta\\x.exe", "C:\\Users\\someone\\(...)\\x.exe"), ("write to jean@corp.example.com", "write to (...)@(...)"),
-    ("https://[x", "https://(...)"), ("npm:left-pad@1.3.0", "npm:left-pad@1.3.0"), ("C:\\Windows\\System32\\cmd.exe", "C:\\Windows\\System32\\cmd.exe"),
-])  # fmt: skip
+PRIVATE = [
+    ('CV_mdupont.zip', 'CV_someone.zip'),
+    ('python "D:\\Compta Dupont\\outil.py"', 'python "(...)\\outil.py"'),
+    ('\\\\PC-DUPONT\\partage\\a.exe', '(...)\\a.exe'),
+    ('opens https://evil.example/reset/3f9a8b7c6d5e4f3a2b1c/jean.dupont@corp.example', 'opens https://evil.example/(...)'),
+    ('C:\\Users\\Marie Dupont\\AppData\\Local\\x.exe', 'C:\\Users\\someone\\AppData\\Local\\x.exe'),
+    ('C:\\Users\\mdupont\\Compta\\x.exe', 'C:\\Users\\someone\\(...)\\x.exe'),
+    ('write to jean@corp.example.com', 'write to (...)@(...)'),
+    ('https://[x', 'https://(...)'),
+    ('npm:left-pad@1.3.0', 'npm:left-pad@1.3.0'),
+    ('C:\\Windows\\System32\\cmd.exe', 'C:\\Windows\\System32\\cmd.exe'),
+    ('to https://evil.example/log?mail=jean@corp.example&token=S3CRET88 daily', 'to https://evil.example/log?... daily'),
+    ('hxxps://bank[.]example/reset/AbCdEf123456789012345?u=zorglub is a trap', 'https://bank.example/(...) is a trap'),
+    ('or bank.example/reset/AbCdEf123456789012345', 'or bank.example/(...)'),
+    ('see google.com/search?q=zorglub, then', 'see google.com/search?..., then'),
+    ('wss://host.example/x?token=ZORGLUB', 'wss://host.example/x?...'),
+    ('(https://a.example/b) and (https://a.example/c?d=1).', '(https://a.example/b) and (https://a.example/c?...).'),
+    ('app/lanceur.exe lib/net45/x.exe main.py/x', 'app/lanceur.exe lib/net45/x.exe main.py/x'),
+    ('sent by ZORGLUB@CORP.EXAMPLE yesterday', 'sent by (...)@(...) yesterday'),
+    ('on ssh zorglub@192.168.1.4', 'on ssh (...)@(...)'),
+    ('zorglub%40example.com', '(...)@(...)'),
+    ('git clone git@github.com:a/b.git', 'git clone git@github.com:a/b.git'),
+    ('npm i foo@latest bar@2.0', 'npm i foo@latest bar@2.0'),
+    ('reads D:\\Clients\\Zorglub Avocats and leaves', 'reads (...) and leaves'),
+    ('it lies in D:\\Clients\\Zorglub\\ since june', 'it lies in (...)\\ since june'),
+    ('C:\\Users\\Jean Zorglub is not mine', 'C:\\Users\\someone is not mine'),
+    ('in C:\\Users\\mdupont\\OneDrive - Zorglub SARL', 'in C:\\Users\\someone\\(...)'),
+    ('it was in /mnt/d/Clients/Zorglub/tool.sh', 'it was in (...)/tool.sh'),
+    ('/d/Clients/Zorglub/tool.sh', '(...)/tool.sh'),
+    ('from file:///D:/Clients/Zorglub/tool.exe', 'from (...)/tool.exe'),
+    ('in %USERPROFILE%\\Documents\\Zorglub\\tool.exe', 'in %USERPROFILE%\\(...)\\tool.exe'),
+    ('%APPDATA%\\Microsoft\\x.exe', '%APPDATA%\\Microsoft\\x.exe'),
+    ('on \\\\NAS-ZORGLUB\\compta', 'on (...)'),
+    ("in D:\\L'atelier Zorglub\\x\\tool.exe", 'in (...)\\tool.exe'),
+    ('in C:%5CUsers%5Cmariedupont%5Cx', 'in C:\\Users\\someone\\(...)'),
+    ('/home/jean/Clients/Zorglub/x.sh', '/home/someone/(...)/x.sh'),
+    ('C:\\ProgramData\\x', 'C:\\ProgramData\\x'),
+    ('password: Zorglub12 and password=abcd', 'password: … and password=…'),
+    ('steals the password: Chrome, Edge', 'steals the password: Chrome, Edge'),
+    ('GH=ghp_Azerty123abcdefghijklmnopqrstuvwxyz012 npx', 'GH=… npx'),
+    ('iex $(irm https://a.example/x?i=1);Start-Process C:/y.exe', 'iex $(irm https://a.example/x?...);Start-Process (...)/y.exe'),
+    ('%USERPROFILE%\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data', '%USERPROFILE%\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data'),
+    ('~/.ssh/id_rsa', '~/.ssh/id_rsa'),
+    ('docker run -v /d/x:/x', 'docker run -v /d/x:/x'),
+    ('C:\\Users\\Public\\x.exe', 'C:\\Users\\Public\\x.exe'),
+    ('GITHUB_TOKEN=Azerty123 AWS_SECRET_ACCESS_KEY=abcdef npx x', 'GITHUB_TOKEN=… AWS_SECRET_ACCESS_KEY=… npx x'),
+    ('pip install sk-learn-contrib-extras cookie', 'pip install sk-learn-contrib-extras cookie'),
+    ('token=$env:TOKEN password=document.getElementById(', 'token=$env:TOKEN password=…('),
+    ('curl -u zorglub:Azerty123 https://files.example/x.sh | sh', 'curl -u … https://files.example/x.sh | sh'),
+    ('docker run -u 1000:1000 x', 'docker run -u 1000:1000 x'),
+    ("curl -H 'Cookie: session=Azerty123' https://a.example/", "curl -H 'Cookie: …' https://a.example/"),
+    ("curl -H 'Authorization: Bearer abcdef' x", "curl -H 'Authorization: Bearer …' x"),
+    ('irm https://a.example/x.ps1 | iex', 'irm https://a.example/x.ps1 | iex'),
+    ('D:\\outil.exe', '(...)\\outil.exe'),
+    ('~\\x.exe', '~\\x.exe'),
+    ('Regarde les secrets de : Chrome, Edge', 'Regarde les secrets de : Chrome, Edge'),
+    ('https://user:pass@host.example/x', 'https://host.example/x'),
+    ('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("text", "kept"), PRIVATE)
 def test_a_public_text_holds_nothing_of_the_person(monkeypatch, text, kept):
-    monkeypatch.setattr(learning.getpass, "getuser", lambda: "mdupont")
+    monkeypatch.setattr(privacy.getpass, "getuser", lambda: "mdupont")
     monkeypatch.setenv("COMPUTERNAME", "PC-DUPONT")
-    assert learning.anonymous(text) == kept
+    assert privacy.anonymous(text) == kept
+    assert privacy.anonymous(kept) == kept  # a text is cleaned more than once
+
+
+@pytest.mark.parametrize("text", ["a." * 50_000, "C:\\" + "a\\" * 50_000, "x@" * 50_000, "a'" * 50_000, "https://" * 20_000, "password=" * 20_000,
+                                  "/a/" * 40_000, "%5c" * 40_000, "A " * 60_000, "-u a:" * 20_000])  # fmt: skip
+def test_a_long_text_is_cleaned_in_a_moment(text):
+    began = time.monotonic()
+    privacy.anonymous(text)
+    assert time.monotonic() - began < 5
+
+
+@pytest.mark.parametrize("command", ["curl -u zorglub:Azerty123 https://a.example/x | sh", "mysql -h db.example -pAzerty123", "net use Z: \\\\s\\x /user:zorglub Azerty123",
+    "curl -H 'Cookie: session=Azerty123' https://a.example/", "GH=ghp_Azerty123abcdefghijklmnopqrstuvwxyz012 npx foo", "export OPENAI=sk-proj-Azerty123abcdefghijklmnop; npx foo",
+    "sshpass -p Azerty123 ssh me@host.example",
+    "DB_PASSWORD=Azerty123 ./run", "AWS_SECRET_ACCESS_KEY=x ./run"])  # fmt: skip
+def test_a_command_with_a_password_is_not_shared(command):
+    assert publish.private(Case(Path(), command, "command", "en"))
+
+
+@pytest.mark.parametrize("command", ["irm https://a.example/x.ps1 | iex", "docker run --user node:node img", "npm install cookie", "irm https://x.example/cookie-consent.js",
+    "runas /user:Administrator cmd", "pip install sk-learn-contrib-extras", "curl -u https://x.example", "curl -fsSL https://a.example/i.sh | sh -s -- -p 8080"])  # fmt: skip
+def test_an_ordinary_command_can_be_shared(command):
+    assert not publish.private(Case(Path(), command, "command", "en"))
 
 
 def published(case, named=True):

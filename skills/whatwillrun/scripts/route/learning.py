@@ -5,7 +5,6 @@ A lesson can make an answer stricter, never softer: who writes the thing that is
 
 from __future__ import annotations
 
-import getpass
 import hashlib
 import json
 import os
@@ -48,6 +47,12 @@ def clean(text: object, most: int = 200) -> str:
     shown = "".join(one if one.isprintable() else " " for one in str(text))
     shown = re.sub("[\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]", "", shown)
     return re.sub(r"\s+", " ", shown).strip()[:most]
+
+
+def brief(text: object) -> str:
+    """The same, cut between two words: half a name or half an address is no longer recognised, and stays."""
+    whole, cut = clean(text, 100_000), clean(text)
+    return cut if len(whole) == len(cut) else cut.rpartition(" ")[0] or cut
 
 
 # The earlier checks
@@ -175,16 +180,22 @@ def _note(case: Case, type: str, about: str, text: str, why: str = "") -> int:
 
     It counts the things that taught it. The same file checked three times is one thing, a step that fails is not.
     """
+    from . import publish
+
     known = lessons()
+    back = publish.kept_back(
+        case
+    )  # a lesson outlives its check, and can be sent with the one of another file
     key = f"{type}/{about}/{re.sub(r'[0-9]+', '0', clean(text, 80)).lower()}"
+    text, why = (brief(back.sub("(...)", str(one)) if back else one) for one in (text, why))
     found = next((one for one in known if one.get("key") == key), None)
     if not found and type == "missed":  # Claude wrote it, and never writes a sentence twice in the same way
         found = next((one for one in known if one["type"] == type and closeness(one, text) >= 0.5), None)
         if found:
-            _also(found, clean(text))
+            _also(found, text)
     if not found:
         found = {"id": max((one["id"] for one in known), default=0) + 1, "key": key, "type": type, "about": about,
-                 "text": clean(text), "why": clean(why), "seen": 0, "first": date.today().isoformat(), "from": []}  # fmt: skip
+                 "text": text, "why": why, "seen": 0, "first": date.today().isoformat(), "from": []}  # fmt: skip
         known.append(found)
     place = str(case.folder)
     if place not in found["from"]:
@@ -197,7 +208,7 @@ def _note(case: Case, type: str, about: str, text: str, why: str = "") -> int:
         "last": date.today().isoformat(),
         "kind": case.kind,
         "lang": case.lang,
-        "why": clean(why) or found.get("why", ""),
+        "why": why or found.get("why", ""),
     }
     keep(known)
     return int(found["id"])
@@ -515,60 +526,3 @@ ANSWERS = {"stop": ("STOP", "STOP"), "check": ("CHECK FIRST", "À VÉRIFIER"), "
 
 def ticket_page(number: int) -> Path:
     return folder() / f"ticket-{number}.html"
-
-
-def anonymous(text: str, hidden: str = "") -> str:
-    """Without the name of the person, their folders, the name of their file and the private part of an address."""
-    if len(hidden) > 3:
-        text = re.sub(re.escape(hidden), "(...)", text, flags=re.IGNORECASE)
-    for place in {str(Path.home()), str(Path.home()).replace("\\", "/")}:
-        text = re.sub(re.escape(place), "~", text, flags=re.IGNORECASE)
-    # A name can hold a space: up to the next folder when there is one, or else up to the next space.
-    text = re.sub(
-        r"(?i)([a-z]:[\\/]+users[\\/]+|/home/|/users/)(?:[^\\/\"'<>|\r\n]{1,60}(?=[\\/])|[^\\/\s\"']+)",
-        r"\1someone",
-        text,
-    )
-    # Another disk, or a folder shared by another computer: only the last name says something of the thing.
-    text = re.sub(
-        r"(?i)(?<![\w/])(?:[a-z]:[\\/]+|~[\\/]+|\\\\+[\w.$-]+\\+)(?:[^\\/:*?\"'<>|\r\n]{1,120}[\\/]+)+(?=[^\\/\s\"'])",
-        _placed,
-        text,
-    )
-    try:
-        name = getpass.getuser()
-    except (OSError, KeyError, ImportError):
-        name = ""
-    for own in {name, Path.home().name, os.environ.get("COMPUTERNAME", "")}:
-        if len(own) > 2:  # CV_marie.zip and marie2026.zip hold it too
-            text = re.sub(rf"(?i)(?<![^\W\d_]){re.escape(own)}(?![^\W\d_])", "someone", text)
-    text = re.sub(r"(?<![\w.+/@-])[\w.+-]{1,64}@[\w-]+(\.[\w-]+)*\.[a-z]{2,}\b", "(...)@(...)", text)
-
-    def shorter(match: re.Match[str]) -> str:
-        try:
-            parts = urlsplit(match[0])
-            host = parts.hostname or ""
-            private = sites.read(f"{parts.scheme}://{host}{parts.path}").private
-        except ValueError:
-            return "https://(...)"
-        if private:
-            return f"{parts.scheme}://{host}/(...)"
-        return f"{parts.scheme}://{host}{parts.path}" + ("?..." if parts.query else "")
-
-    return re.sub(r"(?i)https?://[^\s\"'<>)]+", shorter, text)
-
-
-# Folders that every PC has: they say where the thing goes, and nothing of the person.
-_COMMON = re.compile(
-    r"(?i)^([a-z]:[\\/]+(windows|program files( \(x86\))?|programdata)[\\/]|(~|[a-z]:[\\/]+users[\\/]+[^\\/]+)[\\/]+appdata[\\/])"
-)
-_HOME = re.compile(r"(?i)^(~|[a-z]:[\\/]+users[\\/]+[^\\/]+)[\\/]+")
-
-
-def _placed(match: re.Match[str]) -> str:
-    if _COMMON.match(match[0]):
-        return match[0]
-    own = _HOME.match(match[0])
-    if own:
-        return own[0] + ("" if own[0] == match[0] else "(...)\\")
-    return "(...)\\"

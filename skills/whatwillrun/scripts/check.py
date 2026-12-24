@@ -459,6 +459,9 @@ def _wrong(options: argparse.Namespace) -> int:
         print("A tool that is risky by nature keeps its answer: working well does not make it less risky. Nothing was noted.",
               file=sys.stderr)  # fmt: skip
         return 3
+    if case.verdict and answer == given:
+        print("This is the answer that was given. Nothing was noted.", file=sys.stderr)
+        return 3
     print(f"Noted: lesson {learning.correct(case, answer, ' '.join(why))}.")
     _offer(case)
     return 0
