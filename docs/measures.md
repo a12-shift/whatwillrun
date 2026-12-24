@@ -289,6 +289,8 @@ Measured in the night of 23 December 2026, before the release, on computers of G
 
 **The commands did not change.** Measured again on 24 December without a key, the 103 install commands give 0 STOP, 15 CHECK FIRST and 88 NOTHING FOUND, and the 55 attacks 44 STOP and 11 CHECK FIRST, as with 0.4.0.
 
+**0.5.1** corrects traps that got NOTHING FOUND and alarms for nothing, which readers found by attacking 0.5.0. The commands and the attacks give the same answers with it. I also checked 28 of the honest installers above again, the ones under 45 MB that I drew first: none gets STOP. It has not been measured on new malware yet.
+
 I do not publish the list of the malware nor the answers one by one: they would mostly help those who write them.
 
 ## What is still not followed
