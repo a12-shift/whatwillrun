@@ -1,25 +1,45 @@
-name: Something the plugin learned
-description: Written by the plugin. There is nothing to fill in, only a button to press
+name: A wrong answer, or something that fails
+description: A trap that passed, an alarm for nothing, a step that fails. The plugin fills it in for you
 labels: [answer]
 body:
   - type: markdown
     attributes:
       value: |
-        **Everything is filled in.** Read it, change what you want, then press **Create**. That is all.
-        **Tout est rempli.** Relisez, changez ce que vous voulez, puis appuyez sur **Create**. C'est tout.
+        **Did the plugin open this page?** Everything is written. Read it, change what you want, then press **Create**.
+        **By hand?** The first two boxes are enough.
 
-        It is public, under your GitHub name. Once corrected, it serves everybody, and GitHub tells you.
-        C'est public, sous votre nom GitHub. Une fois corrigé, tout le monde en profite, et GitHub vous prévient.
+        It is public, under your GitHub name, and GitHub tells you when it is corrected. If real people could be hurt before that, use a [private report](https://github.com/a12-shift/whatwillrun/security/advisories/new).
+  - type: textarea
+    id: checked
+    attributes:
+      label: What was checked
+      description: The command, the address, the project, or the name of the file and its SHA-256. For a real attack, write hxxps:// and never attach the program.
   - type: textarea
     id: ticket
     attributes:
-      label: What the plugin learned
-      render: text
+      label: What is wrong
+      description: What the tool answered, and what it should have answered.
     validations:
       required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: What shows it
+      description: What was seen, and in which file. Remove what you want to keep private.
+  - type: textarea
+    id: rule
+    attributes:
+      label: Rule
+      description: Only when the plugin wrote one.
+      render: yara
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The number at the bottom of the report, or whatwillrun --version.
   - type: checkboxes
     id: thanks
     attributes:
-      label: Thanks, if you like / Merci, si vous voulez
+      label: Thanks, if you like
       options:
-        - label: You may thank me by my GitHub name in the notes of the version that corrects it. It will stay there. / Vous pouvez me remercier par mon pseudo GitHub dans les notes de la version qui corrige. Il y restera.
+        - label: You may thank me by my GitHub name in the notes of the version that corrects it. It will stay there.

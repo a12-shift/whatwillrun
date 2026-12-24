@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+On 60 malware that it had never met, without a key and before Claude reads, this version gives 8 STOP, 52 CHECK FIRST and no NOTHING FOUND. On 49 honest installers, no STOP, 40 CHECK FIRST and 9 NOTHING FOUND. [What that means](docs/measures.md#050-as-a-whole).
+
 **Is it malware, and what will happen?**
 
 - The report starts with those two answers. The first one names the kind: a stealer, a remote control, a program that locks files, a miner, a spy, a loader. It gives the proofs, who else does the same thing honestly, and what nobody could read. The second one says in plain sentences what the program will do on your PC, and how it is known.
@@ -49,6 +51,14 @@
 
 - At the end of a check, a button of the panel shows what others would read. The name of your Windows account, your folders and what your PC has are taken out, and Claude can hide the name of the file. You send the file to a friend, or paste the text in a Gist of your own GitHub account. It is yours, and you can remove it. No site collects these reports. Documents, mails, personal links and commands that hold a password cannot be shared.
 
+**A ticket that is worth reading**
+
+- The ticket that the plugin writes for you said too little to correct anything: no fingerprint, no answer, no proof, a title that was cut, and one small box half in English and half in French. It now has one box for each question: what was checked, what is wrong, what shows it, the rule, the version. I looked at how uBlock Origin, Sigma and Elastic ask for theirs.
+- For a program, it gives the name and the fingerprint, so that I can find it again. For a document, a link made for one person or a command with a password, it gives neither. Claude can hide them for a program too.
+- It says what the rules alone answered, then what Claude concluded, with the signs, the file of each one and the sources that did not answer. A false alarm gives the fingerprint of the very file where the rule rang, and a step that crashed gives the line of the code.
+- One form in English and one in French. The same one serves those who do not use the plugin, and only its box "What is wrong" is required.
+- A learned rule is written on several lines. When all its texts hold the same name, the ticket says that the same trap under another name would pass, and Claude is asked for a better one.
+
 **Harder to fool**
 
 Before its release, this version was read again line by line, only to prove it wrong. Each case that came out is now a test:
@@ -60,6 +70,7 @@ Before its release, this version was read again line by line, only to prove it w
 - The address of a stolen channel was hidden in some places of the report and written whole in others. It is now hidden wherever something is written, also when it is cut, coded or written backwards, and once more before a report is shared.
 - 300 letters could unfold into hours of reading. All the coded texts of a check now share 25 seconds, and the report says when some were left.
 - A lock behind another lock, and a program for Linux whose compression was changed on purpose, were said clean.
+- Two signs that have nothing in common, in two files of a big application, no longer add up to STOP when one of them is a public rule that is not sure of itself. Factory, an honest program of 292 MB, got STOP this way.
 - A certificate taken back by Windows was only recognised in English and in French. The names of makers of drivers, which home-made certificates borrow, are now known too.
 
 **Also**

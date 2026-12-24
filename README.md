@@ -91,8 +91,8 @@ Such a tool is never NOTHING FOUND, even when it steals nothing. The plugin does
 - **On your computer.** What was judged STOP is STOP again, and "it was fine last time" never counts. When Claude finds something that no step had seen, it can write a rule for the next checks. The rule must recognise the trap, and is refused if it also rings on ordinary files of your computer.
 - **From you.** Say that an answer was wrong and why. The next check of the same thing takes it into account.
 - **For everybody, if you want.** This is what happens:
-  1. When it is worth it, and once for each lesson, the panel shows a button: a ticket is already written, without your name, your folders or your private addresses.
-  2. You press it, or say yes to Claude. The ticket opens on GitHub, and you press **Create**. There is nothing to write. It is public, and nothing leaves without you.
+  1. When it is worth it, and once for each lesson, the panel shows a button: a ticket is already written, in your language. It says what was checked, what the tool answered, what it should have answered and what shows it. It never holds your name, your folders or your private addresses. For a program it gives the name and the fingerprint, so that I can find it again; for a document or a personal link, neither.
+  2. You press it, or say yes to Claude. The ticket opens on GitHub, and you press **Create**. There is nothing to write. It is public, and nothing leaves without you. Claude can hide the name and the fingerprint if you ask.
   3. I rebuild the trap as a harmless copy and check that the current version gets it wrong. Then I correct it, and run every attack again: none may get a softer answer.
   4. The next version brings the correction to everybody. If you ticked the box of the ticket, its notes thank you by your GitHub name. To get it without thinking about it: `/plugin`, **Marketplaces**, whatwillrun, **Enable auto-update**.
 
@@ -297,7 +297,14 @@ These corrected results are flattering, since I had seen the lists. Expect the f
 
 So expect CHECK FIRST often, even on good projects. The usual reason is a version so new that almost nobody had sent it to VirusTotal. The tool cannot excuse them, because 6 of the 100 malware were not reported by any engine either.
 
-These numbers are about the command. What the plugin adds, reading the inside of the files, is tested on harmless samples and not yet measured on a large scale.
+These numbers are about the command. **The plugin reads the files themselves.** Version 0.5.0, on files that it had never met, without any key and before Claude reads anything:
+
+| | Number | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| Malware received in the last hours | 60 | 8 | 52 | 0 |
+| Honest installers of the week | 49 | 0 | 40 | 9 |
+
+No malware passed for clean and no honest file was accused, but the rules alone hesitate most of the time. What Claude finds by reading is not in this table.
 
 The method, the raw results and every mistake are in [docs/measures.md](docs/measures.md). To measure the attacks again, clone the project and run `uv run python bench/run.py attacks`. It contacts nobody and takes a second.
 

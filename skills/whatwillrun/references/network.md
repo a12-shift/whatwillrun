@@ -32,7 +32,7 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 | `cdn.winget.microsoft.com` | The catalogue of winget |
 | `raw.githubusercontent.com` | Known vulnerable drivers (LOLDrivers), extensions removed by their store |
 | `github.com` and the other addresses of [tools.json](tools.json) | The analysis tools, after a yes |
-| `github.com` | The text of a ticket that somebody chooses to publish, in their browser, after their yes or their press on the button. They read it there and send it themselves |
+| `github.com` | The text of a ticket that somebody chooses to publish, in their browser, after their yes or their press on the button. For a program, it holds its name and its fingerprint, unless they asked to hide them. They read it there and send it themselves |
 
 ## Only shown as links
 

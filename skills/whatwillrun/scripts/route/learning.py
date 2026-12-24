@@ -7,21 +7,18 @@ from __future__ import annotations
 
 import getpass
 import hashlib
-import html
 import json
 import os
-import platform
 import re
 import sys
 import sysconfig
-import textwrap
 import unicodedata
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from whatwillrun import __version__
 
@@ -35,12 +32,9 @@ ORDER = ("nothing_found", "check", "stop")
 SHARED = (
     Path(__file__).resolve().parent.parent.parent / "references" / "learned"
 )  # rules that came with the tool
-ISSUE = "https://github.com/a12-shift/whatwillrun/issues/new"
 LONGEST = 20_000  # characters of a rule
 BIGGEST = 300_000_000  # bytes of a file, the same as unpack.READ
 ORDINARY = (400, 1_500)  # programs and scripts of this computer that a new rule must leave alone
-ADDRESS = 7_000  # GitHub refuses a longer one
-OFTEN = 3  # different things that taught the same lesson, before it is worth a ticket
 WORDINGS = 8  # other ways to say one lesson, which help to recognise the next one
 MEMORY = 5_000  # checks that are remembered
 
@@ -205,11 +199,11 @@ def _note(case: Case, type: str, about: str, text: str, why: str = "") -> int:
         "lang": case.lang,
         "why": clean(why) or found.get("why", ""),
     }
-    _keep(known)
+    keep(known)
     return int(found["id"])
 
 
-def _keep(known: list[dict[str, Any]]) -> None:
+def keep(known: list[dict[str, Any]]) -> None:
     write(folder() / "lessons.json", json.dumps(known, ensure_ascii=False, indent=1))
 
 
@@ -280,7 +274,7 @@ def merge(number: int, into: int) -> dict[str, Any] | None:
     kept |= {"seen": len(kept["things"]), "last": max(str(kept.get("last", "")), str(gone.get("last", ""))),
              "why": kept.get("why") or gone.get("why", ""), "offered": kept.get("offered") or gone.get("offered", "")}  # fmt: skip
     known.remove(gone)
-    _keep(known)
+    keep(known)
     return kept
 
 
@@ -305,7 +299,7 @@ def remember(case: Case) -> list[int]:
             given.append(_note(case, "missed", found.family, found.text))
         elif found.weight == SERIOUS and found.explained:
             given.append(
-                _note(case, "noise", f"{found.step}/{found.family}", _rule_of(found), found.explained)
+                _note(case, "noise", f"{found.step}/{found.family}", rule_of(found), found.explained)
             )
     for step in case.steps:
         if step.state == FAILED:
@@ -313,7 +307,7 @@ def remember(case: Case) -> list[int]:
     return list(dict.fromkeys(given))
 
 
-def _rule_of(found: Finding) -> str:
+def rule_of(found: Finding) -> str:
     """For YARA, the name of the rule is enough: the rest is its description."""
     return re.split(r" ?: ", found.text)[0] if found.family in ("yara", "learned") else found.text
 
@@ -339,8 +333,8 @@ def forget(what: str) -> bool:
     if what.isdigit():
         known = lessons()
         left = [one for one in known if one["id"] != int(what)]
-        _keep(left)
-        _page(int(what)).unlink(missing_ok=True)
+        keep(left)
+        ticket_page(int(what)).unlink(missing_ok=True)
         return len(left) < len(known)
     place = folder() / "rules" / f"{what}.yar"
     if not re.fullmatch(r"\w+", what) or not place.is_file():
@@ -454,6 +448,18 @@ def learn(case: Case, text: str, sample: Path | None = None) -> tuple[str, str]:
     return name, ""
 
 
+def one_name(rule: str) -> str:
+    """The word that all the texts of a rule hold, when they are several: a rule that knows a trap by its name only."""
+    texts = [text.lower() for text in re.findall(r'(?m)\$\w*\s*=\s*"((?:[^"\\\n]|\\.)+)"', rule)]
+    others = re.search(r"(?m)\$\w*\s*=\s*[/{]", rule)
+    if len(texts) < 2 or others:
+        return ""
+    words = [
+        word for word in re.findall(r"[^\W\d_]{5,}", " ".join(texts)) if all(word in text for text in texts)
+    ]
+    return max(words, key=len, default="")
+
+
 def _samples(case: Case, sample: Path | None) -> Iterator[tuple[str, bytes]]:
     if sample:
         yield sample.name, _read(sample)
@@ -502,127 +508,13 @@ def fingerprint(place: Path) -> str:
     return hashlib.sha256(_read(place)).hexdigest()
 
 
-# What the person may send
+# What the person may send (tickets.py)
 
-# Why it is worth a ticket: for the panel, then the first line of the ticket. The first ones are the most useful.
-_WORTH = {
-    "wrong": (("You corrected this answer", "Vous avez corrigé cette réponse"),
-              ("The tool gave a wrong answer", "L'outil a donné une mauvaise réponse")),
-    "rule": (("This trap was not known yet", "Ce piège n'était pas encore connu"),
-             ("A rule that recognises a new trap", "Une règle qui reconnaît un nouveau piège")),
-    "missed": (("The tool missed this trap again", "L'outil a encore raté ce piège"),
-               ("The tool missed this trap", "L'outil n'a pas vu ce piège")),
-    "noise": (("The same false alarm came back", "La même fausse alerte est revenue"),
-              ("A false alarm", "Une fausse alerte")),
-    "broken": (("The same step failed again", "La même étape est encore tombée en panne"),
-               ("A step that fails", "Une étape en panne")),
-}  # fmt: skip
-_OFFER = (
-    "The ticket is already written, without your name or your folders. You read it on GitHub, where it will be public, and press Create. "
-    "Once corrected, it serves everybody.",
-    "Le ticket est déjà écrit, sans votre nom ni vos dossiers. Vous le relisez sur GitHub, où il sera public, et vous appuyez sur Create. "
-    "Une fois corrigé, tout le monde en profite.",
-)
 ANSWERS = {"stop": ("STOP", "STOP"), "check": ("CHECK FIRST", "À VÉRIFIER"), "nothing_found": ("NOTHING FOUND", "RIEN TROUVÉ")}  # fmt: skip
 
 
-def offer(case: Case) -> dict[str, Any] | None:
-    """The one lesson of this check that is worth a ticket. Each lesson is offered once, whatever the person says."""
-    known, order = lessons(), list(_WORTH)
-    worth = [one for one in known if str(case.folder) in one["from"] and one["type"] in _WORTH and not one.get("offered")
-             and (one["type"] in ("wrong", "rule") or one["seen"] >= OFTEN)]  # fmt: skip
-    if not worth or case.offer:
-        return None
-    best = min(worth, key=lambda one: (order.index(one["type"]), -one["seen"]))
-    best["offered"] = date.today().isoformat()
-    _keep(known)
-    page = ticket(best["id"])
-    title = case.say(*_WORTH[best["type"]][0])
-    case.offer = {"id": best["id"], "title": title, "text": case.say(*_OFFER), "page": str(page)}
-    case.save()
-    return best
-
-
-def share(number: int, named: bool = False, sentence: str = "") -> tuple[str, str] | None:
-    """The text of the ticket and the address that opens it, already filled in. Nothing is sent from here."""
-    from .rules import kind_name
-
-    known = lessons()
-    lesson = next((one for one in known if one["id"] == number), None)
-    if not lesson:
-        return None
-    if sentence:  # kept for the button of the panel, and for the next time
-        lesson["short"] = clean(sentence)
-        _keep(known)
-    last = next((told for told in reversed(checks()) if told["folder"] in lesson.get("from", ())), {})
-    lang = lesson.get("lang", "en")
-    french = lang == "fr"
-
-    def say(english: str, french_words: str) -> str:
-        return french_words if french else english
-
-    key, kind = str(last.get("same", "")), str(last.get("kind") or lesson.get("kind") or "")
-    if named or kind in ("package", "repository"):
-        target = f"{last.get('name', '?')} ({key})"
-    else:
-        target = f"{kind_name(kind, lang)} {say('(name kept private)', '(nom non communiqué)')}"
-    given, _, wanted = (
-        lesson["about"].partition(">") if lesson["type"] == "wrong" else (last.get("answer", ""), "", "")
-    )
-    kept = rules().get(lesson["about"]) if lesson["type"] == "rule" else None
-    colon = say(": ", " : ")
-    head = say(*_WORTH.get(lesson["type"], _WORTH["missed"])[1])
-    what = lesson.get("short") or lesson["text"]
-    seen = say(f"{lesson['seen']} different things", f"{lesson['seen']} choses différentes")
-    rows = [
-        (say("Checked", "Vérifié"), target),
-        (
-            say("Answer given", "Réponse donnée")
-            if wanted
-            else say("Answer once Claude had read it", "Réponse après lecture par Claude"),
-            _named(given, french),
-        ),
-        (say("Expected answer", "Réponse attendue"), _named(wanted, french)),
-        (say("Why", "Pourquoi"), lesson.get("why", "") if lesson.get("why") != what else ""),
-        (say("Met in", "Rencontré dans"), seen if lesson["seen"] > 1 else ""),
-        (say("Rule", "Règle"), f"\n{kept.read_text('utf-8').strip()}" if kept else ""),
-    ]
-    about = f"whatwillrun {last.get('version', __version__)}, {platform.system()}, {lesson['type']}/{lesson['about']}"
-    text = "\n".join(
-        [f"{head}{colon}{what}", "", *(f"{name}{colon}{told}" for name, told in rows if told), "", about]
-    )
-    hidden = "" if named or kind in ("package", "repository", "url", "command") else str(last.get("name", ""))
-    text = anonymous(text, hidden)
-    title = textwrap.shorten(text.splitlines()[0], 90, placeholder="…")
-    while True:
-        address = f"{ISSUE}?{urlencode({'template': 'lesson.yml', 'title': title, 'ticket': text})}"
-        if len(address) <= ADDRESS:
-            return text, address
-        text = f"{text[: len(text) * 2 // 3]} (...)\n\n{about}"
-
-
-def _named(answer: str, french: bool) -> str:
-    return ANSWERS[answer][french] if answer in ANSWERS else ""
-
-
-def _page(number: int) -> Path:
+def ticket_page(number: int) -> Path:
     return folder() / f"ticket-{number}.html"
-
-
-def ticket(number: int, named: bool = False, sentence: str = "") -> Path | None:
-    """A page that leads to GitHub: the address is too long for the systems that open one, or to be copied."""
-    told = share(number, named, sentence)
-    if not told:
-        return None
-    text, address = html.escape(told[0]), html.escape(told[1])
-    write(
-        _page(number),
-        '<!doctype html>\n<html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
-        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">'
-        f'<meta http-equiv="refresh" content="0;url={address}"><title>whatwillrun</title></head>'
-        f'<body><p><a href="{address}">GitHub</a></p><pre>{text}</pre></body></html>\n',
-    )
-    return _page(number)
 
 
 def anonymous(text: str, hidden: str = "") -> str:

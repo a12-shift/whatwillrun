@@ -232,7 +232,7 @@ The corrected rows are the same files, after I had seen the mistakes: only the n
 
 **No honest file could get NOTHING FOUND at first**, because Windows gave no answer about any signature: the check had been started from PowerShell 7. Four installers were too slow to get an answer, and the computer that had fifteen others was stopped before the end. The eight that still have no answer are bigger than 300 MB.
 
-**The honest STOP** is Factory, an AI assistant for code. It writes `[LLM]` in front of its messages, as some malware do to deceive the AI that reads them, and a public YARA rule recognises one of its libraries. It is not corrected yet.
+**The honest STOP** is Factory, an AI assistant for code. It writes `[LLM]` in front of its messages, as some malware do to deceive the AI that reads them, and a public YARA rule recognises one of its libraries. [0.5.0 corrects it](#050-as-a-whole).
 
 ## What 0.5.0 adds, measured one by one
 
@@ -259,7 +259,27 @@ In the loader, 62 functions out of 3,384 stay in the language of VMProtect, and 
 
 **What sandboxes do not say.** They show some activity for nearly every program, honest or not, so "it starts other programs" proves nothing. And 15 of the 49 malware were called malicious by none of them.
 
-**Not measured yet**: the answers of 0.5.0 as a whole on new malware. This is done every week on computers of GitHub, with the published version.
+## 0.5.0 as a whole
+
+Measured in the night of 23 December 2026, before the release, on computers of GitHub that are erased afterwards. Nothing was run. As before, these are the answers of the rules alone, for somebody without any key, before Claude reads anything.
+
+"Never met" means that nothing was corrected after looking at these files. The honest ones were checked just before the last correction, which only reads texts that are mostly coded, and the malware just after it. The malware are the ones that MalwareBazaar had received in the last hours, and it was not asked about them. The honest files are installers that winget had received in the last seven days.
+
+| | Files | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| Malware, never met | 60 | 8 | 52 | 0 |
+| Honest, never met | 49 | 0 | 40 | 9 |
+| Malware that I had already seen, 0.4.3 | 40 | 11 | 28 | 1 |
+| Malware that I had already seen, 0.5.0 | 45 | 13 | 32 | 0 |
+| Honest that I had already seen, 0.5.0 | 46 | 1 | 35 | 10 |
+
+9 honest files never met and 14 of the others have no answer: they were too big, or the computer ran out of time. 0.4.3 had no answer for 5 of the malware.
+
+**What it means.** Without a key and without Claude, the rules let no malware of this list pass for clean, and accuse no honest file that they had never met. They also hesitate a lot: 52 of 60 malware and 40 of 49 honest files get the same CHECK FIRST. For 30 of these 40, the only reason is that nobody guarantees a version of a few days. Telling them apart is what Claude reads the files for, and what VirusTotal helps with. That part is not measured here.
+
+**The STOP on an honest file** is Factory again. A public rule rang on the small program that starts its updates, another one on a library that makes PDF files, and a page of its help tells how to install it with one command. These are three files out of seven hundred, and they were added up as if they were one. A rule that is not sure of itself now only counts with a sign in the same file, in the one that holds it, or in a small package. I checked Factory again on my computer: CHECK FIRST. The table keeps the answer of that night. None of the malware above got STOP from such an addition.
+
+I do not publish the list of the malware nor the answers one by one: they would mostly help those who write them.
 
 ## What is still not followed
 

@@ -91,8 +91,8 @@ Un tel outil ne reçoit jamais RIEN TROUVÉ, même s'il ne vole rien. Le plugin 
 - **Sur votre ordinateur.** Ce qui a été jugé STOP le reste, et « la dernière fois, ça allait » ne compte jamais. Quand Claude trouve ce qu'aucune étape n'avait vu, il peut écrire une règle pour les vérifications suivantes. La règle doit reconnaître le piège, et elle est refusée si elle sonne aussi sur des fichiers ordinaires de votre ordinateur.
 - **Avec vous.** Dites qu'une réponse était fausse, et pourquoi. La prochaine vérification de la même chose en tient compte.
 - **Pour tout le monde, si vous voulez.** Voici ce qui se passe :
-  1. Quand ça vaut la peine, et une seule fois par leçon, le panneau montre un bouton : un ticket est déjà écrit, sans votre nom, vos dossiers ni vos adresses privées.
-  2. Vous appuyez dessus, ou vous dites oui à Claude. Le ticket s'ouvre sur GitHub, et vous appuyez sur **Create**. Il n'y a rien à écrire. Il est public, et rien ne part sans vous.
+  1. Quand ça vaut la peine, et une seule fois par leçon, le panneau montre un bouton : un ticket est déjà écrit, dans votre langue. Il dit ce qui a été vérifié, ce que l'outil a répondu, ce qu'il aurait dû répondre et ce qui le montre. Il ne contient jamais votre nom, vos dossiers ni vos adresses privées. Pour un programme, il donne le nom et l'empreinte, pour que je puisse le retrouver ; pour un document ou un lien personnel, ni l'un ni l'autre.
+  2. Vous appuyez dessus, ou vous dites oui à Claude. Le ticket s'ouvre sur GitHub, et vous appuyez sur **Create**. Il n'y a rien à écrire. Il est public, et rien ne part sans vous. Claude peut cacher le nom et l'empreinte si vous le demandez.
   3. Je refais le piège sous la forme d'une copie inoffensive et je vérifie que la version actuelle se trompe. Ensuite je la corrige, et je repasse toutes les attaques : aucune ne doit recevoir une réponse plus douce.
   4. La version suivante apporte la correction à tout le monde. Si vous avez coché la case du ticket, ses notes vous remercient par votre pseudo GitHub. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis activez la mise à jour automatique.
 
@@ -297,7 +297,14 @@ Ces résultats corrigés sont flatteurs, puisque j'avais vu les listes. Avec un 
 
 Attendez-vous donc à voir souvent À VÉRIFIER, même pour de bons projets. La raison habituelle est une version si récente que presque personne ne l'avait envoyée à VirusTotal. L'outil ne peut pas les excuser, car 6 des 100 malwares n'étaient signalés par aucun antivirus non plus.
 
-Ces chiffres concernent la commande. Ce que le plugin ajoute, la lecture de l'intérieur des fichiers, est testé sur des échantillons inoffensifs et pas encore mesuré à grande échelle.
+Ces chiffres concernent la commande. **Le plugin, lui, lit les fichiers.** La version 0.5.0, sur des fichiers qu'elle n'avait jamais rencontrés, sans aucune clé et avant que Claude lise quoi que ce soit :
+
+| | Nombre | STOP | À VÉRIFIER | RIEN TROUVÉ |
+|---|--:|--:|--:|--:|
+| Malwares reçus dans les dernières heures | 60 | 8 | 52 | 0 |
+| Installateurs honnêtes de la semaine | 49 | 0 | 40 | 9 |
+
+Aucun malware n'est passé pour sain et aucun fichier honnête n'a été accusé, mais les règles seules hésitent la plupart du temps. Ce que Claude trouve en lisant n'est pas dans ce tableau.
 
 La méthode, les résultats bruts et chaque erreur sont dans [docs/measures.md](docs/measures.md) (en anglais). Pour refaire la mesure des attaques, clonez le projet et lancez `uv run python bench/run.py attacks`. Elle ne contacte personne et prend une seconde.
 

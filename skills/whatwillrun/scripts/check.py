@@ -33,7 +33,7 @@ check.py learn [--sample FILE] < rule               keep a YARA rule that recogn
 check.py wrong ANSWER "why"                         the person says what the answer should have been
 check.py lessons                                    what the earlier checks taught, and the learned rules
 check.py same N M                                   the lessons N and M are one trap, in other words
-check.py share N ["one sentence"] [--open]          a ticket already written. --open shows it on GitHub, after a yes
+check.py share N ["its title"] [--no-name] [--open] a ticket already written. --open shows it on GitHub, after a yes
 check.py forget N | RULE | all                      drop a lesson, a rule, or everything
 check.py tools [install [NAME ...]]                 the analysis tools and the sources
 check.py connect virustotal                         1000 free questions a day for this person, after a clear yes
@@ -74,6 +74,7 @@ from route import (  # noqa: E402
     rules,
     setup,
     sources,
+    tickets,
     tools,
 )
 from route.case import DONE, GOOD, NOTE, PLAIN, SERIOUS, YOURS, Case, Finding, Gap, Step, Verdict, home  # noqa: E402
@@ -139,11 +140,13 @@ def main() -> int:
     parser.add_argument(
         "--no-name",
         action="store_true",
-        help="share without the name of what was checked. The choice is kept, --name takes it back",
+        help="share without the name of what was checked (for a ticket, without its fingerprint either). The choice is kept, --name takes it back",
     )
     parser.add_argument("--link", default="")
     parser.add_argument("--sample", type=Path, help="the file that a new rule must recognise")
-    parser.add_argument("--name", action="store_true", help="say in the ticket what was checked")
+    parser.add_argument(
+        "--name", action="store_true", help="say in the ticket what was checked, even a document"
+    )
     parser.add_argument("--open", action="store_true", help="open the ticket in the browser of the person")
     options = parser.parse_intermixed_args()  # the file may come after the options
     return globals()[f"_{options.action}"](options)
@@ -420,10 +423,14 @@ def _verdict(options: argparse.Namespace) -> int:
 
 
 def _offer(case: Case) -> None:
-    lesson = learning.offer(case)
+    try:
+        lesson = tickets.offer(case)
+    except Exception as error:  # a ticket that nobody asked for must not break the answer
+        print(f"The ticket could not be written ({type(error).__name__}).", file=sys.stderr)
+        return
     if lesson:
         print(f"Lesson {lesson['id']} is worth a ticket. Offer it once, in one sentence at the end of your answer.\n"
-              f"  Now: check.py share {lesson['id']} \"what happens, in one short sentence\". The ticket is then ready, and the panel has a button for it.\n"
+              f"  Now: check.py share {lesson['id']} \"what happens, in {tickets.SENTENCE} characters at most\". It is the title: say what the thing does, not that it is bad. The panel then has a button.\n"
               f"  After a yes: check.py share {lesson['id']} --open. It is public, and they press Create themselves.")  # fmt: skip
 
 
@@ -431,11 +438,13 @@ def _offer(case: Case) -> None:
 
 
 def _learn(options: argparse.Namespace) -> int:
-    name, problem = learning.learn(
-        _case(options), " ".join(options.words) or sys.stdin.read(), options.sample
-    )
+    text = " ".join(options.words) or sys.stdin.read()
+    name, problem = learning.learn(_case(options), text, options.sample)
     print(problem or f"Learned: {name}. The next checks look for it. check.py forget {name} removes it.",
           file=sys.stderr if problem else sys.stdout)  # fmt: skip
+    if not problem and (word := learning.one_name(text)):
+        print(f"All its texts hold the same name ({word}): the same trap under another name would pass. If you can, learn a rule on what it does: "
+              "the way it hides, the file that it leaves, the words of its message. Then forget this one.")  # fmt: skip
     return 3 if problem else 0
 
 
@@ -480,21 +489,26 @@ def _lessons(options: argparse.Namespace) -> int:
 
 
 def _share(options: argparse.Namespace) -> int:
-    number, *sentence = options.words or [""]
-    told = learning.share(int(number), options.name, " ".join(sentence)) if number.isdigit() else None
+    number, *words = options.words or [""]
+    sentence = " ".join(words).strip()
+    if len(sentence) > tickets.SENTENCE:
+        print(f"This is the title of the ticket: {tickets.SENTENCE} characters at most, and yours has {len(sentence)}.", file=sys.stderr)  # fmt: skip
+        return 3
+    named = True if options.name else False if options.no_name else None
+    told = tickets.share(int(number), named, sentence) if number.isdigit() else None
     if not told:
         print("Give the number of a lesson (check.py lessons).", file=sys.stderr)
         return 3
-    print(told[0])
-    place = learning.ticket(int(number), options.name)
+    print(told.text)
+    place = tickets.prepare(int(number))
     if options.open and place and _browse(place):
         print("\nIt is open in their browser. Nothing is public before they press Create.")
     elif options.open:
         print(
-            f"\nNo browser here. Nothing is public. To send it, they open this address and press Create:\n{told[1]}"
+            f"\nNo browser here. Nothing is public. To send it, they open this address and press Create:\n{told.address}"
         )
     else:
-        print(f"\nReady. Nothing is public. After a yes: check.py share {number} --open")
+        print(f"\nReady. Nothing is public. Read it: does it say enough for somebody who never saw this file? After a yes: check.py share {number} --open")  # fmt: skip
     return 0
 
 

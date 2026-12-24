@@ -1,0 +1,45 @@
+name: Une réponse fausse, ou quelque chose en panne
+description: Un piège qui est passé, une alerte pour rien, une étape en panne. Le plugin le remplit pour vous
+labels: [answer]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **C'est le plugin qui a ouvert cette page ?** Tout est écrit. Relisez, changez ce que vous voulez, puis appuyez sur **Create**.
+        **Vous l'écrivez vous-même ?** Les deux premières cases suffisent.
+
+        C'est public, sous votre pseudo GitHub, et GitHub vous prévient quand c'est corrigé. Si des gens risquent d'être piégés d'ici là, passez par un [signalement privé](https://github.com/a12-shift/whatwillrun/security/advisories/new).
+  - type: textarea
+    id: checked
+    attributes:
+      label: Ce qui a été vérifié
+      description: La commande, l'adresse, le projet, ou le nom du fichier et son SHA-256. Pour une vraie attaque, écrivez hxxps:// et ne joignez jamais le programme.
+  - type: textarea
+    id: ticket
+    attributes:
+      label: Ce qui ne va pas
+      description: Ce que l'outil a répondu, et ce qu'il aurait dû répondre.
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: Ce qui le montre
+      description: Ce qui a été vu, et dans quel fichier. Retirez ce que vous voulez garder pour vous.
+  - type: textarea
+    id: rule
+    attributes:
+      label: Règle
+      description: Seulement quand le plugin en a écrit une.
+      render: yara
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Le numéro en bas du rapport, ou whatwillrun --version.
+  - type: checkboxes
+    id: thanks
+    attributes:
+      label: Merci, si vous voulez
+      options:
+        - label: Vous pouvez me remercier par mon pseudo GitHub dans les notes de la version qui corrige. Il y restera.

@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time
+import traceback
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -89,6 +90,12 @@ class Verdict:
     kind: str = ""  # for STOP, the harm that it does (behaviour.py)
 
 
+def _where(error: Exception) -> str:
+    """The line of this tool that failed: with it, somebody who never saw the file can correct it."""
+    own = [one for one in traceback.extract_tb(error.__traceback__) if Path(one.filename).parent == Path(__file__).parent]  # fmt: skip
+    return f" ({Path(own[-1].filename).name}, {own[-1].lineno})" if own else ""
+
+
 @dataclass
 class Case:
     folder: Path
@@ -147,7 +154,7 @@ class Case:
         try:
             yield step
         except Exception as error:
-            step.result, step.tone = f"{type(error).__name__}: {error}"[:200], ODD
+            step.result, step.tone = f"{type(error).__name__}: {error}"[:200] + _where(error), ODD
             step.seconds = round(time.monotonic() - began, 1)
             self.fail(step, step.result)
             return

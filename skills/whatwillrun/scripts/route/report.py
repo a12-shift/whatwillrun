@@ -169,7 +169,7 @@ def page(case: Case, public: dict[str, str] | None = None) -> str:
     machine = [step for step in steps if step["state"] in ("waiting", "running")]
     over = [step for step in steps if step["state"] in ("done", "skipped", "failed", "unable")]
     main = next(iter(told["items"]), {})
-    facts = [str(told["kind"] and _kind(told["kind"], case.lang))]
+    facts = [str(told["kind"] and kind_of(told["kind"], case.lang))]
     if main.get("size"):
         facts.append(_size(main["size"], case.lang))
     when = datetime.fromtimestamp(told["started"])
@@ -415,7 +415,7 @@ def _files(told: dict[str, Any], say: Any) -> str:
         flag = worst.get(item["name"], "")
         note = item["vouched"] and say("recognised", "reconnu")
         rows.append(f'<li class="{flag}" style="--d:{min(int(item["depth"]), 6)}"><span class="name">{_e(item["name"])}</span>'
-                    f'<span class="kind">{_e(_kind(item["kind"], told["lang"]))}</span><span class="size">{_size(item["size"], told["lang"]) if item["size"] else ""}</span>'
+                    f'<span class="kind">{_e(kind_of(item["kind"], told["lang"]))}</span><span class="size">{_size(item["size"], told["lang"]) if item["size"] else ""}</span>'
                     f'<span class="ok">{_e(note)}</span></li>')  # fmt: skip
     more = (
         f'<p class="small">{say("and", "et")} {len(items) - 300} {say("more", "de plus")}</p>'
@@ -447,7 +447,7 @@ def _out(steps: list[dict[str, Any]], visited: list[str], say: Any, french: bool
     return f'<section class="sent">{_title(say("What left this computer", "Ce qui a quitté ce PC"))}<div class="in">{sent}</div></section>'
 
 
-def _kind(kind: str, lang: str) -> str:
+def kind_of(kind: str, lang: str) -> str:
     from .rules import kind_name
 
     own = {"setup": ("first route", "route de départ"), "folder": ("folder", "dossier"), "repository": ("GitHub repository", "dépôt GitHub"), "package": ("package", "paquet"),

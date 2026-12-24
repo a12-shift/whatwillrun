@@ -2,7 +2,7 @@
 
 ## The most useful thing
 
-Send me a command, a file or a link that got the wrong answer. If you use the plugin, tell Claude that the answer was wrong: the ticket is written for you, and you only press the button. If it is a real attack, change the address to something ending in `.example` and remove the program: the way it hides is what I need.
+Send me a command, a file or a link that got the wrong answer. If you use the plugin, tell Claude that the answer was wrong: the ticket is written for you, and you only press the button. By hand, two boxes are enough: what was checked, and what is wrong. If it is a real attack, change the address to something ending in `.example` and remove the program: the way it hides is what I need.
 
 Tick the box of the ticket if you want to be thanked: the notes of the version that corrects it then say "Found by" and your GitHub name.
 
@@ -51,6 +51,7 @@ Malware is only downloaded inside GitHub Actions. On your computer, the script r
 - `route/files.py`, `projects.py`, `links.py` and `commands.py` choose the steps for each kind of target. `rules.py` weighs what they found.
 - `route/nature.py` keeps malware apart from what a tool does by nature: an activator, a driver loader, a cheat. `route/setup.py` is the first route, the one of `/whatwillrun:setup`.
 - `route/tools.py` installs the analysis tools of `references/tools.json`. A new version needs its new fingerprints, and a look at what changed.
+- `route/tickets.py` writes the ticket of a lesson, one box of the form for each question. The two forms, `lesson.yml` and `lesson.fr.yml`, must have the same boxes, and a test compares them.
 - `route/learning.py` remembers the checks, notes the lessons and keeps the learned rules. A lesson never makes an answer softer, and a test checks it. [improving.md](skills/whatwillrun/references/improving.md) says how a lesson becomes a correction.
 - `hooks/register.tsx` draws the panel, and `route/report.py` the page. `claude plugin validate .` and `claude plugin test .` check the panel.
 
