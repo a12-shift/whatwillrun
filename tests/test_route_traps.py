@@ -103,6 +103,15 @@ def test_what_a_person_would_get_is_not_left_out_in_silence(opened, trap):
     assert seen(route), [one.name for one in route.items]
 
 
+def test_two_files_of_one_name_keep_their_own_signs(opened):
+    route = opened("a.zip", zipped(("a.zip", zipped(("run.bat", BAT))), ("b.zip", zipped(("run.bat", BAT + b"rem 2"))), ("c.zip", zipped(("run.bat", BAT + b"rem 3")))))  # fmt: skip
+    assert [one.name for one in route.items if one.kind == "script"] == [
+        "run.bat",
+        "b.zip/run.bat",
+        "c.zip/run.bat",
+    ]
+
+
 @pytest.mark.parametrize(("name", "data"), [
     ("a.zip", FIRST), ("a.zip", zipped(README, ("folder/", b""), ("folder/b.txt", TEXT))), ("a.tar", tarred(README, ("latest", None))),
     ("a.txt.gz", gzip.compress(TEXT)), ("notes.z.txt", TEXT),

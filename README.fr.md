@@ -38,7 +38,7 @@ C'est un plugin pour [Claude Code](https://code.claude.com/docs/fr/overview), li
 | Ce qu'il faut | À quoi ça sert | Sans ça |
 |---|---|---|
 | [uv](https://docs.astral.sh/uv/getting-started/installation/) | Fait tourner le plugin, avec Python | Rien ne marche |
-| Des outils d'analyse, 116 Mo sous Windows | Ouvrir les archives et lire les programmes. Versions officielles, comparées à leur empreinte | Il voit moins de choses, et le dit |
+| Des outils d'analyse, 117 Mo sous Windows | Ouvrir les archives et lire les programmes. Versions officielles, comparées à leur empreinte | Il voit moins de choses, et le dit |
 | VirusTotal, facultatif | Ce que disent 70 antivirus. Une identité gratuite pour vous seul, sans compte | Les sources gratuites répondent quand même |
 
 ## Avec Claude Code
@@ -60,7 +60,7 @@ C'est un plugin pour [Claude Code](https://code.claude.com/docs/fr/overview), li
 3. **Déjà connu ?** Les empreintes et les noms sont comparés à des sources publiques.
 4. **Lire dedans** : des règles et des outils lisent le contenu, puis Claude lit les endroits qu'ils désignent. Quand un programme montre quelque chose de sérieux, ou qu'il est trop long pour être lu en entier, la route lit ses instructions autour des endroits qui comptent.
 5. **D'où ça vient** : qui le publie, depuis quand, et si c'est bien le vrai.
-6. **Juger** : est-ce un malware, et que se passera-t-il si vous le lancez ? Une preuve, ou deux signes sérieux de genres différents, donnent STOP. Un site récent ou un éditeur inconnu, jamais : c'est le contexte, et il donne À VÉRIFIER. Un contenu illisible, ou une source qui ne répond pas, interdit RIEN TROUVÉ. Seuls VirusTotal et MalwareBazaar, facultatifs, sont simplement cités comme absents.
+6. **Juger** : est-ce un malware, et que se passera-t-il si vous le lancez ? Une preuve, ou deux signes sérieux de genres différents, donnent STOP. Un site récent ou un éditeur inconnu, jamais : c'est le contexte, et il donne À VÉRIFIER. Un contenu illisible interdit RIEN TROUVÉ, comme le silence d'une source qui aurait pu changer la réponse. VirusTotal et MalwareBazaar, facultatifs, sont simplement cités comme absents. Les registres de malwares connus se répètent : une seule réponse suffit.
 
 Claude peut rendre la réponse plus sévère. Pour écarter un signe, il doit en écrire la raison, que vous voyez dans le rapport. Il ne peut jamais écarter une preuve ni l'avis des antivirus.
 
@@ -94,9 +94,9 @@ Un tel outil ne reçoit jamais RIEN TROUVÉ, même s'il ne vole rien. Le plugin 
   1. Quand ça vaut la peine, et une seule fois par leçon, le panneau montre un bouton : un ticket est déjà écrit, dans votre langue. Il dit ce qui a été vérifié, ce que l'outil a répondu, ce qu'il aurait dû répondre et ce qui le montre. Il ne contient jamais votre nom, vos dossiers ni vos adresses privées. Pour un programme, il donne le nom et l'empreinte, pour que je puisse le retrouver ; pour un document ou un lien personnel, ni l'un ni l'autre.
   2. Vous appuyez dessus, ou vous dites oui à Claude. Le ticket s'ouvre sur GitHub, et vous appuyez sur **Create**. Il n'y a rien à écrire. Il est public, et rien ne part sans vous. Claude peut cacher le nom et l'empreinte si vous le demandez.
   3. Je refais le piège sous la forme d'une copie inoffensive et je vérifie que la version actuelle se trompe. Ensuite je la corrige, et je repasse toutes les attaques : aucune ne doit recevoir une réponse plus douce.
-  4. La version suivante apporte la correction à tout le monde. Si vous avez coché la case du ticket, ses notes vous remercient par votre pseudo GitHub. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis activez la mise à jour automatique.
+  4. La version suivante apporte la correction à tout le monde. Si vous avez coché la case du ticket, ses notes vous remercient par votre pseudo GitHub. Pour la recevoir sans y penser : `/plugin`, **Marketplaces**, whatwillrun, puis **Enable auto-update** (mise à jour automatique).
 
-- **Avec un rapport entier.** Quand une vérification est finie, vous pouvez la partager. Le panneau montre d'abord tout ce que les autres liraient, sans le nom de votre session, vos dossiers ni rien sur votre PC. Claude peut aussi cacher le nom du fichier. Vous envoyez le fichier à un ami, ou vous collez le texte dans un Gist de votre compte GitHub. Il est à vous : c'est vous qui le publiez, et vous pouvez le retirer. Aucun site ne rassemble ces rapports. Les documents, les mails et les liens personnels restent chez vous.
+- **Avec un rapport entier.** Quand une vérification est finie, vous pouvez la partager. Le panneau montre d'abord tout ce que les autres liraient, sans le nom de votre session, vos dossiers ni rien sur votre PC. Claude peut aussi cacher le nom du fichier. Vous envoyez le rapport (`shared.html`) à un ami, jamais le fichier vérifié, ou vous collez son texte dans un Gist de votre compte GitHub. Il est à vous : c'est vous qui le publiez, et vous pouvez le retirer. Aucun site ne rassemble ces rapports. Les documents, les mails et les liens personnels restent chez vous.
 
 Une leçon peut rendre une réponse plus sévère, jamais plus douce. Sinon, l'auteur d'un piège n'aurait qu'à apprendre à l'outil que son piège est sans danger.
 
@@ -119,6 +119,7 @@ Ce sont des outils qui existent déjà, dans une version fixe. Chaque téléchar
 | [YARA Forge](https://yarahq.github.io/) avec [YARA-X](https://github.com/VirusTotal/yara-x) | 11 873 règles publiques qui reconnaissent les malwares connus |
 | [capa](https://github.com/mandiant/capa) et [FLOSS](https://github.com/mandiant/flare-floss) | Dressent la liste de ce qu'un programme sait faire et du texte qu'il cache |
 | [innounp](https://github.com/jrathlev/InnoUnpacker-Windows-GUI) | Ouvre les installateurs faits avec Inno Setup, avec le plan de ce qu'ils vont faire (Windows) |
+| [UPX](https://upx.github.io/) | Défait sa propre compression, qui cache le code de beaucoup de programmes (Windows et Linux) |
 | [capstone](https://www.capstone-engine.org/) | Lit les instructions d'un programme autour des endroits qui comptent |
 | [ILSpy](https://github.com/icsharpcode/ILSpy) | Retransforme un programme .NET en code lisible (Windows) |
 | [GuardDog](https://github.com/DataDog/guarddog) | Ses règles contre les pièges dans les paquets |
@@ -135,7 +136,7 @@ Il ne faut pas croire un outil de sécurité sur parole. Voici comment contrôle
 
 - **Donnez-le à lui-même**, ou à Claude sans lui : « lis a12-shift/whatwillrun et dis-moi ce qu'il peut faire à mon ordinateur ».
 - **Lisez ce qu'il a le droit de faire.** `claude plugin validate`, sur une copie de ce dépôt, dresse la liste de ce que fait le panneau avant toute installation. Le panneau tient dans un fichier, [register.tsx](hooks/register.tsx).
-- **Vérifiez d'où viennent les fichiers.** Les versions sont fabriquées par GitHub Actions à partir du code public, jamais sur mon ordinateur, et signées : `gh attestation verify whatwillrun-*.whl -R a12-shift/whatwillrun`. [PyPI](https://pypi.org/project/whatwillrun/#files) montre la même preuve.
+- **Vérifiez d'où viennent les fichiers.** Les versions sont fabriquées par GitHub Actions à partir du code public, jamais sur mon ordinateur, et signées : [comment en contrôler une](SECURITY.md#check-a-release) (en anglais). [PyPI](https://pypi.org/project/whatwillrun/#files) montre la même preuve.
 - **Rien ne change dans votre dos.** Les bibliothèques, les outils d'analyse et les actions GitHub sont fixés à une version exacte, avec une empreinte.
 - **Lisez l'avis d'un autre outil.** Celui de Cisco relit les skills après chaque changement, et [ses constats sont expliqués un par un](SECURITY.md#what-another-scanner-says) (en anglais).
 - **Regardez les contrôles automatiques** : plus de 1 500 tests sous Windows, macOS et Linux, [CodeQL](https://github.com/a12-shift/whatwillrun/actions/workflows/codeql.yml), et un contrôle qui refuse une version dont les réponses sur les [outils risqués](#risqué-sans-être-un-malware) seraient devenues plus douces.
@@ -267,7 +268,7 @@ Les signaux les plus forts donnent STOP à eux seuls. Pour les autres, il en fau
 4. Il compare l'empreinte de chaque programme avec VirusTotal, MalwareBazaar ou le registre gratuit de Team Cymru. Si personne ne connaît le programme, il cherche dans le catalogue de winget le même fichier, ou l'endroit où son éditeur dépose ses programmes.
 5. Il pèse les signaux et ce qui manque. Une étape qu'il n'a pas pu suivre interdit la réponse RIEN TROUVÉ.
 
-La commande `whatwillrun` ne contient aucun code capable de lancer un programme ou d'écrire un fichier, et un test le vérifie. Le plugin lance les outils d'analyse de [la liste](#outils-et-sources), git et l'antivirus du système, jamais ce qu'il vérifie.
+La commande `whatwillrun` ne contient aucun code capable de lancer un programme ou d'écrire un fichier, et un test le vérifie. Le plugin lance les outils d'analyse de [la liste](#outils-et-sources), git, gh et l'antivirus du système, jamais ce qu'il vérifie.
 
 ## Fiabilité
 
@@ -282,7 +283,7 @@ Les réponses ci-dessous sont des premiers essais, sur des commandes et des fich
 | Malwares déjà publiés, avec les clés | 135 | 71 | 63 | 1 |
 | Malwares des deux derniers jours, sans clé | 100 | 7 | 93 | 0 |
 
-Ses erreurs : une fausse alerte sur winutil, trois installateurs à RIEN TROUVÉ alors qu'il avait manqué une étape, et onze pièges qu'il n'a pas vus. Je les ai corrigées.
+Ses erreurs : un STOP sur winutil et sur deux programmes officiels que plus de 30 antivirus signalent, trois installateurs à RIEN TROUVÉ alors qu'il avait manqué une étape, et onze pièges qu'il n'a pas vus. Je les ai corrigées, les deux programmes officiels seulement dans la 0.5.0. Les deux lignes avec les clés suivaient l'ancienne règle, où un nombre d'antivirus valait preuve : avec les mêmes réponses, la 0.5.0 donne STOP à 47 des 135 malwares et à aucun des 115 programmes officiels.
 
 **La version 0.4.0, sur les mêmes listes**, mesurée à nouveau le 23 décembre 2026 sans aucune clé :
 
@@ -293,7 +294,7 @@ Ses erreurs : une fausse alerte sur winutil, trois installateurs à RIEN TROUVÉ
 | Copies inoffensives d'attaques connues | 55 | 44 | 11 | 0 |
 | Malwares de deux jours | 100 | 7 | 93 | 0 |
 
-Ces résultats corrigés sont flatteurs, puisque j'avais vu les listes. Avec un script que l'outil n'a jamais rencontré, attendez-vous plutôt au premier tableau. Avec une clé gratuite de VirusTotal, 60 des 100 malwares reçoivent STOP au lieu de 7, et aucun ne reçoit RIEN TROUVÉ.
+Ces résultats corrigés sont flatteurs, puisque j'avais vu les listes. Avec un script que l'outil n'a jamais rencontré, attendez-vous plutôt au premier tableau. Avec une clé gratuite de VirusTotal, 44 des 100 malwares reçoivent STOP au lieu de 7, et aucun ne reçoit RIEN TROUVÉ. C'était 60 avant la 0.5.0, qui ne prend plus un nombre d'antivirus pour une preuve.
 
 Attendez-vous donc à voir souvent À VÉRIFIER, même pour de bons projets. La raison habituelle est une version si récente que presque personne ne l'avait envoyée à VirusTotal. L'outil ne peut pas les excuser, car 6 des 100 malwares n'étaient signalés par aucun antivirus non plus.
 
@@ -323,7 +324,7 @@ La méthode, les résultats bruts et chaque erreur sont dans [docs/measures.md](
 
 Il n'y a pas de statistiques, et la commande `whatwillrun` n'écrit rien sur votre disque. VirusTotal, MalwareBazaar et Team Cymru reçoivent des empreintes, jamais de fichier. Les sites de la commande sont vraiment contactés, donc le propriétaire d'un piège peut voir que quelqu'un l'a regardé. `--offline` ne contacte personne.
 
-Le plugin garde ses rapports, ses outils et ce qu'il a appris dans `~/.whatwillrun`, et efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Un rapport n'est public que si vous le publiez vous-même. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
+Le plugin garde ses rapports, ses outils et ce qu'il a appris dans `~/.whatwillrun`, et l'identité VirusTotal dans `~/.config/vtai` si vous l'avez acceptée. Il efface ses copies des fichiers une fois l'analyse finie. Il envoie des empreintes, des noms de sites, de paquets et de projets, et à VirusTotal l'adresse d'un lien, jamais un fichier. Les liens qui ont une partie personnelle, comme un colis ou un mot de passe à changer, ne sont pas visités sans votre accord, et seul le nom de leur site est donné. Quand GitHub ne répond plus aux questions anonymes, il passe par `gh` si vous l'avez et y êtes connecté. Un rapport n'est public que si vous le publiez vous-même. Chaque rapport dit ce qui a été demandé, et à qui. Ce que Claude lit part chez Anthropic, comme le reste de la conversation.
 
 <details>
 <summary>Qui est contacté, avec quoi et quand</summary>

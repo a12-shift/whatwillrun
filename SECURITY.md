@@ -28,7 +28,7 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 | | |
 |---|---|
 | Starts | [uv](https://docs.astral.sh/uv/) and Python, the analysis tools of [tools.json](skills/whatwillrun/references/tools.json), git, gh, Microsoft Defender or ClamAV, and your browser to show a ticket, a report to share or how to go further, after your yes |
-| Writes | In `~/.whatwillrun` only: the reports, the tools, the lessons. Its copies of the checked files are deleted at the end |
+| Writes | In `~/.whatwillrun`: the reports, the tools, the lessons. If you connect VirusTotal, its free identity goes in `~/.config/vtai/auth.header` (or in the folder of `XDG_CONFIG_HOME`), where VirusTotal asks agents to keep it: delete this file to forget it. The copies of the checked files are deleted at the end |
 | Reads | What you give it. When a rule is learned, some ordinary programs and scripts of your computer too, to refuse a rule that rings on them |
 | Sends | Fingerprints, names of sites and packages, and to VirusTotal the address of a link. Never a file. [Every site, and what it is told](skills/whatwillrun/references/network.md), and each report says what was told to whom |
 | The panel | Reads one file written by the check and draws it. It is told when a turn of Claude starts and ends, to say whether one of its steps is in progress, and keeps nothing of what is written there. It opens a page only when you press a button: the report, the one to share, how to go further, or a ticket that leads to GitHub |
@@ -39,22 +39,25 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 Each release is built by GitHub Actions from the public code, and signed there:
 
 ```sh
-gh release download v0.4.0 -R a12-shift/whatwillrun
-gh attestation verify whatwillrun-0.4.0-py3-none-any.whl -R a12-shift/whatwillrun
+gh release download v0.5.1 -R a12-shift/whatwillrun
+gh attestation verify whatwillrun-0.5.1-py3-none-any.whl -R a12-shift/whatwillrun
 ```
 
 To see what the panel does before you install the plugin, clone the project and run `claude plugin validate whatwillrun`. It lists each thing that the panel asks Claude Code for.
 
 ## What another scanner says
 
-The [skill scanner of Cisco](https://github.com/cisco-ai-defense/skill-scanner) reads the two skills after each change, and its [reports are public](https://github.com/a12-shift/whatwillrun/actions/workflows/scan.yml). For 0.4.0, it finds nothing in `setup`, and 14 things in `whatwillrun`, which it marks as critical. Here is what they are, so that you can check them:
+The [skill scanner of Cisco](https://github.com/cisco-ai-defense/skill-scanner) reads the two skills after each change, and its [reports are public](https://github.com/a12-shift/whatwillrun/actions/workflows/scan.yml). It finds nothing in `setup`, and about twenty things in `whatwillrun`, one of them critical for 0.5.0. Here is what they are, so that you can check them:
 
-| Finding | Number | What it is |
-|---|--:|---|
-| Direct socket connection | 1 | The question to a WHOIS server, which gives the age of a site. `sites.py`, `_whois` |
-| Network requests | 10 | The downloads and the questions of [network.md](skills/whatwillrun/references/network.md) |
-| Hidden Unicode letters | 2 | The code that looks for these letters in what it checks |
-| Password in the code | 1 | `VelvetSweatshop`, the public password that Excel tries by itself. Malicious documents use it to hide |
+| Finding | What it is |
+|---|---|
+| Direct socket connection | The question to a WHOIS server, which gives the age of a site. `sites.py`, `_whois` |
+| Network requests | The downloads and the questions of [network.md](skills/whatwillrun/references/network.md) |
+| Hidden Unicode letters | The code that looks for these letters in what it checks |
+| Password in the code | `VelvetSweatshop`, the public password that Excel tries by itself. Malicious documents use it to hide |
+| An instruction that fetches and runs remote content | A line of `SKILL.md` that lists the harms of malware, among them "downloads and starts another program". It describes, and orders nothing |
+| A secret that reaches the network | Your own abuse.ch key, if you have one, sent to abuse.ch only. `keys.py`, `files.py`, `exits.py` |
+| An address that the documentation does not name | The word `trap` in an example of `leads.py`, `https://trap`, which is no site |
 
 A scanner that reads the traces of malware looks a little like malware. I do not hide these findings from the report.
 

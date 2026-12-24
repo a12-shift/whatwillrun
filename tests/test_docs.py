@@ -42,6 +42,16 @@ def test_the_version_is_the_same_everywhere():
     project = re.search(r'^version = "(.+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)[1]
     assert __version__ == project == plugin["version"]
     assert f"## {__version__}" in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert f"whatwillrun-{__version__}-py3-none-any.whl" in (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+
+
+def test_every_tool_that_the_plugin_starts_is_named():
+    tools = json.loads((ROOT / "skills/whatwillrun/references/tools.json").read_text(encoding="utf-8"))
+    names = tools.get("tools", tools)
+    for page in ("README.md", "README.fr.md"):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        for name, told in names.items() if isinstance(names, dict) else ((one["name"], one) for one in names):
+            assert (told.get("home") or name) in text, (page, name)
 
 
 def test_the_links_of_the_pages_lead_somewhere():

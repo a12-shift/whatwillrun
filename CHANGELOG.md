@@ -49,7 +49,7 @@ On 60 malware that it had never met, without a key and before Claude reads, this
 
 **Share a report, if you want to**
 
-- At the end of a check, a button of the panel shows what others would read. The name of your Windows account, your folders and what your PC has are taken out, and Claude can hide the name of the file. You send the file to a friend, or paste the text in a Gist of your own GitHub account. It is yours, and you can remove it. No site collects these reports. Documents, mails, personal links and commands that hold a password cannot be shared.
+- At the end of a check, a button of the panel shows what others would read. The name of your Windows account, your folders and what your PC has are taken out, and Claude can hide the name of the file. You send the report to a friend, or paste its text in a Gist of your own GitHub account. It is yours, and you can remove it. No site collects these reports. Documents, mails, personal links and commands that hold a password cannot be shared.
 
 **A ticket that is worth reading**
 

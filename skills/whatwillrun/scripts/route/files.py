@@ -512,7 +512,7 @@ class FileRoute:
     def runnable(self) -> list[Item]:
         """The files that would run, the biggest programs first. Libraries come last."""
         order = {"windows_program": 0, "msi": 0, "script": 1, "shortcut": 1}
-        library = (".dll", ".sys", ".node", ".pyd")
+        library = rules.LIBRARY
         # Nobody else has ever seen what I opened myself.
         mine = [item for item in self.items if not item.notes.get("unlocked")]
         found = [item for item in mine if item.runs or item.kind in ("ole", "ooxml", "pdf")]
@@ -764,7 +764,7 @@ class FileRoute:
             or (
                 item.kind == "windows_program"
                 and (
-                    (item.size > 200_000 and not name.endswith((".dll", ".sys", ".node", ".pyd")))
+                    (item.size > 200_000 and not name.endswith(rules.LIBRARY))
                     or item.notes.get("unlocked")
                     or _hollow(item)
                     or _squeezed(item)
@@ -1095,11 +1095,18 @@ class FileRoute:
             except OSError as error:
                 return error
 
-        size = 0
+        size, names = 0, {item.name for item in self.items}
         with ThreadPoolExecutor(8) as pool:
             for (_, name), item in zip(taken, pool.map(one, range(len(taken)), taken), strict=True):
                 if isinstance(item, Item):
                     item.number = len(self.items) + 1
+                    if (
+                        item.name in names
+                    ):  # each archive can hold a run.bat: the signs of one never replace those of another
+                        item.name = f"{parent.name}/{item.name}"
+                    if item.name in names:
+                        item.name = f"{item.number}/{item.name}"
+                    names.add(item.name)
                     self.items.append(item)
                     size += item.size
                 elif getattr(item, "winerror", 0) in (
@@ -1485,6 +1492,7 @@ class FileRoute:
     def _traces(self, step: Step) -> None:
         say = self.case.say
         everything: dict[str, list[dict[str, str]]] = {}
+        acts: set[str] = set()
         found_links: set[str] = set()
         spoken: dict[str, list[str]] = {}
         for item in self.items:
@@ -1518,6 +1526,8 @@ class FileRoute:
             seen += self._ways_out(item.name, text, seen)
             if seen:
                 everything[item.name] = [asdict(one) for one in seen]
+                if readable and rules.STARTS_PROGRAMS.search("\n".join(text)):
+                    acts.add(item.name)
         self.links += sorted(found_links)[:200]
         self.case.keep("traces.json", json.dumps(everything, ensure_ascii=False, indent=1))
         self.case.keep("addresses.txt", "\n".join(sorted(found_links)))
@@ -1528,7 +1538,12 @@ class FileRoute:
                       and kinds.extension(item.name) in ("md", "txt", "rst", "adoc") and rules.only_help(everything.get(item.name, ()))}  # fmt: skip
         big = {item.name for item in self.items if item.size > (TALKATIVE if item.kind != "script" else BUNDLE) and item.kind not in DOCUMENTS}  # fmt: skip
         told = rules.judge_traces(
-            self.case, step, everything, source=frozenset(help_pages), big=frozenset(big)
+            self.case,
+            step,
+            everything,
+            source=frozenset(help_pages),
+            big=frozenset(big),
+            able=frozenset(acts),
         )
         for name, number in help_pages.items():
             if any(one["group"] == "brings" for one in everything.get(name, ())):

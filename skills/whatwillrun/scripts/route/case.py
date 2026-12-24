@@ -67,6 +67,7 @@ class Finding:
     words: bool = False  # known only from words kept inside, which may be there for another reason
     kind: str = ""  # the harm that it points to (behaviour.py). Empty: the one of its family
     talk: bool = False  # read in the many texts of a big program: it can speak of a thing without doing it
+    acts: bool = False  # the source code that holds it starts programs: it is not only a list of words
     counted: bool = False  # engines or services that distrust it: a number, which never proves
 
 
@@ -226,6 +227,7 @@ class Case:
         kind: str = "",
         counted: bool = False,
         talk: bool = False,
+        acts: bool = False,
     ) -> None:
         with self._lock:
             found = Finding(
@@ -240,6 +242,7 @@ class Case:
                 kind=kind,
                 counted=counted,
                 talk=talk,
+                acts=acts,
             )
             if found not in self.findings:
                 self.findings.append(found)

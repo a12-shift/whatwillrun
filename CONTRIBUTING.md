@@ -57,9 +57,10 @@ Malware is only downloaded inside GitHub Actions. On your computer, the script r
 
 ## Publish a version
 
-1. Change the number in `pyproject.toml`, `src/whatwillrun/__init__.py` and `.claude-plugin/plugin.json`, then run `uv lock`. A test compares them.
+1. Change the number in `pyproject.toml`, `src/whatwillrun/__init__.py` and `.claude-plugin/plugin.json`, in the example of `SECURITY.md`, then run `uv lock`. A test compares them.
 2. In `CHANGELOG.md`, the title of the version must be its number and nothing else.
 3. Push the tag `v` followed by the number. GitHub runs the tests again, then the release is made with the part of the changelog about it. Without that part, nothing is published.
+4. Read the report of the scanner for this version, and update what `SECURITY.md` says of it.
 
 ## Rules I hold to
 

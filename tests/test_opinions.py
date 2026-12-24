@@ -316,6 +316,47 @@ def test_an_unsure_rule_adds_up_with_what_goes_with_its_file(tmp_path, monkeypat
     assert in_a_box(tmp_path, monkeypatch, (HIJACK, sign), beside, parents, ("probably",)).answer == "stop"
 
 
+def test_libraries_do_not_hide_what_is_beside_them(tmp_path, monkeypatch):
+    """A trap sent with the forty libraries that its program needs, flat or inside it."""
+    monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
+    for inside in (1, 2):
+        case = Case.open("game.zip", "zip", "game.zip", "en")
+        case.items = [{"number": n, "name": name, "kind": kind, "parent": 1 if n > 1 else 0} for n, (name, kind) in enumerate(
+            (("game.zip", "zip"), ("setup.exe", "windows_program"), ("run.bat", "script"), ("version.dll", "windows_program")), 1)]  # fmt: skip
+        case.items += [{"number": 5 + n, "name": f"lib{n}.dll", "kind": "windows_program", "parent": inside} for n in range(40)]  # fmt: skip
+        case.find(SERIOUS, "yara", "SEKOIA_Lumma: x", None, "version.dll")
+        case.find(SERIOUS, "brings", "Brings other code: hidden PowerShell", None, "run.bat")
+        assert rules.decide(case, [], []).answer == "stop"
+
+
+def test_a_list_of_words_about_miners_is_not_a_miner(tmp_path, monkeypatch):
+    """The wheels of GuardDog and of this tool: one file lists the names of miners, another one the ways to hide a command."""
+    mines = ("mines", "Mines cryptocurrency: miner", {"item": "part-1.js"})
+    hides = ("brings", "Brings other code: hidden PowerShell", {"item": "page.js"})
+    assert in_a_box(tmp_path, monkeypatch, (mines, hides), beside=60).answer == "check"
+    assert in_a_box(tmp_path, monkeypatch, (mines, hides), beside=3).answer == "stop"
+    same = ("brings", "Brings other code: hidden PowerShell", {"item": "part-1.js"})
+    assert in_a_box(tmp_path, monkeypatch, (mines, same), beside=60).answer == "stop"
+    secrets = ("secrets", "Looks at the secrets of: Chrome, Edge", {"item": "part-9.js"})
+    assert in_a_box(tmp_path, monkeypatch, (secrets, hides), beside=60).answer == "stop"
+
+
+def test_thousands_of_files_of_one_name_are_weighed_in_a_moment(tmp_path, monkeypatch):
+    monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
+    case = Case.open("a.zip", "zip", "a.zip", "en")
+    case.items = [{"number": 1, "name": "a.zip", "kind": "zip", "parent": 0}]
+    for n in range(6_000):
+        at = 2 + 3 * n
+        case.items += [{"number": at, "name": f"{n}.zip", "kind": "zip", "parent": 1}, {"number": at + 1, "name": "a.js", "kind": "script", "parent": at},
+                       {"number": at + 2, "name": "b.js", "kind": "script", "parent": at}]  # fmt: skip
+    for n in range(50):
+        case.find(SERIOUS, "yara", f"Rule_{n}: x", None, "a.js")
+        case.find(SERIOUS, "brings", f"Brings {n}", None, "b.js")
+    began = time.monotonic()
+    rules.decide(case, [], [])
+    assert time.monotonic() - began < 5
+
+
 def test_two_other_signs_still_say_stop_beside_a_rule_that_stands_alone(tmp_path, monkeypatch):
     signs = [("brings", "Brings other code: hidden PowerShell", {"item": "page.js"}), ("guards", "Touches the protections: antivirus exclusion", {"item": "part-1.js"})]  # fmt: skip
     answer = in_a_box(tmp_path, monkeypatch, (HIJACK, *signs), beside=60)

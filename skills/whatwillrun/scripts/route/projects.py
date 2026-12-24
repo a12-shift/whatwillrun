@@ -16,7 +16,7 @@ from whatwillrun.github import Origin
 from whatwillrun.render import to_json
 
 from . import history, kinds, learning, nature, registries, rules, startup, system, traces, unpack
-from .case import CONTEXT, NOTE, ODD, PROOF, SERIOUS, YOURS, Case, Step
+from .case import CONTEXT, NOTE, ODD, PROOF, SERIOUS, YOURS, Case, Step, plain
 from .commands import Target, chain, weigh
 from .files import FileRoute
 from .registries import Got
@@ -409,12 +409,19 @@ class ProjectRoute(FileRoute):
         }
         everything, self.items = (
             self.items,
-            [item for item in self.items if item.number in kept or item.depth == 0][:400],
+            self._shown(kept),
         )
         try:
             super()._show_items()
         finally:
             self.items = everything
+
+    def _shown(self, kept: set[int]) -> list[Item]:
+        """The files that something accuses come before the limit: without them, nobody could say what goes with what."""
+        named = {one.item for one in self.case.findings if one.weight != NOTE}
+        rows = [item for item in self.items if item.number in kept or item.depth == 0]
+        rows.sort(key=lambda item: item.depth != 0 and plain(item.name) not in named)
+        return sorted(rows[:400], key=lambda item: item.number)
 
     # Identify
 

@@ -6,6 +6,7 @@ import fnmatch
 import re
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -259,12 +260,14 @@ def only_help(seen: Iterable[dict[str, str]]) -> bool:
 
 
 def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]], hidden: bool = False,
-                 source: frozenset[str] = frozenset(), before: str = "", big: frozenset[str] = frozenset()) -> dict[str, str]:  # fmt: skip
+                 source: frozenset[str] = frozenset(), before: str = "", big: frozenset[str] = frozenset(),
+                 able: frozenset[str] = frozenset()) -> dict[str, str]:  # fmt: skip
     """A group weighs when it goes beyond what I measured in ordinary programs. What it says, for each step.
 
     `source`: files whose code can be read. There a word only says where to read, unless secrets and a drop go together.
     `before`: the words that come first in each sentence, when these lines are not the ones of the file.
     `big`: programs that hold so many texts that two of them prove nothing together.
+    `able`: files of source code that start programs.
     """
     say, french = case.say, case.lang == "fr"
     lines: dict[str, list[str]] = {}
@@ -317,6 +320,7 @@ def judge_traces(case: Case, step: Step, found: dict[str, list[dict[str, str]]],
                 nature=kind,
                 words=only,
                 talk=name in big,
+                acts=name in able,
             )
             # What is written of a file is also the answer of the step: it never says "no" above a finding.
             lines.setdefault(of(group).id, []).append(f"{Path(name).name} {text}" if len(found) > 1 else text)
@@ -592,7 +596,9 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     malware = [found for found in shown if not found.nature]
     # A rule of YARA that is not sure of itself is an opinion: beside what a risky tool does by nature, it proves nothing.
     alone = [found.family for found in malware] == ["yara"]
-    solid = [found for found in shown if not found.talk]
+    # The word "miner" is also in the tools that look for miners: in a list, far from any other sign, it only says where to read.
+    solid = [found for found in shown if not found.talk and (found.family != "mines" or found.acts or not _is_a_list(found.item) or any(
+        one.family not in ("mines", *aside) and not one.counted and (beside(found.item, one.item) or one.acts or not _is_a_list(one.item)) for one in rows))]  # fmt: skip
     together = (
         (len(solid) >= 2 and not alone)
         or (
@@ -644,30 +650,62 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     )
 
 
+LIBRARY = (".dll", ".sys", ".node", ".pyd")
 FEW = 20  # programs and scripts. A trap is sent in a few files, an application holds hundreds that have nothing in common
 
 
 def _together(case: Case) -> Callable[[str, str], bool]:
-    """Whether two files go together: the same one, one inside the other, or two of the few files of a small package."""
+    """Whether two files go together: the same one, one inside the other, or two files put side by side among few programs."""
     above = {one["number"]: one.get("parent", 0) for one in case.items}
-    numbers: dict[str, list[int]] = {}
+    numbers: dict[str, set[int]] = {}
+    level: dict[int, int] = {}
+    crowd: dict[
+        int, int
+    ] = {}  # how many programs and scripts each place holds. Libraries do not hide what is beside them
     for one in case.items:
-        numbers.setdefault(one["name"], []).append(one["number"])
+        number, place = one["number"], one.get("parent", 0)
+        numbers.setdefault(one["name"], set()).add(number)
+        # A copy that was unlocked stands where the locked program is.
+        level[number] = place = above.get(place, 0) if (one.get("notes") or {}).get("unlocked") else place
+        if one.get("kind") in unpack.RUNNABLE and not one["name"].lower().endswith(LIBRARY):
+            crowd[place] = crowd.get(place, 0) + 1
     small = sum(one.get("kind") in unpack.RUNNABLE for one in case.items) <= FEW
 
-    def line(number: int) -> set[int]:
+    @cache
+    def line(name: str) -> set[int]:
         met: set[int] = set()
-        while number and number not in met:
-            met.add(number)
-            number = above.get(number, 0)
+        for number in numbers[name]:
+            while number and number not in met:
+                met.add(number)
+                number = above.get(number, 0)
         return met
+
+    @cache
+    def places(name: str) -> set[int]:
+        return {level[number] for number in numbers[name]} - {0}
 
     def beside(one: str, two: str) -> bool:
         if small or one == two or one not in numbers or two not in numbers:  # no name: the whole thing
             return True
-        return any(a in line(b) or b in line(a) for a in numbers[one] for b in numbers[two])
+        if line(one) & numbers[two] or line(two) & numbers[one]:
+            return True
+        return any(crowd.get(place, 0) <= FEW for place in places(one) & places(two))
 
     return beside
+
+
+STARTS_PROGRAMS = re.compile(
+    r"\bsubprocess\b|\bpopen\b|\bos\.(system|startfile|exec|spawn)|child_process|\bshelljs\b|\bpty\.spawn"
+)
+_READ_BY_OTHERS = re.compile(r"(?i)\.(py|[mc]?js|ts|yara?|md|rst|txt|json|ya?ml|csv)$")
+_RUNS_ALONE = re.compile(
+    r"(?i)(^|/)((setup|__init__|__main__|conftest|index|main|go|run|(pre|post)?install)\.\w+|package\.json)$"
+)
+
+
+def _is_a_list(name: str) -> bool:
+    """A file of source code or a page that another file must use, and that no installation and no double click starts."""
+    return bool(_READ_BY_OTHERS.search(name)) and not _RUNS_ALONE.search(name)
 
 
 def _backed(rule: Finding, rows: list[Finding], beside: Callable[[str, str], bool]) -> bool:
