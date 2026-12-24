@@ -88,6 +88,7 @@ SAID = {
     "known": ("yes: a known malware, and nobody says of which kind", "oui : un malware connu, sans que personne dise de quel type"),
     "proven": ("yes, and the proof is below", "oui, et la preuve est ci-dessous"),
     "many": ("probably: {count} clues point to {name}", "probablement : {count} indices vont vers {name}"),
+    "loose": ("maybe: {count} clues point to {name}, and none confirms another", "peut-être : {count} indices vont vers {name}, sans se confirmer l'un l'autre"),
     "one": ("maybe: one clue points to {name}, which is not enough to be sure", "peut-être : un indice va vers {name}, ce qui ne suffit pas pour l'affirmer"),
     "some": ("maybe: serious clues, which do not tell of which kind", "peut-être : des indices sérieux, qui ne disent pas de quel type"),
     "unread": ("nobody can say yet: a part could not be read", "impossible à dire pour l'instant : une partie n'a pas pu être lue"),
@@ -204,7 +205,10 @@ def judge(case: Case) -> dict[str, Any] | None:
         said = "found" if kind else "known" if families & set(_SPEAK) else "proven"
     elif rows:
         state = "signs"
-        said = ("many" if len(families) > 1 else "one") if kind else "some"
+        loose = (
+            case.verdict and case.verdict.answer != "stop"
+        )  # the answer and this sentence say the same thing
+        said = ("one" if len(families) < 2 else "loose" if loose else "many") if kind else "some"
     elif distrust or gap:
         state, closed = "unsettled", bool(gap and gap.unread)
         said = ("closed" if closed else "distrusted") if distrust else "unread" if closed else "unsettled"

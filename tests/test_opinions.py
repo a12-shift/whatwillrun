@@ -263,3 +263,66 @@ def test_words_of_a_big_program_are_not_added_up_like_acts(tmp_path, monkeypatch
     assert (
         decided(tmp_path, monkeypatch, *found) == decided(tmp_path, monkeypatch, *reversed(found)) == answer
     )
+
+
+# A rule of YARA speaks of one file
+
+HIJACK = ("yara", "CAPE_Hijackloaderstub: HijackLoader Stub Executable", {"item": "stub.exe"})
+
+
+def in_a_box(tmp_path, monkeypatch, found, beside=0, parents=(0, 1, 1), said=()):
+    """An installer (1), a program (2) and a script (3), then `beside` other scripts of the same application."""
+    monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
+    case = Case.open("setup.exe", "windows_program", "setup.exe", "en")
+    names = ["setup.exe", "stub.exe", "page.js", *(f"part-{number}.js" for number in range(beside))]
+    parents = (*parents, *[1] * beside)
+    case.items = [{"number": number, "name": name, "kind": "script" if name.endswith("js") else "windows_program", "parent": parent}
+                  for number, (name, parent) in enumerate(zip(names, parents, strict=True), 1)]  # fmt: skip
+    for group, text, more in found:
+        case.find(SERIOUS, group, text, None, **more)
+    case.verdict = rules.decide(case, [], [])
+    assert all(word in behaviour.judge(case)["said"] for word in said)
+    return case.verdict
+
+
+def test_an_unsure_rule_does_not_add_up_with_another_file_of_a_big_application(tmp_path, monkeypatch):
+    """An honest installer of 290 MB: a rule rang on the launcher of its updates, and a page of its help tells how to install."""
+    page = ("brings", "Brings other code: web script run at once", {"item": "page.js"})
+    answer = in_a_box(
+        tmp_path, monkeypatch, (HIJACK, page), beside=60, said=("maybe", "none confirms another")
+    )
+    assert answer.answer == "check" and answer.reason
+    assert in_a_box(tmp_path, monkeypatch, (page, HIJACK), beside=60).answer == "check"
+
+
+def test_the_texts_of_a_big_archive_accuse_none_of_the_files_that_it_holds(tmp_path, monkeypatch):
+    """The same installer: its archive holds the page of help, and another page where a second rule rang."""
+    rule = ("yara", "ELCEEF_HTML_Smuggling_A: x", {"item": "part-0.js"})
+    whole = ("brings", "Brings other code: web script run at once", {"item": "setup.exe", "talk": True})
+    page = ("brings", "Brings other code: web script run at once", {"item": "page.js"})
+    for found in ((HIJACK, rule, whole, page), (page, whole, rule, HIJACK)):
+        assert in_a_box(tmp_path, monkeypatch, found, beside=60).answer == "check"
+
+
+@pytest.mark.parametrize(("other", "beside", "parents"), [
+    ("stub.exe", 60, (0, 1, 1)),  # the same file
+    ("setup.exe", 60, (0, 1, 1)),  # the file that holds it
+    ("page.js", 60, (0, 1, 2)),  # a file that it holds
+    ("", 60, (0, 1, 1)),  # the whole thing
+    ("page.js", 0, (0, 1, 1)),  # a trap of three files, sent together
+])  # fmt: skip
+def test_an_unsure_rule_adds_up_with_what_goes_with_its_file(tmp_path, monkeypatch, other, beside, parents):
+    sign = ("brings", "Brings other code: hidden PowerShell", {"item": other})
+    assert in_a_box(tmp_path, monkeypatch, (HIJACK, sign), beside, parents, ("probably",)).answer == "stop"
+
+
+def test_two_other_signs_still_say_stop_beside_a_rule_that_stands_alone(tmp_path, monkeypatch):
+    signs = [("brings", "Brings other code: hidden PowerShell", {"item": "page.js"}), ("guards", "Touches the protections: antivirus exclusion", {"item": "part-1.js"})]  # fmt: skip
+    answer = in_a_box(tmp_path, monkeypatch, (HIJACK, *signs), beside=60)
+    assert answer.answer == "stop" and "Hijack" not in answer.reason
+
+
+def test_a_second_rule_on_the_file_that_rings_is_heard(tmp_path, monkeypatch):
+    second = ("yara", "SIGNATURE_BASE_Downloader: x", {"item": "page.js"})
+    sign = ("brings", "Brings other code: hidden PowerShell", {"item": "page.js"})
+    assert in_a_box(tmp_path, monkeypatch, (HIJACK, second, sign), beside=60).answer == "stop"

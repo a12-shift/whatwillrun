@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -13,7 +13,7 @@ from whatwillrun import families
 from whatwillrun.opinions import Opinions, called, precise
 from whatwillrun.reputation import Reputation
 
-from . import behaviour, nature
+from . import behaviour, nature, unpack
 from .case import CONTEXT, FAILED, NOTE, PROOF, SERIOUS, UNABLE, Case, Finding, Step, Verdict
 from .program import Program
 from .tools import Tool
@@ -574,18 +574,21 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     # In each family, what tells the most speaks: an act before what a risky tool does by nature, and a number last.
     # Whoever answers last changes nothing.
     serious: dict[str, Finding] = {}
-    for found in case.findings:
+    rows = [found for found in case.findings if found.weight == SERIOUS and nature.stands(case, found)]
+    beside = _together(case)
+    for found in sorted(rows, key=lambda one: one.family == "yara" and not _backed(one, rows, beside)):
         family = "reputation" if found.family == "antivirus" else found.family
-        if found.weight == SERIOUS and nature.stands(case, found):
-            best = serious.setdefault(family, found)
-            if (found.counted, bool(found.nature), found.talk) < (best.counted, bool(best.nature), best.talk):
-                serious[family] = found
+        best = serious.setdefault(family, found)
+        if (found.counted, bool(found.nature), found.talk) < (best.counted, bool(best.nature), best.talk):
+            serious[family] = found
+    # A rule that rang on one file of a big application, where nothing else accuses that file, adds up with nothing.
+    apart = {"yara"} if "yara" in serious and not _backed(serious["yara"], rows, beside) else set()
     # A cheat that also changes serial numbers and loads a driver is one kind of thing, not two signs of malware.
     aside = (*nature.FAMILIES, nature.ONLY_WORDS, CONTEXT)
     own = {family: found for family, found in serious.items() if family not in aside}
     acts = {family: found for family, found in serious.items() if family != CONTEXT}
     # A driver loader that the engines distrust is one thing said twice: a number only adds to what something else shows.
-    shown = [found for found in own.values() if not found.counted]
+    shown = [found for family, found in own.items() if not found.counted and family not in apart]
     malware = [found for found in shown if not found.nature]
     # A rule of YARA that is not sure of itself is an opinion: beside what a risky tool does by nature, it proves nothing.
     alone = [found.family for found in malware] == ["yara"]
@@ -618,7 +621,7 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         kind = behaviour.kind_of(proofs)
         return Verdict(STOP, _named(case, kind, _said(case, proofs[0])), kind=kind)
     if together:
-        first = {**own, **acts}
+        first = {family: found for family, found in {**own, **acts}.items() if family not in apart}
         kind = behaviour.kind_of([found for found in own.values() if not found.nature])
         return Verdict(
             STOP,
@@ -639,6 +642,42 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         NOTHING,
         _quiet(case),
     )
+
+
+FEW = 20  # programs and scripts. A trap is sent in a few files, an application holds hundreds that have nothing in common
+
+
+def _together(case: Case) -> Callable[[str, str], bool]:
+    """Whether two files go together: the same one, one inside the other, or two of the few files of a small package."""
+    above = {one["number"]: one.get("parent", 0) for one in case.items}
+    numbers: dict[str, list[int]] = {}
+    for one in case.items:
+        numbers.setdefault(one["name"], []).append(one["number"])
+    small = sum(one.get("kind") in unpack.RUNNABLE for one in case.items) <= FEW
+
+    def line(number: int) -> set[int]:
+        met: set[int] = set()
+        while number and number not in met:
+            met.add(number)
+            number = above.get(number, 0)
+        return met
+
+    def beside(one: str, two: str) -> bool:
+        if small or one == two or one not in numbers or two not in numbers:  # no name: the whole thing
+            return True
+        return any(a in line(b) or b in line(a) for a in numbers[one] for b in numbers[two])
+
+    return beside
+
+
+def _backed(rule: Finding, rows: list[Finding], beside: Callable[[str, str], bool]) -> bool:
+    """A rule of YARA that is not sure of itself speaks of one file. Something else must accuse that file, or what goes with it.
+
+    The texts of a big archive are the ones of everything that it holds: they accuse none of its files.
+    """
+    aside = (*nature.FAMILIES, nature.ONLY_WORDS, CONTEXT, "yara")
+    return any(one.family not in aside and not one.nature
+               and (one.item == rule.item or (beside(rule.item, one.item) and not one.talk)) for one in rows)  # fmt: skip
 
 
 def _agree(one: Finding, two: Finding) -> bool:

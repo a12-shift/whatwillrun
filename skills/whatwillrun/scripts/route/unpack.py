@@ -22,6 +22,9 @@ MOST_FILES, MOST_BYTES, DEEPEST = 20_000, 3_000_000_000, 5
 READ = 300_000_000  # a bigger file is only hashed and searched at its start
 
 
+RUNNABLE = ("windows_program", "linux_program", "mac_program", "msi", "script", "shortcut", "jar", "apk", "web_shortcut", "help", "wasm")  # fmt: skip
+
+
 @dataclass
 class Item:
     """A file met on the way."""
@@ -52,8 +55,7 @@ class Item:
         """Whether a double click would start it: what it is, or what the end of its name tells Windows to do with it."""
         if self.kind in ("text", "web_page", "unknown", "image", "sound", "video", "font", "database"):
             return kinds.extension(self.name) in kinds.RUNS
-        return self.kind in ("windows_program", "linux_program", "mac_program", "msi", "script", "shortcut", "jar",
-                             "apk", "web_shortcut", "help", "wasm")  # fmt: skip
+        return self.kind in RUNNABLE
 
 
 def _size(stream: BinaryIO) -> int:
