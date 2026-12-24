@@ -1494,7 +1494,7 @@ class Reader:
         return _UNKNOWN
 
     def c_rm(self, args: list[Val], pipe: Val | None, line: int) -> Val:
-        harm = damage.check("rm", [arg.text for arg in args])
+        harm = damage.harm(self.world, "rm", [arg.text for arg in args])
         if harm and "$" not in self.raw.replace("$HOME", ""):  # otherwise a value may have been lost
             self.world.act(harm[0], line, harm[1])
         if any(re.search(r"\.(ba|z)sh_history$|/var/log(/|$)", arg.text) for arg in args):

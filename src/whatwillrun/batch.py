@@ -619,6 +619,7 @@ class Reader:
             self.world.gap("unknown_program", line, name.text)
             return Val.unknown()
         if base_name(name.text) in ("copy", "xcopy", "robocopy", "move"):
+            damage.harm(self.world, base_name(name.text), [arg.text for arg in args])
             return self._copy(args, line)
         result = run_program(self.world, name.text, args, pipe, line, flags)
         return Val.unknown() if result is None else result

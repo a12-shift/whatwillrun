@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.5.1
+
+I had 0.5.0 attacked again right after its release, by readers who only looked for what it says wrong. This version corrects what they proved. Each case is now a test.
+
+**Traps that got NOTHING FOUND**
+
+- Archives made so that 7-Zip and Windows do not show the same files: two ZIP files one behind the other, a program that says it is a folder, `setup.bat.` with a dot at the end, a script behind a link in a TAR, a compressed script inside a ZIP, a ZIP behind a few bytes of noise. What cannot be opened is now said, and the names are the ones that Windows gives.
+- Two letters in front of a web page, `BM` or `ID3`, made it a picture or a sound, and nobody read it.
+- `rd /s /q "%USERPROFILE%\Documents"`, and the same for the desktop, the pictures, the music, the videos and OneDrive, in every language. When the script copied the folder elsewhere before, it is only worth a look.
+- A name alone, such as `requests`, was read as a command that does nothing. The tool now asks what it is.
+- When two archives held a file of the same name, the signs of one replaced the signs of the other.
+- A program of 20 MB made for that could keep the check busy for hours.
+
+**Alarms for nothing**
+
+- A `.bat` that starts an ordinary program in a hidden window got STOP, with a "proof" that nothing could set aside. It gets CHECK FIRST. When the same script brings something from the web, STOP stays.
+- This tool and GuardDog got STOP when their own package was given as a file: they hold the names of miners in one file, and hidden commands in another. Far from any other sign, a list of names is no longer a miner.
+
+**Stricter than 0.5.0**
+
+- A rule that is not sure of itself and another sign, side by side in a small package, give STOP again even when the package carries dozens of libraries. 0.5.0 counted the libraries, and answered CHECK FIRST.
+- A stealer written in Python that builds the path of the passwords of Chrome or Discord piece by piece is recognised.
+- The site from which a Word document loads its template is compared with the lists, like any other link.
+
+**What a ticket or a shared report could let out**
+
+- The end of an address that held a mail and a token, a private link written `hxxps://`, a password in a command (`curl -u`, `mysql -p`, `GITHUB_TOKEN=`), the keys of GitHub, OpenAI, AWS, Slack and others.
+- The name of a document inside an archive, or of a document that taught the same lesson before a program did. A yes to show a name is now for the thing that was seen, and not for the next ones.
+- Folders written in other ways: `/mnt/d/`, `file:///D:/`, `%USERPROFILE%`, `\\server\share`, and mail addresses in capitals.
+- What a stranger wrote can no longer make a link, a mention, a title or a ticked box in the ticket. When a private part had to be hidden in a learned rule, the ticket says that the rule can miss the trap as it is.
+
+**Said better**
+
+- The README still gave the results of VirusTotal under the old rule. With a free key, 44 of the 100 recent malware get STOP, and not 60. The other corrected figures are in [the measures](docs/measures.md#what-the-engines-claim-not-how-many-they-are).
+- `unknown_origin` and an imaginary path were shown to people. The report now uses words, and "GitHub" when the limit of questions is the one of GitHub.
+- "Nothing found" about passwords is no longer shown in favour of a file in which Claude found a theft.
+- SECURITY.md says where the identity of VirusTotal is kept, and how to forget it.
+
 ## 0.5.0
 
 On 60 malware that it had never met, without a key and before Claude reads, this version gives 8 STOP, 52 CHECK FIRST and no NOTHING FOUND. On 49 honest installers, no STOP, 40 CHECK FIRST and 9 NOTHING FOUND. [What that means](docs/measures.md#050-as-a-whole).

