@@ -1526,7 +1526,7 @@ class FileRoute:
             seen += self._ways_out(item.name, text, seen)
             if seen:
                 everything[item.name] = [asdict(one) for one in seen]
-                if readable and rules.STARTS_PROGRAMS.search("\n".join(text)):
+                if item.kind == "script" and rules.STARTS_PROGRAMS.search("\n".join(text)):
                     acts.add(item.name)
         self.links += sorted(found_links)[:200]
         self.case.keep("traces.json", json.dumps(everything, ensure_ascii=False, indent=1))

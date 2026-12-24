@@ -694,10 +694,12 @@ def _together(case: Case) -> Callable[[str, str], bool]:
     return beside
 
 
+# Written as an order, and not between quotes: a tool that looks for these words holds them too.
 STARTS_PROGRAMS = re.compile(
-    r"\bsubprocess\b|\bpopen\b|\bos\.(system|startfile|exec|spawn)|child_process|\bshelljs\b|\bpty\.spawn"
+    r"(?m)^\s*(?:import|from)\s[^\n'\"]*\b(?:subprocess|pty)\b|^[^#'\"\n]*\bos\.(?:system|popen|startfile|exec|spawn|posix_spawn)\w*\("
+    r"|\b(?:require\s*\(|from|import)\s*['\"](?:node:)?(?:child_process|shelljs)['\"]"
 )
-_READ_BY_OTHERS = re.compile(r"(?i)\.(py|[mc]?js|ts|yara?|md|rst|txt|json|ya?ml|csv)$")
+_READ_BY_OTHERS = re.compile(r"(?i)\.(py|[mc]?js|ts|yara?|md|rst|txt|json|ya?ml|csv)$|(^|/)(METADATA|PKG-INFO|README)$")
 _RUNS_ALONE = re.compile(
     r"(?i)(^|/)((setup|__init__|__main__|conftest|index|main|go|run|(pre|post)?install)\.\w+|package\.json)$"
 )
