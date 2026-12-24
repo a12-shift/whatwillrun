@@ -221,9 +221,13 @@ class GitHub:
 
     def downloads(self, repository: str) -> list[str]:
         """The programs that the README offers with a link, outside of the releases."""
-        links = re.findall(r"https?://[^\s)\]}\"'<>|\\`]+", self.readme(repository))
-        links = [link.rstrip(".,;:!*_") for link in links]
-        return list(dict.fromkeys(link for link in links if _offered(link)))
+        return offered(self.readme(repository))
+
+
+def offered(text: str) -> list[str]:
+    """The programs to which a text leads."""
+    links = [link.rstrip(".,;:!*_") for link in re.findall(r"https?://[^\s)\]}\"'<>|\\`]+", text)]
+    return list(dict.fromkeys(link for link in links if _offered(link)))
 
 
 def _offered(link: str) -> bool:

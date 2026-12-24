@@ -130,7 +130,7 @@ _READ = {
     "traces": ("steals",), "guards": ("disarms",), "habits": ("brings", "stays"), "covert": ("mines", "hides"), "floss": ("steals", "brings"),
     "capa": ("steals", "controls", "destroys", "spies", "brings", "stays"), "document": ("phishes", "brings", "tricks", "hides"), "leads": ("phishes",),
     "script": _CODE, "follow": _CODE, "commands": ("brings",), "page": ("phishes", "tricks"), "address": ("tricks",), "signed": ("tricks",), "type": ("tricks",),
-    "starts": ("brings", "stays"), "hidden": ("hides",), "code": _CODE, "observed": _CODE,
+    "starts": ("brings", "stays"), "hidden": ("hides",), "code": _CODE, "observed": _CODE, "obeyed": ("steals", "brings", "stays", "tricks", "hides"), "asked": ("brings",),
 }  # fmt: skip
 _KNOW = ("yara", "virustotal")
 # The steps whose good answer speaks for the thing, the most telling first.

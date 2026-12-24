@@ -15,10 +15,11 @@ from whatwillrun.fetch import Fetcher
 from whatwillrun.github import Origin
 from whatwillrun.render import to_json
 
-from . import history, kinds, learning, nature, registries, rules, startup, system, traces, unpack
+from . import agents, history, kinds, learning, nature, registries, rules, startup, system, traces, unpack
 from .case import CONTEXT, NOTE, ODD, PROOF, SERIOUS, YOURS, Case, Step, plain
 from .commands import Target, chain, weigh
 from .files import FileRoute
+from .obeyed import Obeyed
 from .registries import Got
 from .sources import github_of
 from .unpack import Item
@@ -43,6 +44,16 @@ _ASIDE = re.compile(
 # Commands that bring something, hide what they do, or carry their own code.
 _FOLLOWED = re.compile(r"(?i)https?://|\biex\b|\birm\b|\biwr\b|-enc|base64|\beval\b|certutil|mshta|\bcurl\b|\bwget\b|\\\\\w|"
                        r"\b(powershell|pwsh)\b|\bcmd(\.exe)?\s+/|\b(node|bun|deno|python3?|py|perl|ruby|php|(ba|z)?sh)\s+(-\w+\s+)*(-[a-z]*[ecrp]|--eval|--print|eval)\s")  # fmt: skip
+# In a script that an AI can start, only these ones weigh: no honest skill of my measures has one. To download, to send a
+# message or to start with the PC is what many are made for, and obeyed.py says when it goes with something worse.
+_GRAVE = {
+    "threat_network_reverse_shell": "control", "threat_process_cryptomining": "mines", "threat_runtime_keylogging": "spy", "threat_process_memory": "secrets",
+    "threat_process_injection_dll": "hidden", "threat_process_powershell_encoded": "hidden", "threat_filesystem_destruction": "damage",
+    "threat_runtime_self_propagation": "damage",
+}  # fmt: skip
+_CHANNELS = re.compile(
+    "|".join(shape for name, shape in traces.TRACES["drops"].items() if name != "tunnel"), re.IGNORECASE
+)
 _FR = {"install": "à l'installation", "open": "à l'ouverture du dossier", "session": "à chaque session", "load": "dès que Claude charge la skill",
        "build": "à la compilation"}  # fmt: skip
 _EN = {"install": "during the installation", "open": "when the folder is opened", "session": "in each session",
@@ -58,6 +69,7 @@ class ProjectRoute(FileRoute):
         self.direct: dict[str, str] = {}  # the same, without what its own archives hold
         self.starts: list[startup.Start] = []
         self.first: set[str] = set()  # files that run during the installation
+        self.ran: set[str] = set()  # the same, with the scripts that an AI can start
         self.repository = ""
         self.ref = ""  # the branch, the tag or the commit that was asked
 
@@ -192,10 +204,18 @@ class ProjectRoute(FileRoute):
                     say("What is their code able to do?", "De quoi leur code est-il capable ?"),
                     "capa",
                 )
+        self._plan_obeyed({item.name: item for item in self.items[1:]}, self.texts, self._read_later)
         # What runs during the installation is weighed more than the rest: every other step needs to know it.
         self.starts = [one for one in startup.starts(self.direct, target.kind == "package")
                        if one.when == "install" or not _ASIDE.search(one.place.rpartition("/")[0] + "/")]  # fmt: skip
         self.first = startup.run_at_install([one for one in self.starts if one.when != "build"], self.direct)
+        self.ran = self.first | (self.obeyed.scripts if self.obeyed else set())
+        plain_ones = {
+            name: text
+            for name, text in self.texts.items()
+            if not _ASIDE.search(name) and name not in self.ran
+        }
+        self.few = Obeyed.small(self.case, plain_ones, self._read_later, rules.FEW)
         with ThreadPoolExecutor(8) as pool:
             sure = pool.submit(self._do, step, self._signed) if (step := self.case.step("signed")) else None
             jobs = [
@@ -203,7 +223,7 @@ class ProjectRoute(FileRoute):
                     ("what", self._what), ("maker", self._maker), ("listed", self._listed), ("carried", self._carried),
                     ("antivirus", self._antivirus), ("yara", self._yara), ("hidden", self._hidden), ("traces", self._traces),
                     ("readme", self._readme), ("released", self._released), ("fresh", self._fresh), ("history", self._history), ("rights", self._rights),
-                    ("cymru", self._cymru), ("filescan", self._filescan), ("virustotal", self._virustotal),
+                    ("cymru", self._cymru), ("filescan", self._filescan), ("virustotal", self._virustotal), ("obeyed", self._obeyed), ("asked", self._asked),
                 ) if (step := self.case.step(id))
             ]  # fmt: skip
             able = self.case.step("abilities")
@@ -260,6 +280,10 @@ class ProjectRoute(FileRoute):
         self._doubt(unknown, [])
         self._silent_registers()
         learning.recall(self.case, self.items)
+        if self.obeyed and self.obeyed.several:
+            for found in self.case.findings:
+                home = self.obeyed.files.get(found.item)
+                found.place = "" if home is None else home or "."
         self.case.verdict = rules.decide(self.case, [item.name for item in unknown], [])
         self.case.save()
 
@@ -405,7 +429,7 @@ class ProjectRoute(FileRoute):
     def _show_items(self) -> None:
         """A project may hold thousands of files: the case keeps the programs and the ones to read."""
         kept = {item.number for item in self.runnable} | {
-            item.number for item in self.items if item.name in self.to_read or item.name in self.first
+            item.number for item in self.items if item.name in self.to_read or item.name in self.ran
         }
         everything, self.items = (
             self.items,
@@ -810,6 +834,11 @@ class ProjectRoute(FileRoute):
                 "Phrase qui demande à une IA de faire confiance à ce code",
                 SERIOUS,
             ),
+            "pretends": (
+                "A false message of the system, so that an AI stops looking",
+                "Un faux message du système, pour qu'une IA arrête de chercher",
+                SERIOUS,
+            ),
             "order": ("A sentence that gives orders to an AI", "Phrase qui donne des ordres à une IA", NOTE),
         }
         for one in found[:60]:
@@ -834,19 +863,21 @@ class ProjectRoute(FileRoute):
     def _code(self, step: Step) -> None:
         """These rules also ring on honest packages (pip, npm, Pylance): alone, they only say where to read."""
         say, path = self.case.say, self.tools["guarddog"].path()
+        if self.few:
+            self.few.thefts(step)
         if not path:
             self.case.unable(step, say("the rules are not installed", "les règles ne sont pas installées"))
             return
         found, late = rules.guarddog(
             path,
-            {
-                name: text
-                for name, text in self.texts.items()
-                if name in self.first or not _ASIDE.search(name)
-            },
+            {name: text for name, text in self.texts.items() if name in self.ran or not _ASIDE.search(name)},
         )
         for name in late:
             self.case.gap(say(f"{name}: too slow to compare", f"{name} : comparaison trop lente"), step)
+        heavy = {
+            name for name, rule, _, sure in found if sure and rule in _GRAVE and name in self.ran - self.first
+        }
+        real = {(name, rule) for name, rule, *_ in rules.guarddog(path, {name: agents.without_patterns(self.texts[name]) for name in heavy})[0]} if heavy else set()  # fmt: skip
         for name, rule, what, sure in found:
             harm, said = rules.guarddog_says(rule, what, self.case.lang)
             if sure or name in self.first:
@@ -854,6 +885,9 @@ class ProjectRoute(FileRoute):
             if sure and name in self.first and rule != "threat_npm_preinstall_script":
                 self.case.find(SERIOUS, "starts", say(f"A file that runs during the installation {said}",
                                f"Un fichier lancé à l'installation {said}"), step, name, kind=harm)  # fmt: skip
+            elif sure and (name, rule) in real:
+                self.case.find(SERIOUS, _GRAVE[rule], say(f"A script that the AI can start {said}",
+                               f"Un script que l'IA peut lancer {said}"), step, name, kind=harm)  # fmt: skip
         self.case.keep("guarddog.json", json.dumps(found, ensure_ascii=False, indent=1))
         places = len({name for name, _, _, sure in found if sure or name in self.first})
         step.result = (
@@ -872,12 +906,16 @@ class ProjectRoute(FileRoute):
         say = self.case.say
         everything, links = {}, set()
         for name, text in self.texts.items():
-            if name not in self.first and (_ASIDE.search(name) or name.endswith(".json")):
+            if name not in self.ran and (_ASIDE.search(name) or name.endswith(".json")):
                 continue
             lines = text.splitlines()
             links.update(traces.addresses(lines)[:100])
             seen = traces.look(lines)
             seen += self._ways_out(name, lines, seen)
+            if name in self.ran - self.first and seen:
+                for one in seen:
+                    self._read_later(name, f"{one.name} : {one.text[:120]}")
+                seen = self._acts(name, text, seen)
             if seen:
                 everything[name] = [asdict(one) for one in seen]
                 for one in seen:
@@ -893,16 +931,29 @@ class ProjectRoute(FileRoute):
                 everything[item.name] = [asdict(one) for one in seen]
         self.links += sorted(links)[:400]
         self.case.keep("traces.json", json.dumps(everything, ensure_ascii=False, indent=1))
-        source = frozenset(set(self.texts) - self.first)
+        source = frozenset(set(self.texts) - self.ran)
         told = rules.judge_traces(self.case, step, everything, source=source)
         self._tell_traces(step, told, say("its code", "son code"))
         place = self.case.step("exits")
         if place:
             self._do(place, self._exits)
 
+    def _acts(self, name: str, text: str, seen: list[traces.Trace]) -> list[traces.Trace]:
+        """Among the words of a script that an AI can start, the ones that do something. The patterns of a scanner do not,
+        nor do words in a program that starts no other one. The channel that the person gives to be told of something is theirs."""
+        if kinds.SCRIPTS.get(kinds.extension(name), "") in ("shell", "powershell", "batch") or text.startswith("#!/bin/"):  # fmt: skip
+            return [one for one in seen if one.group != "drops" or not traces.GIVEN.search(one.text)]
+        # A key that is read is said by obeyed.py, with what the script does with it.
+        plain_text = agents.without_patterns(text)
+        real = {(one.group, one.name) for one in traces.look(plain_text.splitlines())}
+        code = agents.in_one_piece(plain_text) if any(one.group == "drops" for one in seen) else ""
+        acts = bool(rules.STARTS_PROGRAMS.search(text))
+        return [one for one in seen if (agents.sent_there(code, _CHANNELS) and not traces.GIVEN.search(one.text) if one.group == "drops"
+                else acts and one.group != "secrets") and (one.group, one.name) in real]  # fmt: skip
+
     def _yara_weight(self, item: Item, score: int) -> str:
         """A text that can be read is not condemned by a rule alone: security projects are full of samples."""
-        if item.name not in self.texts or item.name in self.first:
+        if item.name not in self.texts or item.name in self.ran:
             return super()._yara_weight(item, score)
         if score >= 70:
             self._read_later(item.name, "YARA")

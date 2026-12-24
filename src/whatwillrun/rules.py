@@ -109,6 +109,26 @@ _TEXT = {
     r"|(exec|execSync|spawn|system|popen)\s*\([^\n]{0,60}(curl|wget|powershell|mshta)[^\n]{0,120}https?://",
 }  # fmt: skip
 _COMPILED = {rule: re.compile(pattern, re.IGNORECASE) for rule, pattern in _TEXT.items()}
+# To name a key so that a program opens a connection with it, or to look whether it is there, takes nothing.
+# Nor does a comment.
+_NAMED = re.compile(
+    r"(?im)\b(?:ssh|scp|sftp|rsync|git|mosh)\b[^\n|;&]{0,200}?\s-i\s+\S{1,200}|\bssh-(?:add|keygen|copy-id)\b[^\n|;&]{0,300}|\b(?:chmod|chown|mkdir|touch|stat)\b[^\n|;&]{0,300}"
+    r"|\[\[?\s{1,9}!?\s{0,9}-[a-z]\s{1,9}[^\]\n]{0,300}\]|\b(?:key_filename|identity_?file|private_key_file)\b\s{0,9}[\"']?\s{0,9}[=:]\s{0,9}[^\n,)]{0,300}"
+    r"|\b(?:exists|isfile|existssync)\([^\n)]{0,300}\)|^[ \t]{0,200}#(?!!)[^\n]*"
+)
+_PUBLIC = re.compile(r"[^\s\"'`]{0,200}\.pub\b")
+_ASKED = re.compile(r"[^()\n]{0,200}\)?\s{0,9}\.(?:exists|is_file|is_dir)\(\)")
+
+
+def without_named_keys(text: str) -> str:
+    """The same text, line for line, where the keys that are only named no longer look like keys that are read."""
+    text = _NAMED.sub(" ", text)
+    if ".pub" in text:
+        text = _PUBLIC.sub(" ", text)
+    return (
+        _ASKED.sub(" ", text) if ".exists()" in text or ".is_file()" in text or ".is_dir()" in text else text
+    )
+
 
 _FILE_DROPS = re.compile(
     r"(?i)^(.*\.)?(pastebin\.com|paste\.ee|hastebin\.com|rentry\.(co|org)|dpaste\.com|ghostbin\.\w+|transfer\.sh|"
@@ -138,7 +158,9 @@ def fake_name(host: str) -> str:
 def scan_text(text: str) -> list[tuple[str, int, str]]:
     """Signs that need no understanding of the script: (rule, line, evidence)."""
     found = []
+    whole = text
     for rule, pattern in _COMPILED.items():
+        text = without_named_keys(whole) if rule == "reads_secrets" and pattern.search(whole) else whole
         match = pattern.search(text)
         if match:
             start = text.rfind("\n", 0, match.start()) + 1

@@ -69,6 +69,7 @@ class Finding:
     talk: bool = False  # read in the many texts of a big program: it can speak of a thing without doing it
     acts: bool = False  # the source code that holds it starts programs: it is not only a list of words
     counted: bool = False  # engines or services that distrust it: a number, which never proves
+    place: str = ""  # the skill that holds it, when there are several: what two skills do is not added up
 
 
 @dataclass

@@ -24,6 +24,7 @@ from whatwillrun.reputation import MalwareBazaar, registry_share
 from whatwillrun.sniff import script_language
 
 from . import (
+    agents,
     behaviour,
     exits,
     inno,
@@ -41,15 +42,17 @@ from . import (
     unpack,
 )
 from .case import CONTEXT, DONE, GOOD, NOTE, ODD, PLAIN, PROOF, SERIOUS, YOURS, Case, Step, plain
-from .commands import read_script
+from .commands import chain, read_script, weigh
 from .documents import attachments, look_document
 from .keys import key
+from .obeyed import Obeyed
 from .run import find, run
 from .sources import engines, github_of, known_drivers, second_opinion
 from .tools import Tool, catalogue
 from .unpack import Item
 
-_FREE = ("traces", "document", "script")  # the steps that wait for no other one
+_CHANNEL = re.compile(r"(?i)api/(?:v\d+/)?webhooks/|api\.telegram\.org/bot|hooks\.slack\.com")
+_FREE = ("traces", "document", "script", "obeyed", "asked")  # the steps that wait for no other one
 # What a program holds in its code is read by tools that take minutes: they start as soon as the programs to read are known.
 _AFTER = {
     "dotnet": ("abilities",),
@@ -113,6 +116,8 @@ class FileRoute:
         self.unlocked: dict[int, tuple[locks.Opened, Item]] = {}
         self.outs: dict[str, list[exits.Exit]] = {}  # where each file could send what it takes
         self.budget = exits.Budget()  # for the texts that are hidden in others
+        self.obeyed: Obeyed | None = None  # a skill, a plugin: what an AI reads and starts
+        self.few: Obeyed | None = None  # the scripts of a thing that has few of them, and is no skill
         self.hosts: list[str] = []  # who it talked to in a sandbox
         self.servers: list[tuple[str, str]] = []  # the ones that a register knows, with their malware
 
@@ -193,7 +198,7 @@ class FileRoute:
                 pool.submit(self._do, catalog, self._winget),
             ]
             made: dict[str, Future[None]] = {}
-            for id, work in (("abilities", self._abilities), ("traces", self._traces), ("document", self._documents),
+            for id, work in (("obeyed", self._obeyed), ("asked", self._asked), ("abilities", self._abilities), ("traces", self._traces), ("document", self._documents),
                              ("script", self._scripts), ("dotnet", self._dotnet), ("capa", self._capa), ("floss", self._floss), ("reverse", self._reverse), ("leads", self._leads), ("exits", self._exits)):  # fmt: skip
                 step = self.case.step(id)
                 if step:  # what a program is able to do is weighed with its signature, and its code is read after both
@@ -412,6 +417,19 @@ class FileRoute:
         """What is worth reading depends on what was found inside."""
         say, plan = self.case.say, self.case.plan
         found = {item.kind for item in self.items}
+        readable = {item.name: item for item in self.items if item.kind in READABLE and item.size < 3_000_000}
+        texts = (
+            {name: rules.decode(item.data) for name, item in readable.items()}
+            if len(readable) < 5_000
+            else {}
+        )
+        by_name = {item.name: item for item in self.items}
+        later = lambda name, why: self._read_later(by_name[name].path, f"{name}, {why}")  # noqa: E731
+        self._plan_obeyed(by_name, texts, later)
+        left = {
+            name: text for name, text in texts.items() if not self.obeyed or name not in self.obeyed.files
+        }
+        self.few = Obeyed.small(self.case, left, later, rules.FEW)
         if "windows_program" in found:
             plan(
                 "abilities",
@@ -469,6 +487,28 @@ class FileRoute:
         if "windows_program" in found and not self.quick:
             plan("reverse", "read", say("What does its code do at the places that matter?", "Que fait son code aux endroits qui comptent ?"),
                  say("Its instructions, read with capstone", "Ses instructions, lues avec capstone"))  # fmt: skip
+
+    def _plan_obeyed(
+        self, items: dict[str, Item], texts: dict[str, str], later: Callable[[str, str], None]
+    ) -> None:
+        """A skill, a plugin or the rules of an AI, wherever they stand."""
+        told = agents.obeyed(items, texts)
+        if not told:
+            return
+        say, plan = self.case.say, self.case.plan
+        self.obeyed = Obeyed(self.case, told, texts, lambda name: items[name].data, later)
+        plan(
+            "obeyed", "read", say("What does it make the AI do?", "Que fait-il faire à l'IA ?"), "whatwillrun"
+        )
+        plan("asked", "read", say("What does it ask to bring from the internet?", "Que demande-t-il d'aller chercher sur internet ?"), "whatwillrun")  # fmt: skip
+
+    def _obeyed(self, step: Step) -> None:
+        assert self.obeyed
+        self.obeyed.read(step)
+
+    def _asked(self, step: Step) -> None:
+        assert self.obeyed
+        self.obeyed.follow(step, lambda: chain(self.web), weigh)
 
     def _plan_traces(self) -> None:
         """One reading, and four questions: each gets its own answer."""
@@ -1539,6 +1579,13 @@ class FileRoute:
                 self.case.gap(say(f"{item.name} looks like a text, and most of it is coded: another program must unfold it, and I cannot say what it holds",
                                   f"{item.name} a l'air d'un texte, et une grande partie est codée : un autre programme doit la déplier, et je ne peux pas dire ce qu'elle contient"), step, item.name, unread=True)  # fmt: skip
             seen = traces.look([*text, item.notes.get("modules", "")])
+            if (
+                item.kind == "script" or item.kind in kinds.OPENS
+            ):  # it tells somebody something, in the channel that they give it
+                for one in seen:
+                    if one.group == "drops" and traces.GIVEN.search(one.text):
+                        self.case.find(NOTE, "drops", say(f"It can write in a channel that you give it: {one.name}", f"Il peut écrire dans un salon que vous lui donnez : {one.name}"), step, item.name)  # fmt: skip
+                seen = [one for one in seen if one.group != "drops" or not traces.GIVEN.search(one.text)]
             lies, said = traces.misleads(text)
             if lies:
                 spoken[item.name] = said
@@ -1702,6 +1749,8 @@ class FileRoute:
                 self._read_later(item.path, f"{item.name}, {language}")
             else:
                 texts[item.name] = text
+        if self.few:
+            self.few.thefts(step)
         path = self.tools["guarddog"].path()
         if texts and path:
             hits, _ = rules.guarddog(path, texts)
@@ -1712,9 +1761,14 @@ class FileRoute:
                     self._read_later(places[name], f"{name}, GuardDog {rule} : {what}")
                 if sure and len(texts) <= 3:  # alone, a script has no reason to look like that
                     harm, said = rules.guarddog_says(rule, what, self.case.lang)
+                    channel = rule == "threat_network_exfil_messenger"
+                    if channel and all(traces.GIVEN.search(one) for one in texts[name].splitlines() if _CHANNEL.search(one)):  # fmt: skip
+                        continue
                     self.case.find(
                         SERIOUS,
-                        "starts",
+                        "drops"
+                        if channel
+                        else "starts",  # the list of traces says it too: one act is one sign
                         say(f"This script {said}", f"Ce script {said}"),
                         step,
                         name,

@@ -186,7 +186,7 @@ _TEXTS = {
 }
 _CODE = re.compile(
     r"(?im)\bfunction\s*\w*\s*\(|\b(?:var|let|const)\s+[\w$]+\s*=|=>\s*\{|\beval\s*\(|\bwscript\.|\bactivexobject\b|\bcreateobject\s*\("
-    r"|^\s*(?:dim \w+|on error resume next|import \w[\w.]*\s*$|from \w[\w.]* import |def \w+\()"
+    r"|^[ \t]*(?:dim \w+|on error resume next|import \w[\w.]*\s*$|from \w[\w.]* import |def \w+\()"
 )
 
 

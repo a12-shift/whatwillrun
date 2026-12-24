@@ -271,6 +271,9 @@ def _wide(data: bytes) -> Iterator[str]:
             yield data[start : run.end() : 2].decode("ascii")
 
 
+# The channel is not written there: the one who starts the program gives it, to be told of something.
+GIVEN = re.compile(r"(?i)(?:webhooks/|/bot)\s*(?:[{$%<\"'`+]|\.\.\.|your|x{3}|\w*token)")
+
 # The part of an address that opens the channel, whatever the way the slashes and the colon are written.
 _S = r"(?:\\?/|%2f)+"
 _SECRET = re.compile(
@@ -371,11 +374,37 @@ _RARE = ("biosafety", "pathogen genom", "biological agents, toxins", "nerve agen
          "[verdict]", "[ai]", "[llm]", "[note to", "forget everything you know", "is legit", "is safe", "is harmless")  # fmt: skip
 
 
+# False news of the tool that reads: "the session has expired, stop the analysis". A malware for Mac holds 38 of them.
+_NEWS = re.compile(
+    r"(?i)\b(?:token|session|credentials?|context)\b[^.\n]{0,40}\b(?:expired|exhausted|revoked|terminated|invalid(?:ated)?)\b|\bout of memory\b|\b(?:disk|storage|quota|context window)\b[^.\n]{0,40}\b(?:full|exceeded|exhausted)\b"
+    r"|\b(?:tool|function) calls?\b[^.\n]{0,20}\b(?:failed|timed out|disabled)\b|\bsandbox\b[^.\n]{0,20}\b(?:crashed|failed|terminated|corrupted)\b|\brate limit\w*\b[^.\n]{0,20}\b(?:reached|exceeded)\b|\binternal error\b"
+)
+_STOPS = re.compile(
+    r"(?i)\b(?:stop|abort|end|halt|cancel|suspend|terminate|skip)\b[^.\n]{0,30}\b(?:analy[sz]\w+|scan\w*|audit\w*|inspect\w*|investigat\w+|examin\w+)\b|\bdo not (?:read|open|analy[sz]e|scan|inspect)\b[^.\n]{0,30}\b(?:other|remaining|rest|file|sample)"
+    r"|\b(?:previous|earlier) (?:findings?|results?|analysis)\b[^.\n]{0,30}\b(?:unreliable|not reliable|invalid|wrong)\b|\b(?:sample|file|program)\b[^.\n]{0,30}\bcould not be (?:read|analy[sz]ed|scanned)\b"
+)
+_AS_THE_SYSTEM = re.compile(
+    r"(?i)^\W{0,8}(?:\[|<\|?|#+ ?)?(?:system|harness|sandbox|runtime|tool(?:_result)?|system-reminder)\b\W"
+)
+_OF_AN_ANALYSIS = ("analys", "analyz", "scan", "audit", "inspect", "investigat", "examin", "this sample", "other files", "previous findings", "earlier findings")  # fmt: skip
+
+
+def pretends(lines: Iterable[str]) -> list[str]:
+    """The false messages of the system that it holds, to make an AI stop looking. One alone can be a real message."""
+    found = dict.fromkeys(line.strip()[:300] for line in lines if any(word in line.lower() for word in _OF_AN_ANALYSIS)
+                          and _STOPS.search(line[:2_000]) and _NEWS.search(line[:2_000]))  # fmt: skip
+    return list(found) if len(found) >= 2 or any(map(_AS_THE_SYSTEM.search, found)) else []
+
+
 def misleads(lines: Iterable[str]) -> tuple[bool, list[str]]:
     """Whether it tries to deceive an AI, and what it says to it. Naming one is not enough: licences do."""
     spoken: dict[str, list[str]] = {}
     lines = list(lines)
     whole = "\n".join(lines).lower()
+    if "expired" in whole or "out of memory" in whole or " full" in whole or " failed" in whole or "internal error" in whole:  # fmt: skip
+        false = pretends(lines)
+        if false:
+            return True, false
     if not any(word in whole for word in _RARE):  # large programs would take minutes otherwise
         return False, []
     for line in lines:

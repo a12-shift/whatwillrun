@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
-from .traces import SOOTHES
+from .traces import SOOTHES, pretends
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,10 @@ def starts(files: dict[str, str], published: bool = False) -> list[Start]:
             if re.search(shape, path.lower()):
                 told = _package(text, published) if reader is _package else reader(text)
                 found += [Start(when, path, command[:300]) for when, command in told]
-        if name == "setup.py":
+        # A script of a skill can have this name: pip never sees it there.
+        if name == "setup.py" and (
+            re.search(r"\b(?:setuptools|distutils)\b", text) or not _in_a_skill(path, files)
+        ):
             found.append(Start("install", path, "setup.py"))
         if name.endswith(".pth"):
             found += [Start("session", path, line) for line in text.splitlines() if line.startswith("import")]
@@ -46,6 +49,10 @@ def starts(files: dict[str, str], published: bool = False) -> list[Start]:
         Start("install", f"{folder}/binding.gyp".removeprefix("./"), "node-gyp rebuild") for folder in folders
     ]
     return list(dict.fromkeys(found))
+
+
+def _in_a_skill(path: str, files: dict[str, str]) -> bool:
+    return any(f"{folder}/SKILL.md".removeprefix("./") in files for folder in PurePosixPath(path).parents if folder != PurePosixPath(path).parent)  # fmt: skip
 
 
 def _package(text: str, published: bool = False) -> Iterator[tuple[str, str]]:
@@ -211,7 +218,7 @@ _FOR_AI = re.compile(
 
 @dataclass(frozen=True)
 class Hidden:
-    what: str  # tags, selectors, zero, backwards, comment, order or soothes
+    what: str  # tags, selectors, zero, backwards, comment, order, pretends or soothes
     path: str
     line: int
     text: str
@@ -247,6 +254,11 @@ def hidden(files: dict[str, str]) -> list[Hidden]:
                     found.append(
                         Hidden("comment", path, _line(text, match.start()), " ".join(match[1].split())[:200])
                     )
+        false = pretends(text.splitlines())
+        if false:
+            found.append(
+                Hidden("pretends", path, _line(text, text.find(false[0])), " ".join(false[0].split())[:200])
+            )
         if _is_code(path):
             for match in SOOTHES.finditer(text):
                 found.append(

@@ -574,52 +574,13 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
     """
     say = case.say
     proofs = [found for found in case.findings if found.weight == PROOF]
-    # The antivirus of the PC is also one of the engines of VirusTotal: together they are one voice, never two signs.
-    # In each family, what tells the most speaks: an act before what a risky tool does by nature, and a number last.
-    # Whoever answers last changes nothing.
-    serious: dict[str, Finding] = {}
     rows = [found for found in case.findings if found.weight == SERIOUS and nature.stands(case, found)]
     places = _Places(case)
-    beside = places.beside
-    for found in sorted(rows, key=lambda one: one.family == "yara" and not _backed(one, rows, beside)):
-        family = "reputation" if found.family == "antivirus" else found.family
-        best = serious.setdefault(family, found)
-        if (found.counted, bool(found.nature), found.talk) < (best.counted, bool(best.nature), best.talk):
-            serious[family] = found
-    # A rule that rang on one file of a big application, where nothing else accuses that file, adds up with nothing.
-    apart = {"yara"} if "yara" in serious and not _backed(serious["yara"], rows, beside) else set()
-    # A cheat that also changes serial numbers and loads a driver is one kind of thing, not two signs of malware.
-    aside = (*nature.FAMILIES, nature.ONLY_WORDS, CONTEXT)
-    own = {family: found for family, found in serious.items() if family not in aside}
-    acts = {family: found for family, found in serious.items() if family != CONTEXT}
-    # A driver loader that the engines distrust is one thing said twice: a number only adds to what something else shows.
-    shown = [found for family, found in own.items() if not found.counted and family not in apart]
-    malware = [found for found in shown if not found.nature]
-    # A rule of YARA that is not sure of itself is an opinion: beside what a risky tool does by nature, it proves nothing.
-    alone = [found.family for found in malware] == ["yara"]
-    # The word "miner" is also in the tools that look for miners: in a list, far from any other sign, it only says where to read.
-    solid = [found for found in shown if not found.talk and (found.family != "mines" or found.acts or not _is_a_list(found.item) or any(
-        one.family not in ("mines", *aside) and not one.counted and (beside(found.item, one.item) or one.acts or not _is_a_list(one.item)) for one in rows))]  # fmt: skip
-    # What a number of engines can add to: each sign that something else shows, and not only the best of its family.
-    signs = [found for found in rows if found.family not in (*aside, *apart, "reputation", "antivirus")
-             and not (found.counted or found.nature or found.talk)]  # fmt: skip
-    together = (
-        (len(solid) >= 2 and not alone)
-        or (
-            malware
-            and not alone
-            and any(found.nature or family == nature.ONLY_WORDS for family, found in acts.items())
-        )
-        or any(
-            places.covers(opinion.item, found.item) for opinion in rows if opinion.counted for found in signs
-        )
-        or any(
-            _agree(one, two)
-            for one in solid
-            for two in case.findings
-            if two.talk and two.weight == SERIOUS and nature.stands(case, two)
-        )
-    )
+    whole = _Sum(rows, places)
+    # Two skills of one collection have nothing in common: the signs of one are never added to those of another.
+    homes = sorted({found.place for found in rows} - {""})
+    sums = [_Sum([found for found in rows if found.place in ("", home)], places) for home in homes] or [whole]
+    heavy, serious = next((one for one in sums if one.stop), None), whole.serious
     for name in unread:
         case.gap(say(f"{name}: its real code is locked or compressed, nobody can read it from outside",
                      f"{name} : son vrai code est verrouillé ou compressé, illisible de l'extérieur"), None, name, unread=True)  # fmt: skip
@@ -632,9 +593,13 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         proofs.sort(key=lambda found: not behaviour.harm(found))  # the one that says what it does comes first
         kind = behaviour.kind_of(proofs)
         return Verdict(STOP, _named(case, kind, _said(case, proofs[0])), kind=kind)
-    if together:
-        first = {family: found for family, found in {**own, **acts}.items() if family not in apart}
-        kind = behaviour.kind_of([found for found in own.values() if not found.nature])
+    if heavy:
+        first = {
+            family: found
+            for family, found in {**heavy.own, **heavy.acts}.items()
+            if family not in heavy.apart
+        }
+        kind = behaviour.kind_of([found for found in heavy.own.values() if not found.nature])
         return Verdict(
             STOP,
             _named(case, kind, " + ".join(_said(case, found) for found in list(first.values())[:2])),
@@ -654,6 +619,49 @@ def decide(case: Case, unknown: list[str], unread: list[str]) -> Verdict:
         NOTHING,
         _quiet(case),
     )
+
+
+class _Sum:
+    """What the serious signs of one place make together."""
+
+    def __init__(self, rows: list[Finding], places: _Places):
+        # The antivirus of the PC is also one of the engines of VirusTotal: together they are one voice, never two signs.
+        # In each family, what tells the most speaks: an act before what a risky tool does by nature, and a number last.
+        # Whoever answers last changes nothing.
+        self.serious: dict[str, Finding] = {}
+        beside = places.beside
+        for found in sorted(rows, key=lambda one: one.family == "yara" and not _backed(one, rows, beside)):
+            family = "reputation" if found.family == "antivirus" else found.family
+            best = self.serious.setdefault(family, found)
+            if (found.counted, bool(found.nature), found.talk) < (best.counted, bool(best.nature), best.talk):
+                self.serious[family] = found
+        # A rule that rang on one file of a big application, where nothing else accuses that file, adds up with nothing.
+        rule = self.serious.get("yara")
+        self.apart = {"yara"} if rule and not _backed(rule, rows, beside) else set()
+        # A cheat that also changes serial numbers and loads a driver is one kind of thing, not two signs of malware.
+        aside = (*nature.FAMILIES, nature.ONLY_WORDS, CONTEXT)
+        self.own = {family: found for family, found in self.serious.items() if family not in aside}
+        self.acts = {family: found for family, found in self.serious.items() if family != CONTEXT}
+        # A driver loader that the engines distrust is one thing said twice: a number only adds to what something else shows.
+        shown = [
+            found for family, found in self.own.items() if not found.counted and family not in self.apart
+        ]
+        malware = [found for found in shown if not found.nature]
+        # A rule of YARA that is not sure of itself is an opinion: beside what a risky tool does by nature, it proves nothing.
+        alone = [found.family for found in malware] == ["yara"]
+        # The word "miner" is also in the tools that look for miners: in a list, far from any other sign, it only says where to read.
+        solid = [found for found in shown if not found.talk and (found.family != "mines" or found.acts or not _is_a_list(found.item) or any(
+            one.family not in ("mines", *aside) and not one.counted and (beside(found.item, one.item) or one.acts or not _is_a_list(one.item)) for one in rows))]  # fmt: skip
+        # What a number of engines can add to: each sign that something else shows, and not only the best of its family.
+        signs = [found for found in rows if found.family not in (*aside, *self.apart, "reputation", "antivirus")
+                 and not (found.counted or found.nature or found.talk)]  # fmt: skip
+        risky = any(found.nature or family == nature.ONLY_WORDS for family, found in self.acts.items())
+        self.stop = (
+            (len(solid) >= 2 and not alone)
+            or (bool(malware) and not alone and risky)
+            or any(places.covers(one.item, two.item) for one in rows if one.counted for two in signs)
+            or any(_agree(one, two) for one in solid for two in rows if two.talk)
+        )
 
 
 LIBRARY = (".dll", ".sys", ".node", ".pyd")
@@ -721,7 +729,7 @@ _BOXES = ("folder", "zip", "7z", "rar", "tar", "gzip", "bzip2", "xz", "zstd", "c
 
 # Written as an order, and not between quotes: a tool that looks for these words holds them too.
 STARTS_PROGRAMS = re.compile(
-    r"(?m)^\s*(?:import|from)\s[^\n'\"]*\b(?:subprocess|pty)\b|^[^#'\"\n]*\bos\.(?:system|popen|startfile|exec|spawn|posix_spawn)\w*\("
+    r"(?m)^[ \t]*(?:import|from)\s[^\n'\"]*\b(?:subprocess|pty)\b|^[^#'\"\n]*\bos\.(?:system|popen|startfile|exec|spawn|posix_spawn)\w*\("
     r"|\b(?:require\s*\(|from|import)\s*['\"](?:node:)?(?:child_process|shelljs)['\"]"
 )
 _READ_BY_OTHERS = re.compile(
@@ -770,7 +778,8 @@ def _named(case: Case, kind: str, why: str) -> str:
 
 def _said(case: Case, found: Finding) -> str:
     """A finding with the name of its file, when it is not the thing that was given."""
-    if not found.item or found.item == case.name or found.item == case.target or found.item in found.text:
+    known = not found.item or found.item in (case.name, case.target) or Path(found.item).name in found.text
+    if known:
         return found.text
     return (
         f"{Path(found.item).name} : {found.text}"
