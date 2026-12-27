@@ -67,6 +67,7 @@ Malware is only downloaded inside GitHub Actions. On your computer, the script r
 - What is checked is never run. The package in `src` starts nothing and writes nothing on the disk; the plugin only starts the tools of its list, git, gh and the antivirus of the system, and never sends a file.
 - What could not be followed is said. A gap is not a detail: it forbids NOTHING FOUND.
 - A new signal comes with an attack that needs it, in `bench/attacks.py` or in the tests, and must not give STOP to any installer of `bench/installers.txt`.
+- In an example of an attack, cut the words that an antivirus looks for with a dot, `power·shell`: the reader of the tests puts them back. Otherwise whoever clones the project gets an alarm for nothing.
 - A correction never makes an answer softer about an attack or a tool that is risky by nature. `tests/test_route_nature.py` only grows, and the one of the last version runs against the new code.
 - No real malware in the repository. Copies use `.example` addresses and empty programs.
 - Every sentence exists in English and French, in `messages.py`, and is understandable without knowing the field.
