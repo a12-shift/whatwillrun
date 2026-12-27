@@ -85,7 +85,7 @@ def main(arguments: list[str] | None = None, web: Web | None = None) -> int:
         print(INFECTED[speaker.place])
         return 0
     if len(options.what) > 1 and not sys.stdout.isatty() and not options.json:
-        # whatwillrun curl https://... | sh: the terminal would run what is printed here.
+        # Without quotes around the command, its pipe goes on after this tool: the terminal would run what is printed here.
         print(speaker.say(TEXTS, "quotes"), file=sys.stderr)
         return FAILED
     text = " ".join(options.what)

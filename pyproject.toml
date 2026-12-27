@@ -52,7 +52,8 @@ dev = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "bench", "docs", "skills", ".claude-plugin", "README.md", "README.fr.md", "LICENSE", "CHANGELOG.md"]
+# Neither the tests nor the measures: they hold copies of attacks, and robots that watch PyPI report the package for them.
+include = ["src", "skills", ".claude-plugin", "README.md", "README.fr.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
