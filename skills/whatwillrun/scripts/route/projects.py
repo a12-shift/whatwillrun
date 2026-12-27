@@ -877,7 +877,7 @@ class ProjectRoute(FileRoute):
         heavy = {
             name for name, rule, _, sure in found if sure and rule in _GRAVE and name in self.ran - self.first
         }
-        real = {(name, rule) for name, rule, *_ in rules.guarddog(path, {name: agents.without_patterns(self.texts[name]) for name in heavy})[0]} if heavy else set()  # fmt: skip
+        real = {(name, rule) for name, rule, *_ in rules.guarddog(path, {name: agents.without_cleaning(agents.without_patterns(self.texts[name])) for name in heavy})[0]} if heavy else set()  # fmt: skip
         for name, rule, what, sure in found:
             harm, said = rules.guarddog_says(rule, what, self.case.lang)
             if sure or name in self.first:

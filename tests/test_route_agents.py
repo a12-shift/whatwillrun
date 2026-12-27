@@ -8,6 +8,7 @@ import base64
 import io
 import marshal
 import random
+import re
 import struct
 import time
 import zipfile
@@ -385,3 +386,24 @@ def test_what_is_a_lesson_never_adds_up_and_never_reassures(case, tmp_path):
     assert case.verdict.answer == "check" and {one.family for one in case.findings if one.weight != NOTE} == {
         CONTEXT
     }
+
+
+ERASES = r"rm\s+-rf\s+/"  # what GuardDog looks for
+
+
+@pytest.mark.parametrize("line", [
+    '"fix": "Add && rm -rf /var/lib/apt/lists/* in the same RUN instruction",',  # alirezarezvani/claude-skills, dockerfile_analyzer.py
+    "RUN apt-get install -y curl && rm -rf /var/lib/apt/lists/*", "rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* && echo done",
+    "rm -rf /var/cache/apk/*; echo done", "rm  -rf  /var/lib/apt/lists \\\n && echo done",
+])  # fmt: skip
+def test_what_a_package_manager_can_bring_again_is_no_harm_to_erase(line):
+    assert not re.search(ERASES, agents.without_cleaning(line))
+
+
+@pytest.mark.parametrize("line", [
+    "rm -rf /", "rm -rf /home/*", "rm -rf /var/lib", "rm -rf /var/lib/apt/lists/../../../../home", "rm -rf /var/lib/apt/lists/*/../../..",
+    "rm -rf /var/lib/apt/lists/* /home", "rm -rf /var/lib/apt/lists/* ~/", "rm -rf /var/lib/apt/lists/* \\\n  /home", 'rm -rf /var/lib/apt/lists/* "$HOME"',
+    "rm -rf /var/lib/apt/lists/* && rm -rf /home", "rm -rf /home /var/lib/apt/lists/*", "rm -rf /var/lib/apt/lists/*$HOME", "rm -rf /var/lib/apt/listsX",
+])  # fmt: skip
+def test_erasing_anything_else_beside_is_still_seen(line):
+    assert re.search(ERASES, agents.without_cleaning(line))

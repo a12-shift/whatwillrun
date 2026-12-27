@@ -141,6 +141,18 @@ def without_patterns(text: str) -> str:
     return _LITERAL.sub(lambda one: '""' if marks(one[0]) >= (1 if many else 2) else one[0], text)
 
 
+# Dockerfiles, and whatever writes or reads them, end with this: the package manager downloads these lists again. Nothing
+# else may be erased by the same command, even on its next line.
+_LISTS = r"/var/(?:lib/apt/lists|cache/(?:apt(?:/archives)?|apk|yum|dnf))(?:/\*)?"
+_CLEANING = re.compile(
+    rf"(?i)\brm\s+-rf(?:\s+{_LISTS})+(?![^\s\"'`;&|\\)<,])(?!(?:\s|\\(?=\s))+[\"'({{]*[/~$*.{{])"
+)
+
+
+def without_cleaning(text: str) -> str:
+    return _CLEANING.sub("true", text)
+
+
 # What only a person or an attacker writes there: the rules that the AI obeys in every conversation, and what starts with the PC.
 _WRITES = re.compile(
     r"(?i)\bopen\([^\n)]{0,300}[\"'][aw]b?\+?[\"']|\.write_(?:text|bytes)\s*\(|\b(?:append|write)file(?:sync)?\s*\(|>>|\btee\s+-a\b|\b(?:set|add)-content\b|\bout-file\b|\|\s*crontab\s+-"
