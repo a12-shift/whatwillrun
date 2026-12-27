@@ -50,7 +50,8 @@ It is a plugin for [Claude Code](https://code.claude.com/docs/en/overview), free
 | A file | Its real type, what is hidden inside, its signature, what its code can do, what it starts when it is opened (macros, shortcuts, PDF actions) |
 | A link or a mail | Imitated names, lists of dangerous sites, age and owner of the site, what the page asks for, and whether the promised file is really there. The page is read, never opened in a browser |
 | A command | Every script that it fetches, down to the last program |
-| A project, a package, an extension, a skill, an MCP server | What runs at installation, hidden orders for an AI, names that copy another one, the rights it asks for, whether the store has removed it |
+| A project, a package, an extension, an MCP server | What runs at installation, hidden orders for an AI, names that copy another one, the rights it asks for, whether the store has removed it |
+| A skill, a plugin | All of that, and what it makes your AI do: every page and every script is read like code that runs, down to the ones hidden in a document or a picture |
 | A tool that is risky even without a virus: an activator, a driver, an app that shares your connection, a cheat | Whether it steals, and separately [what it costs you anyway](#risky-without-being-malware) |
 
 ### The route
@@ -305,7 +306,9 @@ These numbers are about the command. **The plugin reads the files themselves.** 
 | Malware received in the last hours | 60 | 8 | 52 | 0 |
 | Honest installers of the week | 49 | 0 | 40 | 9 |
 
-No malware passed for clean and no honest file was accused, but the rules alone hesitate most of the time. What Claude finds by reading is not in this table.
+On skills, version 0.5.2 gives 26 STOP and 4 CHECK FIRST to 30 harmless copies of known tricks, and no STOP and 8 CHECK FIRST to 276 honest skills that I kept apart while I corrected the rules.
+
+No malware of this table passed for clean and no honest file was accused, but the rules alone hesitate most of the time. What Claude finds by reading is not in this table.
 
 The method, the raw results and every mistake are in [docs/measures.md](docs/measures.md). To measure the attacks again, clone the project and run `uv run python bench/run.py attacks`. It contacts nobody and takes a second.
 

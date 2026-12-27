@@ -39,8 +39,8 @@ If you know a command that does harm and gets NOTHING FOUND, please tell me in a
 Each release is built by GitHub Actions from the public code, and signed there:
 
 ```sh
-gh release download v0.5.1 -R a12-shift/whatwillrun
-gh attestation verify whatwillrun-0.5.1-py3-none-any.whl -R a12-shift/whatwillrun
+gh release download v0.5.2 -R a12-shift/whatwillrun
+gh attestation verify whatwillrun-0.5.2-py3-none-any.whl -R a12-shift/whatwillrun
 ```
 
 To see what the panel does before you install the plugin, clone the project and run `claude plugin validate whatwillrun`. It lists each thing that the panel asks Claude Code for.

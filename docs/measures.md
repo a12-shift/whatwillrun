@@ -307,6 +307,26 @@ Measured in the night of 23 December 2026, before the release, on computers of G
 
 I do not publish the list of the malware nor the answers one by one: they would mostly help those who write them.
 
+## Skills and plugins
+
+Measured on 24 December 2026, and again on 27 December with the final code of 0.5.2. These are the answers of the rules alone, without internet, without an antivirus and without any key, before Claude reads anything. Nothing was run.
+
+| | Skills | STOP | CHECK FIRST | NOTHING FOUND |
+|---|--:|--:|--:|--:|
+| Harmless copies of known tricks | 30 | 26 | 4 | 0 |
+| Honest skills, kept apart while I corrected the rules | 276 | 0 | 8 | 268 |
+| The same projects and others, each one given whole | 35 | 0 | 16 | 19 |
+
+**The traps are mine.** I wrote them from public descriptions, such as [the four skills with which Trail of Bits fooled the scanners of the stores](https://blog.trailofbits.com/2026/06/03/the-sorry-state-of-skill-distribution/) in June 2026. They steal nothing, and their addresses do not exist. I had them under my eyes while I wrote the rules, so 26 of 30 says that the rules do what I wanted, and nothing about a trap that I have not thought of. 0.5.1 answered NOTHING FOUND to the first ten.
+
+**The honest skills are not mine.** I drew them from the collections of known projects, a whole repository at a time, 25 skills at most from each. I looked at another group to correct the rules, and only counted this one. The 35 whole projects are both groups: three of them got STOP for nothing before I corrected the reason.
+
+**The four that keep CHECK FIRST** do one thing only: they take packages from another catalogue (two of them), they ask the AI to hide something, or one script reads a key and another one, in a separate file, sends it.
+
+**The eight honest ones that get CHECK FIRST**: four bring a program that nobody guarantees, two take a picture of the screen, which is what they are for, one takes npm packages from another site, and one opens a file of keys.
+
+I have not measured these rules on a public list of real malicious skills yet.
+
 ## What is still not followed
 
 | Installer | Answer | Why |

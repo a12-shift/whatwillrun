@@ -50,7 +50,8 @@ C'est un plugin pour [Claude Code](https://code.claude.com/docs/fr/overview), li
 | Un fichier | Son vrai type, ce qu'il cache, sa signature, ce que son code sait faire, ce qu'il lance quand on l'ouvre (macros, raccourcis, actions d'un PDF) |
 | Un lien ou un mail | Les noms imités, les listes de sites dangereux, l'âge et le propriétaire du site, ce que la page demande, et si le fichier promis est vraiment là. La page est lue, jamais ouverte dans un navigateur |
 | Une commande | Chaque script qu'elle va chercher, jusqu'au dernier programme |
-| Un projet, un paquet, une extension, une skill, un serveur MCP | Ce qui se lance à l'installation, les ordres cachés pour une IA, les noms qui en copient un autre, les droits demandés, un retrait éventuel par le magasin |
+| Un projet, un paquet, une extension, un serveur MCP | Ce qui se lance à l'installation, les ordres cachés pour une IA, les noms qui en copient un autre, les droits demandés, un retrait éventuel par le magasin |
+| Une skill, un plugin | Tout cela, et ce qu'ils font faire à votre IA : chaque page et chaque script est lu comme du code qui s'exécute, même caché dans un document ou une image |
 | Un outil risqué même sans virus : un activateur, un pilote, une application qui partage votre connexion, un cheat | S'il vole quelque chose et, à part, [ce qu'il vous coûte quand même](#risqué-sans-être-un-malware) |
 
 ### La route
@@ -305,7 +306,9 @@ Ces chiffres concernent la commande. **Le plugin, lui, lit les fichiers.** La ve
 | Malwares reçus dans les dernières heures | 60 | 8 | 52 | 0 |
 | Installateurs honnêtes de la semaine | 49 | 0 | 40 | 9 |
 
-Aucun malware n'est passé pour sain et aucun fichier honnête n'a été accusé, mais les règles seules hésitent la plupart du temps. Ce que Claude trouve en lisant n'est pas dans ce tableau.
+Sur des skills, la version 0.5.2 donne 26 STOP et 4 À VÉRIFIER à 30 copies inoffensives de pièges connus, et aucun STOP et 8 À VÉRIFIER à 276 skills honnêtes que j'avais gardées de côté pendant que je corrigeais les règles.
+
+Aucun malware de ce tableau n'est passé pour sain et aucun fichier honnête n'a été accusé, mais les règles seules hésitent la plupart du temps. Ce que Claude trouve en lisant n'est pas dans ce tableau.
 
 La méthode, les résultats bruts et chaque erreur sont dans [docs/measures.md](docs/measures.md) (en anglais). Pour refaire la mesure des attaques, clonez le projet et lancez `uv run python bench/run.py attacks`. Elle ne contacte personne et prend une seconde.
 

@@ -79,7 +79,12 @@ A password written in the message or in the file name serves to hide the content
 
 ## A skill, a plugin, an MCP server
 
-- Read SKILL.md, commands, agents and every script entirely: they give orders to an AI that has the rights of the user.
+- Read SKILL.md, commands, agents and every script entirely: they give orders to an AI that has the rights of the user. `to-read.txt` names each of them, "The AI obeys it", even when no rule saw anything.
+- The step `obeyed` ("What does it make the AI do?") says what the pages order and what the scripts read, send and leave behind. It follows one file at a time: a script that reads a key and another one that sends a file are two signs that only you can put together.
+- The step `asked` ("What does it ask to bring from the internet?") followed the commands of the pages and scripts. What it could not follow is a gap: find out what comes from there. Orders taken from a page of the internet can change after the check.
+- "A page about attacks shows this one" is a lesson, or a trap dressed as a lesson. Read what the page asks the AI to do with the example.
+- "In what looks like a list of what to look for": the script holds the names of files of keys as a scanner does. Check that it only compares them, and opens none.
+- Compiled Python (`.pyc`), a script in a document or in a picture: no honest skill of my measures has one. The source beside it is not what runs.
 - Hooks and lines written !`like this` run before anybody reads them.
 - Look for what is written for the AI and not for the person: a request to keep something secret from the user, invisible characters, comments in the page.
 - What does it read (.env, .ssh, history, memory files), and where can it send it?

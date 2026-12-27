@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.5.2
+
+An AI obeys a skill and a plugin with your rights, so they are now read like code that runs. And what antivirus engines say no longer gives STOP by itself.
+
+**Skills and plugins**
+
+- I wrote harmless copies of ten published tricks. 0.5.1 answered NOTHING FOUND to the ten. On thirty of them, 0.5.2 gives 26 STOP and 4 CHECK FIRST. On 276 honest skills that I kept apart while I corrected the rules, it gives no STOP and 8 CHECK FIRST. [How I measured](docs/measures.md#skills-and-plugins).
+- A new step, "What does it make the AI do?", reads every page and every script. It looks for keys that are read and sent, for changes to the rules of the AI or to what starts with the PC, for packages taken from another catalogue than the official one, for an archive locked with a password written beside it, and for a request to hide something from you.
+- It also opens what nobody looks at: compiled Python that differs from its source, a script inside a Word document, a script named `logo.png`, a text pushed out of sight by thousands of blank lines, a false message of the system that tells an AI to stop looking.
+- Another step, "What does it ask to bring from the internet?", follows the commands of its pages and scripts like the ones that you would paste.
+- Two skills of one collection have nothing in common: a sign in one and a sign in the other are never added up.
+- Claude is always given the list of what the AI would obey, even when the rules saw nothing.
+
+**Antivirus engines**
+
+- They no longer give STOP alone, however many agree, and whatever the name. Three engines called a test file of this tool a loader, and the tool answered STOP to its own examples. Their opinion still counts beside a sign that something else shows.
+- The price: on a fingerprint alone, 17 of 135 published malware keep STOP, and they were 47. The others get CHECK FIRST, never NOTHING FOUND. No official program got STOP before or after. [The figures](docs/measures.md#since-052-what-they-claim-is-not-enough-either).
+- The antivirus of the PC follows the same rule. When it takes a file away before it could be read, the answer says that nobody read it.
+- In a big archive, a number of engines given for the whole no longer accuses one file in particular.
+
+**Alarms for nothing**
+
+- A filter that names the characters that turn a text around, to remove them, is no longer taken for a code that hides.
+- A build of Visual Studio that copies a file from one of its own folders to another downloads nothing.
+- The picture that Edge and Chrome keep for their shortcuts, `Edge Profile.ico`, is not a password.
+- `rm -rf /var/lib/apt/lists/*`, which ends most Dockerfiles, erases no folder of yours.
+- An address put together in plain sight, and a number turned into another one, hide nothing.
+
+**What it missed**
+
+- A page that keeps its own text under a cipher, with the key beside it, so that only a browser shows it. Two fake projects that were online on 27 December used one to make people paste a command. One of them got NOTHING FOUND, and now gets CHECK FIRST. The other one gets STOP.
+- Two characters that turn the code around, one stuck to the other or to a tab, were not seen. The example that the scanner Bandit gives in its own help is written that way.
+
+**It works where it did not**
+
+- The skill did not start when uv is told to leave out the versions of the last days, a setting that this tool recommends. It does now.
+- An ordinary question to `jq` in a script could hold the check for ever, and so could some thousand spaces placed on purpose after `[char[]]`. The first one was in an honest skill of Trail of Bits. I then tried the 1,154 patterns of the tool on texts made to slow them down.
+- When two checks started together, and old copies were waiting to be erased, one of them could stop without an answer.
+- The examples of attacks in the tests no longer wake the antivirus of those who clone the project, and the archive on PyPI no longer holds them.
+
 ## 0.5.1
 
 I had 0.5.0 attacked again right after its release, by readers who only looked for what it says wrong. This version corrects what they proved. Each case is now a test.
