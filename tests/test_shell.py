@@ -253,6 +253,16 @@ def test_a_value_taken_from_json(path, value):
     assert urls(events)[-1] == f"https://a.example/{value}"
 
 
+@pytest.mark.parametrize("path", [
+    '.findings[] | select(.status == "fixed_by_somebody_else")',  # trailofbits/skills, verify-pins.sh, held the check for ever
+    "a" * 24 + "!", ".a" * 24 + "!", "[0]" * 24 + "!", ".[0]" * 24 + "!", "." * 40 + "!",
+])  # fmt: skip
+def test_a_question_to_jq_never_holds_the_check(path):
+    began = time.perf_counter()
+    sh(f"curl -s https://b.example/j | jq -r '{path}'", {"https://b.example/j": "{}"})
+    assert time.perf_counter() - began < 1
+
+
 def test_an_address_without_its_beginning():
     assert urls(sh("curl a.example/x")) == ["http://a.example/x"]
     assert urls(read("powershell", "i·rm a.example/x | i·ex")) == ["http://a.example/x"]

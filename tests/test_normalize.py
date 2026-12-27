@@ -1,4 +1,9 @@
+import time
+
+import pytest
+
 from whatwillrun.normalize import clean
+from whatwillrun.rules import scan_text
 
 
 def rules(cleaned):
@@ -48,3 +53,15 @@ def test_code_pushed_far_to_the_right_is_reported():
 def test_a_symbol_is_not_a_disguised_letter():
     assert not clean('info "\\nℹ️  Installing for №1 ™"').notes
     assert clean("invоke").notes[0].rule == "lookalike_letters"
+
+
+@pytest.mark.parametrize("piece", [" ", "(", "@(", "\t \n"])
+def test_blanks_before_a_list_of_letters_never_hold_the_check(piece):
+    began = time.perf_counter()
+    scan_text("[char[]]" + piece * 700 + "x")
+    assert time.perf_counter() - began < 1
+
+
+@pytest.mark.parametrize("before", ["", "(", "@(", " ( @( ", " " * 90 + "@("])
+def test_a_command_written_as_a_list_of_letters_is_seen(before):
+    assert "disguised_command" in {rule for rule, _, _ in scan_text(f"[char[]]{before}{'105, ' * 10}120")}

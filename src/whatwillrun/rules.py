@@ -100,7 +100,7 @@ _TEXT = {
     "memory_program": r"virtualalloc(ex)?\b|createremotethread|writeprocessmemory|ntmapviewofsection|memfd_create",
     "remote_control": r"socket\.socket\((?s:.{0,400}?)(dup2\(|pty\.spawn|/bin/(ba)?sh)|fsockopen\([^\n]{0,200}/bin/(ba)?sh"
     r"|use socket;[^\n]{0,400}exec\b|net\.sockets\.tcpclient\((?s:.{0,900}?)(\biex\b|invoke-expression)",
-    "disguised_command": r"(\[char\]\s*\(?\d+\)?\s*\+\s*){6,}|\[char\[\]\]\s*\(?\s*@?\(?\s*(\d+\s*,\s*){10,}"
+    "disguised_command": r"(\[char\]\s*\(?\d+\)?\s*\+\s*){6,}|\[char\[\]\][\s(@]*+(\d+\s*,\s*){10,}"
     r"|\b([a-z]\^){3,}[a-z]|(%\w+:~-?\d+(,-?\d+)?%){4,}",
     "encoded_code": r"\b(exec|eval)\s*\(\s*(compile\()?\s*(__import__\(['\"])?"
     r"(base64|codecs|zlib|marshal|bytes\.fromhex|atob)\b",

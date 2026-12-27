@@ -748,7 +748,8 @@ def jq(args: list[str]) -> tuple[list[str], Work]:
     if not plain:
         raise NotUnderstood
     path = re.sub(r"\s*//\s*(empty|\"\")\s*$|\s*\|\s*(?=\.)", "", plain[0]).strip()
-    if not re.fullmatch(r"(\.?[\w-]+|\.?\[(\d*|\"[^\"]*\")\]|\.)+", path):
+    # Each letter can only be read in one way: with two, a long question that is not a path would take years.
+    if not re.fullmatch(r"(\.?[\w-]++|\.?\[(\d*|\"[^\"]*\")\]|\.(?![\w\[-]))+", path):
         raise NotUnderstood
 
     def run(text: str) -> str | None:
