@@ -5,7 +5,7 @@ import time
 import pytest
 
 from route import behaviour, rules
-from route.case import PROOF, SERIOUS, Case
+from route.case import SERIOUS, Case
 from whatwillrun.families import family, named
 from whatwillrun.opinions import called, weigh
 from whatwillrun.reputation import Reputation, state_of
@@ -54,7 +54,7 @@ def test_thirty_two_engines_that_prove_nothing():
     them = weigh(LOCKED)
     assert (them.told, them.sure, them.harm, them.known) == (32, False, "", "")
     assert them.apart <= 24 and them.tools == 3 and them.locked == 1
-    assert state_of(32, them) == "detected"
+    assert state_of(32) == "detected"
 
 
 def test_the_same_without_the_names_of_the_engines():
@@ -86,7 +86,7 @@ def test_a_kind_of_tool_is_not_a_malware(labels):
 
 def test_two_engines_are_not_enough():
     assert not weigh(["Trojan.Lumma.A", "Win32/Lumma.B"]).sure
-    assert weigh([]).told == 0 and state_of(0, weigh([])) == "clean"
+    assert weigh([]).told == 0 and state_of(0) == "clean"
 
 
 @pytest.mark.parametrize(("text", "name"), [
@@ -120,8 +120,29 @@ def test_the_sentence_never_calls_a_number_a_malware(tmp_path):
         assert (weight, harm) == (SERIOUS, "") and "32" in text and "63" in text
         assert ("without saying" if lang == "en" else "sans dire") in text
         assert ("separate opinions" if lang == "en" else "avis distincts") in rules.worth(them, lang)
-    weight, text, harm = rules.engines_say(Reputation("malware", 31, 66, opinions=weigh(STEALER)), "fr")
-    assert (weight, harm) == (PROOF, "steals") and "Remus" in text and "voleur" in text
+    weight, text, harm = rules.engines_say(Reputation("detected", 31, 66, opinions=weigh(STEALER)), "fr")
+    assert (weight, harm) == (SERIOUS, "steals") and "Remus" in text and "voleur" in text
+    assert "pas une preuve" in text
+
+
+# The examples of attacks in my own tests, as six engines of VirusTotal named them on 27 December 2026. Three of them
+# say "loader", each on its own, and the file harms nobody: the tool answered STOP to it.
+MY_OWN_TESTS = {
+    "Sangfor": "Trojan.Generic-BAT.Save.16bf08b8", "Tamiza": "Exploit:PS1/ReflectiveMemLoader.T3", "Rising": "Downloader.Agent/PS!1.149B1 (CLASSIC)",
+    "McAfeeD": "Trojan:Script/AMSIFXZ.NE", "Xcitium": "TrojWare.Win32.BadShell.XSQ@7pmj24", "huorong": "TrojanDownloader/PS.NetLoader.hc",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("labels", [MY_OWN_TESTS, STEALER])
+def test_engines_alone_never_say_stop_whatever_they_name(tmp_path, monkeypatch, labels):
+    """However many they are, and even when they agree on a name: something else must show it."""
+    them = weigh(labels)
+    assert them.sure  # they do agree
+    weight, text, harm = rules.engines_say(Reputation("detected", len(labels), 60, opinions=them), "en")
+    said = ("reputation", text, {"counted": True, "kind": harm})
+    assert weight == SERIOUS and "no proof" in text
+    assert decided(tmp_path / "alone", monkeypatch, said) == "check"
+    assert decided(tmp_path / "with", monkeypatch, said, FETCHES) == "stop"
 
 
 def test_a_locked_loader_that_engines_distrust_is_risky_and_not_a_known_malware(tmp_path, monkeypatch):
@@ -164,8 +185,8 @@ RESOLD = ["Trojan.Script.1091944"] * 5 + [
 def test_brands_that_sell_one_engine_never_take_an_alarm_away():
     """A real malware: eight brands, one engine. It got NOTHING FOUND, as if one or two engines were wrong."""
     them = weigh(RESOLD)
-    assert them.apart == 2 and state_of(8, them) == "detected"
-    assert state_of(2, weigh(["Unsafe", "Malicious"])) == "doubt"
+    assert them.apart == 2 and state_of(8) == "detected"
+    assert state_of(2) == "doubt"
 
 
 def test_engines_that_number_their_names_are_not_one_engine():

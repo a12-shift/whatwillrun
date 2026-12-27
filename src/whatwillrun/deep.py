@@ -46,7 +46,7 @@ def study(report: Report, github: GitHub) -> None:
 
 
 def _finding(step: Step, origin: Origin) -> Finding:
-    found = step.reputation if step.reputation and step.reputation.state in _STATES else Reputation("")
+    found = step.reputation if step.reputation and step.reputation.state == "detected" else Reputation("")
     if not found.state and not step.confirmed:
         return Finding(step.number, UNDECIDED, ("no_virustotal",))
     proven = step.known_source and (origin.attested or bool(origin.same_hand))
@@ -65,16 +65,13 @@ def _finding(step: Step, origin: Origin) -> Finding:
     facts.append("attested" if proven and origin.attested else "same_hand" if proven else "origin_unknown")
     if named:
         conclusion = TOOL
-    elif step.confirmed or found.state == "malware" or (found.sandboxes >= 2 and not proven):
+    elif step.confirmed or (found.sandboxes >= 2 and not proven):
         conclusion = MALICIOUS
     elif proven and found.major < 3 and not found.family:
         conclusion = FALSE_ALARM
     else:
         conclusion = UNDECIDED
     return Finding(step.number, conclusion, tuple(facts))
-
-
-_STATES = ("malware", "detected")
 
 
 def _same_name(family: str, project: str) -> bool:

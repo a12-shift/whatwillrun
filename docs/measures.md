@@ -99,6 +99,20 @@ The tables below and above were measured with the old rule. On the same answers,
 
 GitHub and winget were not asked again for this, so only the column of STOP is given for the official programs.
 
+### Since 0.5.2, what they claim is not enough either
+
+On 27 December 2026, three engines said, each on its own, that a file of my own tests was a loader. It holds examples of attacks, harms nobody, and the tool answered STOP to it. So engines no longer give STOP alone, however many agree and whatever the name. Their opinion still adds up with a sign that something else shows, and STOP comes back.
+
+On the answers of VirusTotal and MalwareBazaar that I had kept, with nothing but the fingerprint:
+
+| | Files | STOP before | STOP now |
+|---|--:|--:|--:|
+| Published malware, VirusTotal and MalwareBazaar | 135 | 47 | 17 |
+| Recent malware, VirusTotal only | 100 | 44 | 0 |
+| Official programs, VirusTotal and MalwareBazaar | 215 | 0 | 0 |
+
+The ones that lose STOP get CHECK FIRST, never NOTHING FOUND. This is the price on a fingerprint alone. A file that the tool can read gives other signs, and I have not measured yet how many of them come back to STOP.
+
 ### Archives
 
 I found the rule on closed archives by looking at the 170 files, so their corrected rows are flattering. To test it, I drew 80 archives that I had never measured, in [`archives.txt`](../bench/archives.txt): 40 malicious ones, from the most recent reports (30 are from 2026), and 40 official ones that are not on GitHub.

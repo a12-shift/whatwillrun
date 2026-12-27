@@ -57,7 +57,7 @@ class Step:
             # nothing on a new file, sent once or twice, or on an archive that no engine could open.
             seen = found.sources >= SOURCES and not found.closed
             return self.vouched or (found.engines >= 40 and seen)
-        reported = self.registry >= SHARE_DETECTED or (found and found.state in ("malware", "detected"))
+        reported = self.registry >= SHARE_DETECTED or (found and found.state == "detected")
         return self.vouched and not reported
 
     @property

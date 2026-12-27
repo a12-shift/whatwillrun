@@ -164,8 +164,8 @@ RULES = {
         "a été publié par un compte qui n'avait jamais publié de fichier de ce projet",
     ),
     "detected": (
-        "is distrusted by several antivirus engines, and too few of them say what it does: this is no proof",
-        "éveille la méfiance de plusieurs antivirus, et trop peu disent ce qu'il fait : ce n'est pas une preuve",
+        "is distrusted by several antivirus engines: without another sign, this is no proof",
+        "éveille la méfiance de plusieurs antivirus : sans autre signe, ce n'est pas une preuve",
     ),
     "revoked_certificate": (
         "is signed with a certificate that its issuer has taken back",
@@ -282,7 +282,6 @@ REASONS = {
 }
 
 REPUTATION = {
-    "malware": ("{malicious}/{engines} on VirusTotal", "{malicious}/{engines} sur VirusTotal"),
     "detected": ("{malicious}/{engines} on VirusTotal", "{malicious}/{engines} sur VirusTotal"),
     "doubt": ("{malicious}/{engines} on VirusTotal", "{malicious}/{engines} sur VirusTotal"),
     "clean": ("0/{engines} on VirusTotal", "0/{engines} sur VirusTotal"),

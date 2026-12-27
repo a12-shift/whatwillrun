@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from . import families
 from .labels import COMMON
 
-NAMED = 3  # engines that must say the same harm, each on its own, before it is told as a fact
+NAMED = 3  # engines that must say the same harm, each on its own, before it is told in their name
 ENOUGH = 5  # engines that must report it at all
 
 # What the engines and the authors of rules call it. "Trojan" alone says nothing. The first line that fits wins.
@@ -81,7 +81,8 @@ class Opinions:
 
     @property
     def sure(self) -> bool:
-        """Enough of them say what it does, each on its own. A known malware needs two, a kind of harm three."""
+        """Enough of them say what it does, each on its own: a known malware needs two, a kind of harm three.
+        They agree, and that is still an opinion: it adds up with what something else shows, and never proves alone."""
         return self.told >= ENOUGH and (bool(self.known) or self.named >= NAMED)
 
 

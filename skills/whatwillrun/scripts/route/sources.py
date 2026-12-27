@@ -128,7 +128,7 @@ class Engines(VirusTotal):
             )
         bad, count = _count(told)
         opinions = weigh([str(label) for label in told.get("detections") or ()])
-        return Reputation(state_of(bad, opinions), bad, count, opinions.family, opinions=opinions)
+        return Reputation(state_of(bad), bad, count, opinions.family, opinions=opinions)
 
     def look_up(self, fingerprint: str) -> Reputation:
         if not self.ready:

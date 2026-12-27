@@ -1386,11 +1386,9 @@ class FileRoute:
                 continue
             item.notes["virustotal"] = f"{told.malicious}/{told.engines}"
             rows.append((item, told.malicious, told.engines, ""))
-            if told.state in ("malware", "detected"):
+            if told.state == "detected":
                 weight, text, harm = rules.engines_say(told, self.case.lang)
-                self.case.find(
-                    weight, "reputation", text, step, item.name, kind=harm, counted=weight != PROOF
-                )
+                self.case.find(weight, "reputation", text, step, item.name, kind=harm, counted=True)
                 worth[item.number] = rules.worth(told.opinions, self.case.lang)
             elif told.state == "doubt":  # one or two engines: no proof, and worth a look
                 self.case.worsen(step, ODD)

@@ -149,14 +149,14 @@ def decode(data: bytes) -> str:
 
 
 def engines_say(told: Reputation, lang: str) -> tuple[str, str, str]:
-    """What the engines of VirusTotal say of a file: the weight, the sentence and the harm. Their number is never a proof."""
+    """What the engines of VirusTotal say of a file: the sentence and the harm. Neither their number nor what they call it is a proof."""
     french, them = lang == "fr", told.opinions
     if them.sure:
         name = behaviour.name(them.harm, lang)
         known = f" ({them.known})" if them.known else ""
-        text = (f"{them.named} antivirus, chacun de son côté, disent que c'est {name}{known}" if french else
-                f"{them.named} engines, each on its own, say that it is {name}{known}")  # fmt: skip
-        return PROOF, text, them.harm
+        text = (f"{them.named} antivirus, chacun de son côté, disent que c'est {name}{known} : sans autre signe, ce n'est pas une preuve" if french else
+                f"{them.named} engines, each on its own, say that it is {name}{known}: without another sign, this is no proof")  # fmt: skip
+        return SERIOUS, text, them.harm
     many = (
         f"{told.malicious} antivirus sur {told.engines} s'en méfient"
         if french

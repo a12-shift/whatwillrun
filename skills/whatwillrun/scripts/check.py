@@ -382,10 +382,10 @@ def _verdict(options: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 3
-    shown = behaviour.signs(case)
+    shown = [one for one in behaviour.signs(case) if not one.counted]  # the antivirus alone show nothing
     if answer == "stop" and ruled.answer != "stop" and not shown and not any(one.family == "memory" and one.weight != NOTE for one in case.findings):  # fmt: skip
         print("STOP means that it harms the person who runs it: a theft, a remote control, files locked, a false page...\n"
-              "Nothing here shows such a harm. Write first what shows it, and where: check.py did claims \"what it does, and the place\" --weight serious --type steals\n"
+              "Nothing here shows such a harm, and what the antivirus engines call it is an opinion. Write first what shows it, and where: check.py did claims \"what it does, and the place\" --weight serious --type steals\n"
               "A young site, no signature or an unknown publisher are only the context. If you cannot tell what it does, the answer is check, and the report says what could not be read.",
               file=sys.stderr)  # fmt: skip
         return 3

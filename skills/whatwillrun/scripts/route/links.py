@@ -376,12 +376,12 @@ class LinkRoute:
             case.unable(step, say("no answer", "pas de réponse"))
             return
         for one in found:
-            if one.told.state in ("malware", "detected"):
+            if one.told.state == "detected":
                 family = f", {one.told.family}" if one.told.family else ""
-                case.find(SERIOUS if one.told.state == "malware" else NOTE, "reputation", say(
+                case.find(SERIOUS if one.told.opinions.sure else NOTE, "reputation", say(
                     f"A program that names this site is reported by {one.told.malicious} of {one.told.engines} engines{family}",
                     f"Un programme qui cite ce site est signalé par {one.told.malicious} antivirus sur {one.told.engines}{family}"),
-                    step, one.name, f"https://www.virustotal.com/gui/file/{one.sha256}")  # fmt: skip
+                    step, one.name, f"https://www.virustotal.com/gui/file/{one.sha256}", counted=True)  # fmt: skip
         if found:
             step.link = f"https://www.virustotal.com/gui/file/{found[0].sha256}"
         colon = say(": ", " : ")

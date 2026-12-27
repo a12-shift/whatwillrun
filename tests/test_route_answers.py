@@ -186,6 +186,18 @@ def test_what_nobody_could_read_is_not_called_nothing_found(case):
     assert told["state"] == "unsettled" and {one["state"] for one in told["harms"]} == {"unread"}
 
 
+def test_claude_cannot_say_stop_from_the_antivirus_alone(case, capsys):
+    """Three engines that say "loader" are three opinions. What it does must be read somewhere."""
+    case.find(SERIOUS, "reputation", "3 engines, each on its own, say that it is a loader", counted=True, kind="brings")  # fmt: skip
+    case.for_claude("claims", "judge", "?").state = "yours"
+    case.save()
+    assert check._did(given(case, "claims", "rien lu qui le montre")) == 0
+    assert check._verdict(given(case, "stop", "trois antivirus le disent", "supprimez-le")) == 3
+    assert "antivirus" in capsys.readouterr().err
+    assert check._did(given(case, "claims", "Il lance ce que donne un site, a.ps1 ligne 3", weight="serious", type="brings")) == 0  # fmt: skip
+    assert check._verdict(given(case, "stop", "il lance un code du web", "supprimez-le")) == 0
+
+
 def test_claude_cannot_say_stop_without_the_harm(case, capsys):
     case.find(SERIOUS, CONTEXT, "Le site a 4 jours")
     case.for_claude("claims", "judge", "?").state = "yours"

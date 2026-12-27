@@ -552,9 +552,9 @@ class Chain:
             self.lookups += 1
             step.reputation = self.virustotal.look_up(step.sha256)
         found = step.reputation
-        if self.bazaar and found.state != "malware":
+        if self.bazaar:
             step.sample = self.bazaar.look_up(step.sha256)
-        if not step.confirmed and found.state not in ("malware", "detected", "doubt", "clean"):
+        if not step.confirmed and found.state not in ("detected", "doubt", "clean"):
             step.registry = registry_share(self.web, step.sha256) or 0
             if step.registry >= SHARE_DETECTED:  # a share without any name can worry, and never prove
                 self._signal("detected", step, 0, f"{step.registry} % (Team Cymru)")
@@ -565,9 +565,7 @@ class Chain:
             name = f"{step.sample.family} (MalwareBazaar)" if step.sample.family else "MalwareBazaar"
             self._signal("disputed_sample" if official else "known_malware", step, 0, name)
         detections = f"{found.malicious}/{found.engines} {found.family}".strip()
-        if found.state == "malware":
-            self._signal("known_malware", step, 0, detections)
-        elif found.state == "detected":
+        if found.state == "detected":
             self._signal("detected", step, 0, detections)
         elif found.state == "doubt":
             self._signal("doubt", step, 0, detections)
@@ -584,7 +582,7 @@ class Chain:
     def _catalog(self, step: Step) -> None:
         """Ask winget about a program that no engine reports and that nobody vouches for."""
         found = step.reputation or Reputation("")
-        reported = step.registry >= SHARE_DETECTED or found.state in ("malware", "detected")
+        reported = step.registry >= SHARE_DETECTED or found.state == "detected"
         if self.winget is None or step.listing or step.member or reported or step.verified:
             return
         if self.listings >= MAX_LISTINGS:

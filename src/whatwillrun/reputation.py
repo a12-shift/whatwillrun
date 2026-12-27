@@ -18,7 +18,7 @@ class Web(Protocol):
 
 @dataclass(frozen=True)
 class Reputation:
-    # malware: they say what it does. detected: they only distrust it. Or doubt, clean, unknown, no_key, limited,
+    # detected: three engines or more distrust it, whatever they call it. Or doubt, clean, unknown, no_key, limited,
     # bad_key, offline, no_answer.
     state: str
     malicious: int = 0
@@ -114,11 +114,9 @@ class MalwareBazaar:
         return Sample("no_answer")
 
 
-def state_of(malicious: int, opinions: Opinions) -> str:
-    """How many engines report a file proves nothing: an official tool that opens tunnels was reported by 36 of them."""
-    if opinions.sure:
-        return "malware"
-    # Brands that sell one engine are one opinion: that takes away a proof, and never an alarm.
+def state_of(malicious: int) -> str:
+    """How many engines report a file proves nothing, and neither does what they call it: an official tool that opens
+    tunnels was reported by 36 of them, and three said that the examples of attacks of my own tests were a loader."""
     return "detected" if malicious >= 3 else "doubt" if malicious else "clean"
 
 
@@ -165,7 +163,7 @@ class VirusTotal:
             said, [str(one.get("value", "")) for one in classes.get("popular_threat_name") or ()]
         )
         return Reputation(
-            state_of(malicious, opinions), malicious, engines, opinions.family, tuple(found.get("names") or ())[:3],
+            state_of(malicious), malicious, engines, opinions.family, tuple(found.get("names") or ())[:3],
             sources=int(found.get("unique_sources") or 0),
             major=len(_MAJOR & said.keys()),
             opinions=opinions,

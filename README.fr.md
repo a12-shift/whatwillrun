@@ -283,7 +283,7 @@ Les réponses ci-dessous sont des premiers essais, sur des commandes et des fich
 | Malwares déjà publiés, avec les clés | 135 | 71 | 63 | 1 |
 | Malwares des deux derniers jours, sans clé | 100 | 7 | 93 | 0 |
 
-Ses erreurs : un STOP sur winutil et sur deux programmes officiels que plus de 30 antivirus signalent, trois installateurs à RIEN TROUVÉ alors qu'il avait manqué une étape, et onze pièges qu'il n'a pas vus. Je les ai corrigées, les deux programmes officiels seulement dans la 0.5.0. Les deux lignes avec les clés suivaient l'ancienne règle, où un nombre d'antivirus valait preuve : avec les mêmes réponses, la 0.5.0 donne STOP à 47 des 135 malwares et à aucun des 115 programmes officiels.
+Ses erreurs : un STOP sur winutil et sur deux programmes officiels que plus de 30 antivirus signalent, trois installateurs à RIEN TROUVÉ alors qu'il avait manqué une étape, et onze pièges qu'il n'a pas vus. Je les ai corrigées, les deux programmes officiels seulement dans la 0.5.0. Les deux lignes avec les clés suivaient l'ancienne règle, où un nombre d'antivirus valait preuve : avec les mêmes réponses, la 0.5.2 donne STOP à 17 des 135 malwares, ceux que quelqu'un a analysés et donnés à MalwareBazaar, et à aucun des 115 programmes officiels.
 
 **La version 0.4.0, sur les mêmes listes**, mesurée à nouveau le 23 décembre 2026 sans aucune clé :
 
@@ -294,7 +294,7 @@ Ses erreurs : un STOP sur winutil et sur deux programmes officiels que plus de 3
 | Copies inoffensives d'attaques connues | 55 | 44 | 11 | 0 |
 | Malwares de deux jours | 100 | 7 | 93 | 0 |
 
-Ces résultats corrigés sont flatteurs, puisque j'avais vu les listes. Avec un script que l'outil n'a jamais rencontré, attendez-vous plutôt au premier tableau. Avec une clé gratuite de VirusTotal, 44 des 100 malwares reçoivent STOP au lieu de 7, et aucun ne reçoit RIEN TROUVÉ. C'était 60 avant la 0.5.0, qui ne prend plus un nombre d'antivirus pour une preuve.
+Ces résultats corrigés sont flatteurs, puisque j'avais vu les listes. Avec un script que l'outil n'a jamais rencontré, attendez-vous plutôt au premier tableau. Avec une clé gratuite de VirusTotal et l'empreinte seule, aucun des 100 malwares ne reçoit STOP, et aucun ne reçoit RIEN TROUVÉ. C'était 44 avec la 0.5.0 : depuis la 0.5.2, l'avis des antivirus demande de regarder et ne prouve jamais rien tout seul. Il faut avoir lu quelque chose dans le fichier.
 
 Attendez-vous donc à voir souvent À VÉRIFIER, même pour de bons projets. La raison habituelle est une version si récente que presque personne ne l'avait envoyée à VirusTotal. L'outil ne peut pas les excuser, car 6 des 100 malwares n'étaient signalés par aucun antivirus non plus.
 

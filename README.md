@@ -283,7 +283,7 @@ The answers below are first tries, on commands and files that the tool had never
 | Published malware, with keys | 135 | 71 | 63 | 1 |
 | Malware of the last two days, without a key | 100 | 7 | 93 | 0 |
 
-Its mistakes were a STOP on winutil and on two official programs that more than 30 engines report, three installers declared NOTHING FOUND although it had missed a step, and eleven traps that it did not see. I corrected them, the two official programs in 0.5.0 only. The two rows with keys followed the old rule, where a number of engines was a proof: on the same answers, 0.5.0 gives STOP to 47 of the 135 malware and to none of the 115 official programs.
+Its mistakes were a STOP on winutil and on two official programs that more than 30 engines report, three installers declared NOTHING FOUND although it had missed a step, and eleven traps that it did not see. I corrected them, the two official programs in 0.5.0 only. The two rows with keys followed the old rule, where a number of engines was a proof: on the same answers, 0.5.2 gives STOP to 17 of the 135 malware, the ones that somebody analysed and gave to MalwareBazaar, and to none of the 115 official programs.
 
 **Version 0.4.0, on the same lists**, measured again on 23 December 2026 without any key:
 
@@ -294,7 +294,7 @@ Its mistakes were a STOP on winutil and on two official programs that more than 
 | Harmless copies of known attacks | 55 | 44 | 11 | 0 |
 | Malware of two days | 100 | 7 | 93 | 0 |
 
-These corrected results are flattering, since I had seen the lists. Expect the first table from a script that the tool has never met. With a free key for VirusTotal, 44 of the 100 malware get STOP instead of 7, and none gets NOTHING FOUND. It was 60 before 0.5.0, which no longer takes a number of engines for a proof.
+These corrected results are flattering, since I had seen the lists. Expect the first table from a script that the tool has never met. With a free key for VirusTotal and nothing but the fingerprint, none of the 100 malware gets STOP, and none gets NOTHING FOUND. It was 44 with 0.5.0: since 0.5.2, what antivirus engines say asks for a look and never proves alone. Something must be read in the file.
 
 So expect CHECK FIRST often, even on good projects. The usual reason is a version so new that almost nobody had sent it to VirusTotal. The tool cannot excuse them, because 6 of the 100 malware were not reported by any engine either.
 

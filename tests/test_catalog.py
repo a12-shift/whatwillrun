@@ -296,7 +296,7 @@ def test_the_file_of_the_catalogue_is_expected():
 def test_the_catalogue_never_excuses_what_others_report():
     listed = {"2.1.0": [(URL, DIGEST)]}
     assert follow(Reputation("detected", 4, 60, sources=1), listed).answer == "check"
-    assert follow(Reputation("malware", 30, 60, "lumma", sources=50, major=8), listed).answer == "stop"
+    assert follow(Reputation("detected", 30, 60, "lumma", sources=50, major=8), listed).answer == "check"
     registry = {registry_address(DIGEST): {"Answer": [{"type": 16, "data": '"1797277477 25"'}]}}
     assert follow(Reputation("unknown"), listed, registry).answer == "check"
 
