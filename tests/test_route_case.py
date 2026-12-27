@@ -4,6 +4,7 @@ import argparse
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -306,3 +307,37 @@ def test_claude_reads_before_it_says_what_will_happen(tmp_path):
     for id in ("project", "claims", "happens", "reading"):
         case.for_claude(id, "judge", id)
     assert [step.id for step in case.steps] == ["project", "reading", "claims", "happens"]
+
+
+def old_copies(tmp_path, count):
+    for number in range(count):
+        folder = tmp_path / "cases" / f"old-{number}" / "files"
+        folder.mkdir(parents=True)
+        (folder / "a.txt").write_text("a", "utf-8")
+        os.utime(folder, (1, 1))
+
+
+def test_two_checks_can_clean_the_same_old_copies_at_once(tmp_path, monkeypatch):
+    monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
+    old_copies(tmp_path, 2)
+    unlink = os.unlink
+
+    def too_late(
+        path, **more
+    ):  # Windows says this while the other check erases it, and then the file is gone
+        unlink(path, **more)
+        raise PermissionError(path)
+
+    monkeypatch.setattr(os, "unlink", too_late)
+    check._forget_old_copies()
+    assert not list(tmp_path.glob("cases/*/files"))
+
+
+def test_old_copies_that_another_check_has_erased_are_left_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("WHATWILLRUN_HOME", str(tmp_path))
+    old_copies(tmp_path, 3)
+    listed = list(tmp_path.glob("cases/*/files"))
+    monkeypatch.setattr(Path, "glob", lambda place, shape: iter(listed))
+    monkeypatch.setattr(check, "_remove", lambda place: shutil.rmtree(tmp_path / "cases"))
+    check._forget_old_copies()
+    assert not (tmp_path / "cases").exists()

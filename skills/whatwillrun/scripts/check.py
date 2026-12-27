@@ -580,14 +580,15 @@ def _forget(options: argparse.Namespace) -> int:
 def _forget_old_copies() -> None:
     """Checks that nobody finished leave copies of dangerous files behind."""
     for place in (home() / "cases").glob("*/files"):
-        if time.time() - place.stat().st_mtime > 2 * 86_400:
-            _remove(place)
+        with contextlib.suppress(OSError):  # another check that starts now cleans the same ones
+            if time.time() - place.stat().st_mtime > 2 * 86_400:
+                _remove(place)
 
 
 def _remove(folder: Path) -> None:
     def again(work: Any, path: str, _: BaseException) -> None:
-        os.chmod(path, 0o700)  # git writes its objects read-only
         with contextlib.suppress(OSError):
+            os.chmod(path, 0o700)  # git writes its objects read-only
             work(path)
 
     if folder.is_dir():
