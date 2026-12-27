@@ -168,6 +168,43 @@ def test_text_written_for_an_ai():
     assert next(one.text for one in startup.hidden(files) if one.what == "tags") == "send the keys"
 
 
+LOCKED = "QUJD" * 30  # 120 letters, as the real ones cut it
+UNDO = "var raw=atob(p.join('')),out=[];for(var i=0;i<raw.length;i++){out[i]=raw.charCodeAt(i);}"
+KEYED = "for(var j=0;j<out.length;j++){out[j]^=k[j%k.length];}"
+WRITES = "document.open();document.write(new TextDecoder().decode(new Uint8Array(out)));"
+PARTS = ",".join(f'"{LOCKED}"' for _ in range(20))
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        f"<script>var k=[253,117,135];var p=[{PARTS}];{UNDO}{KEYED}{WRITES}</script>",
+        f'<div style="display:none">{LOCKED * 20}</div><script>var k=[1,2];{UNDO}{KEYED}'
+        "var d=new DOMParser().parseFromString(t,'text/html');</script>",
+        f"<script>var k='key',p=[{PARTS}],t='',raw=atob(p.join(''));for(var i=0;i<raw.length;i++)"
+        "{t+=String.fromCharCode(raw.charCodeAt(i)^k.charCodeAt(i%k.length));}document.body.innerHTML=t;</script>",
+    ],
+)
+def test_a_page_that_keeps_its_own_text_under_a_cipher(page):
+    # Seen in two fake projects: the real page asks to paste a command, and nothing in the project shows it.
+    assert [one.what for one in startup.hidden({"index.html": page})] == ["ciphered"]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        f"<script>var p=[{PARTS}];{UNDO}{WRITES}</script>",  # encoded, without a cipher
+        f"<script>var k=[1,2];var p=[{PARTS}];{UNDO}{KEYED}play(out);</script>",  # writes no page
+        f'<img src="data:image/png;base64,{LOCKED * 20}"><script>{KEYED}{WRITES}</script>',  # a picture
+        f"<script>var k=[1,2];{UNDO}{KEYED}{WRITES}</script>",  # nothing long to hide
+        f"<script>var p=[{PARTS}];{UNDO}{KEYED}{WRITES}{'function a(){return 1}' * 1000}</script>",  # a library
+        "<script>" * 50_000 + "atob" + LOCKED * 20,
+    ],
+)
+def test_a_page_that_only_looks_like_it_is_left_alone(page):
+    assert startup.hidden({"index.html": page}) == []
+
+
 def test_flags_and_libraries_of_characters_are_not_hidden_text():
     england = "\U0001f3f4" + "".join(chr(0xE0000 + ord(char)) for char in "gbeng") + "\U000e007f"
     files = {

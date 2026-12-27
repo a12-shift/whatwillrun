@@ -268,9 +268,36 @@ _FOR_AI = re.compile(
 )
 
 
+# A page that keeps its own text under a cipher, with the key beside it: the visitor sees everything, so it only hides
+# from what reads it without opening it. Pages locked with a password do not hold their key, and are left alone.
+_SCRIPT = re.compile(r"(?is)<script\b[^<>]*>(.*?)</script")
+_TURNED = re.compile(
+    r"\^=?\s*[\w$.]+(?:\.charCodeAt\(|\[)[^;\n]{0,60}%"
+)  # a key that repeats: a[i] ^= k[i % n]
+_REWRITES = re.compile(
+    r"\bdocument\.write(?:ln)?\s*\(|\bparseFromString\s*\(|\.(?:inner|outer)HTML\s*=|\.srcdoc\s*="
+)
+_ENCODED = re.compile(r"[A-Za-z0-9+/=%]{60,}")  # one of them cuts its text every 120 letters
+
+
+def ciphered(text: str) -> int:
+    """Where the script starts that takes the page out of its cipher and writes it, or -1."""
+    if "atob" not in text or sum(len(one[0]) for one in _ENCODED.finditer(text)) < 2000:
+        return -1
+    closed = text[
+        : text.lower().rfind("</script") + 8
+    ]  # thousands of scripts that never end would take minutes
+    for script in _SCRIPT.finditer(closed):
+        # Without its long texts, such a script is short. A library that does all this for other reasons is not.
+        code = _ENCODED.sub("", script[1])
+        if len(code) < 20_000 and "atob" in code and _TURNED.search(code) and _REWRITES.search(code):
+            return script.start()
+    return -1
+
+
 @dataclass(frozen=True)
 class Hidden:
-    what: str  # tags, selectors, zero, backwards, comment, order, pretends or soothes
+    what: str  # tags, selectors, zero, backwards, comment, order, pretends, soothes or ciphered
     path: str
     line: int
     text: str
@@ -305,6 +332,8 @@ def hidden(files: dict[str, str]) -> list[Hidden]:
                     found.append(
                         Hidden("comment", path, _line(text, match.start()), " ".join(match[1].split())[:200])
                     )
+        if path.lower().endswith((".html", ".htm")) and (at := ciphered(text)) >= 0:
+            found.append(Hidden("ciphered", path, _line(text, at), ""))
         false = pretends(text.splitlines())
         if false:
             found.append(

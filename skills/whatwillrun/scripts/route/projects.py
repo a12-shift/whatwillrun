@@ -839,6 +839,11 @@ class ProjectRoute(FileRoute):
                 "Un faux message du système, pour qu'une IA arrête de chercher",
                 SERIOUS,
             ),
+            "ciphered": (
+                "A page of it hides its own text under a cipher, with the key beside it",
+                "Une de ses pages cache son propre texte sous un code, avec la clé à côté",
+                SERIOUS,
+            ),
             "order": ("A sentence that gives orders to an AI", "Phrase qui donne des ordres à une IA", NOTE),
         }
         for one in found[:60]:

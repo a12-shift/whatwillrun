@@ -16,7 +16,7 @@ from whatwillrun.fetch import Fetched, Fetcher
 from whatwillrun.render import to_json
 from whatwillrun.sniff import script_language
 
-from . import kinds, learning, nature, rules, sites
+from . import kinds, learning, nature, rules, sites, startup
 from .case import CONTEXT, GOOD, NOTE, ODD, PLAIN, PROOF, SERIOUS, YOURS, Case, Step, ago, plain
 from .commands import chain, weigh
 from .files import SHOWN, FileRoute
@@ -637,6 +637,10 @@ class LinkRoute:
                 ),
                 step,
             )
+        if startup.ciphered(text) >= 0:
+            said.append(say("hides its own text under a cipher", "cache son propre texte sous un code"))
+            case.find(SERIOUS, "hidden", say("The page hides its own text under a cipher, with the key beside it: only what reads it without opening it is fooled",
+                      "La page cache son propre texte sous un code, avec la clé à côté : elle ne trompe que ce qui la lit sans l'ouvrir"), step)  # fmt: skip
         self._no_file(step, told, said)
         away = sites.read(told.goes) if told.goes else None
         if away and away.site != self.address.site:
