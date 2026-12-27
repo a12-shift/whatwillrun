@@ -320,6 +320,22 @@ def test_what_the_sandbox_does_by_itself_is_left_out():
     assert {one.group for one in traces.look(told.lines)} == {"stays", "brings"}
 
 
+PROFILE = r"C:\Users\<USER>\AppData\Local\Microsoft\Edge\User Data\Default"
+
+
+@pytest.mark.parametrize(("opened", "seen"), [
+    ([rf"{PROFILE}\Edge Profile.ico"], False), ([PROFILE.lower() + r"\edge profile.ico"], False),
+    ([r"C:\Users\a\AppData\Local\Google\Chrome\User Data\Profile 1\Google Profile.ico"], False),
+    ([rf"{PROFILE}\Login Data"], True), ([rf"{PROFILE}\Edge Profile.ico", rf"{PROFILE}\Network\Cookies"], True),
+    ([rf"{PROFILE}\Login Data.ico"], True), ([rf"{PROFILE}\Network\Cookies.ico"], True), ([rf"{PROFILE}\Edge Profile.ico\..\Web Data"], True),
+    ([rf"{PROFILE}\Edge Profile.ico:cookies"], True), ([rf"{PROFILE}\Edge Profile.ico.db"], True), ([rf"{PROFILE}\Network\Edge Profile.ico"], True),
+    ([r"cmd /c copy C:\a\User Data\Default\Edge Profile.ico C:\a\User Data\Local State"], True),
+])  # fmt: skip
+def test_the_picture_of_a_shortcut_is_no_secret_of_a_browser(opened, seen):
+    told = observed.read([{"sandbox_name": "Zenbox", "files_opened": opened}])
+    assert [one.name for one in traces.look(told.lines)] == ["Chrome, Edge, Brave"] * seen
+
+
 def test_a_quiet_sandbox_clears_nothing(case, monkeypatch):
     monkeypatch.setattr(files, "key", lambda name: "mine")
     sha = "a" * 64

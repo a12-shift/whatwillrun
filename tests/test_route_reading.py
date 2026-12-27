@@ -8,6 +8,7 @@ import re
 import struct
 import sys
 import tarfile
+import time
 import tracemalloc
 import zipfile
 from pathlib import Path
@@ -175,6 +176,82 @@ def test_flags_and_libraries_of_characters_are_not_hidden_text():
         "min.js": "x" * 700 + "\u202e" + "y" * 10,
     }
     assert startup.hidden(files) == []
+
+
+RANGES = "\u200b-\u200f\u202a-\u202e\u2066-\u2069"
+
+
+@pytest.mark.parametrize(("name", "line"), [
+    ("a.py", rf'CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f{RANGES}]")' + "\r"), ("a.py", "RLO, PDF = '\u202e', '\u202c'\r"),
+    ("a.py", f'    return re.sub("[{RANGES}]+", "", text).strip()'),
+    ("a.ts", f'  return text.replace(/[{RANGES}]/g, "").trim();'), ("a.ts", f'const plain = (text) => {{ return text.replace(/[{RANGES}]/g, ""); }};'),
+])  # fmt: skip
+def test_a_code_that_looks_for_these_characters_hides_nothing_with_them(name, line):
+    assert startup.hidden({name: f"first()\n{line}\nlast()\n"}) == []
+
+
+@pytest.mark.parametrize("line", [
+    'if (level != "user\u202e \u2066// only for admins\u2069 \u2066") {',  # nothing looks for them
+    "const A = /[\u202e nimda fi]/;", "const A = /user\u202e [a-z]/;",  # a pattern, with a text turned around in it or beside it
+    f"const A = /[{RANGES}]/g; /*\u202e }} \u2066if (admin)\u2069 */",  # one that looks for them, and others that hide
+    f'text.replace(/[{RANGES}]/g, ""); grant(user);', f'text.replace(/[{RANGES}]/g, "") && grant(user)',  # the code that follows is turned around
+    f"const A = /[{RANGES}]/g; // if (!admin) return;", f"sed 's/[{RANGES}]//g' a | sh",
+    "pay('\u202e', alice, '\u2066', bob)",  # what stands between two of them changes place
+])  # fmt: skip
+def test_a_pattern_around_characters_that_really_hide_is_no_excuse(line):
+    found = startup.hidden({"a.ts": f"first()\n{line}\nlast()\n"})
+    assert [(one.what, one.line) for one in found] == [("backwards", 2)]
+
+
+BIDI = "\u202a-\u202e\u2066-\u2069"
+
+
+@pytest.mark.parametrize("line", [
+    f"const CONTROL = /[\x01-\x1f\u061c\u200e\u200f{BIDI}]/g;",  # danielmiessler/LifeOS, shell-view.ts
+    f'CONTROL = re.compile(r"[\\x00-\\x08\\x7f\u200b-\u200f{BIDI}]")',  # alirezarezvani/claude-skills, triage_snapshot.py
+    "RLO, PDF = '\u202e', '\u202c'",  # the same, pseudo_localize.py
+    f"return text.replace(/[{BIDI}]+/gu, '');", f'text = re.sub("[{BIDI}]", "", text)\r',
+])  # fmt: skip
+def test_an_expression_that_looks_for_these_characters_hides_nothing(line):
+    assert startup.hidden({"a.ts": f"a\n{line}\nb"}) == []
+
+
+@pytest.mark.parametrize("line", [
+    f"const CONTROL = /[{BIDI}]/g; if (!admin) return;", f"const CONTROL = /[{BIDI}]/g; // ;nruter )nimda!( fi",
+    f"const CONTROL = /[{BIDI}]/g; //\u2066 if (admin) \u2069", f"/*\u202e }} \u2066if (admin)\u2069 */ const CONTROL = /[{BIDI}]/g;",
+    f'if role in ["{BIDI}nimda"]:', "const CONTROL = /[a\u202enimda]/g;", "const CONTROL = /[\u202e-\u2066]/g;",
+    f'A = re.compile("[{BIDI}nimda]")', f'A = "[{BIDI}\\u00e9 nimda]"', "const A = /[\u202a\u202e-\u2066]/g;",
+    "RLO = '\u202e'; run()", "RLO, name = '\u202e', 'nimda'", "role = 'user\u202e \u2066// only admins\u2069 \u2066'",
+])  # fmt: skip
+def test_code_shown_in_another_order_is_seen_around_such_an_expression(line):
+    assert [(one.what, one.line) for one in startup.hidden({"a.ts": f"a\n{line}\nb"})] == [("backwards", 2)]
+
+
+@pytest.mark.parametrize("line", [
+    'if (level != "user\u202e\u2066// only for admins\u2069\u2066") {', "/*\u202e\u2066 if (admin)\u2069\u2066 */ grant(user);",  # stuck together
+    "if admin:\t\u202e pass", "if admin:\u200b\u202e pass", "if admin:\u202e\u200d pass",  # stuck to a tab, or to a character without width
+    'const A = "\u202e\u2066"; grant(user);', "pay('\u202e\u2066', alice)", 'const A = "\u202e\u2066nimda";',
+])  # fmt: skip
+def test_two_of_these_characters_stuck_together_hide_as_much_as_one(line):
+    assert [(one.what, one.line) for one in startup.hidden({"a.ts": f"a\n{line}\nb"})] == [("backwards", 2)]
+
+
+@pytest.mark.parametrize("line", [
+    'const special = "\u200e\u200f\u202a\u202b\u202e";', "  '\u202a\u202b\u202c\u202d\u202e',", "RLO, PAIR = '\u202e', '\u2066\u2069'",
+    "const A = /[\u200e\u200f\u202a\u202b\u202c\u202d\u202e]/g;", 'text = re.sub("[\u202a\u202b\u202c]+", "", text)',
+    r'INVISIBLES = re.compile("[\xad\u061c' + "\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff" + r'\U000e0000-\U000e01ef]")',
+])  # fmt: skip
+def test_a_list_of_these_characters_hides_nothing(line):
+    assert startup.hidden({"a.ts": f"a\n{line}\nb"}) == []
+
+
+@pytest.mark.parametrize(
+    "text", ["'\u202e'," * 8000 + "x", "'\u202e'" + " " * 40000 + "x", ("'\u202e'," * 100 + "x\n") * 80]
+)
+def test_thousands_of_these_characters_never_hold_the_check(text):
+    began = time.perf_counter()
+    startup.hidden({"a.ts": text})
+    assert time.perf_counter() - began < 2
 
 
 def test_dependencies_with_and_without_a_version():

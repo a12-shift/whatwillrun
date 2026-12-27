@@ -774,7 +774,7 @@ class ProjectRoute(FileRoute):
                 continue
             self._read_later(one.place, f"{when[one.when]} : {one.command}"[:300])
             # A command that brings something from the internet, or hides what it does, is followed like any other.
-            if _FOLLOWED.search(one.command):
+            if _FOLLOWED.search(one.command) and not one.copies:
                 command = re.sub(r"^[\w -]+: ", "", one.command)
                 report = chain(self.web).follow(
                     reader.Target("command", command, reader.guess_language(command))

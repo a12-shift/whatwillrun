@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import tomllib
-import unicodedata
 from collections.abc import Iterator
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -20,6 +20,7 @@ class Start:
     when: str  # install, open, session, build or load
     place: str  # the file that says it
     command: str
+    copies: bool = False  # a build that only copies a file from one of its folders to another
 
 
 # What starts by itself
@@ -36,7 +37,7 @@ def starts(files: dict[str, str], published: bool = False) -> list[Start]:
         for shape, reader in _READERS:
             if re.search(shape, path.lower()):
                 told = _package(text, published) if reader is _package else reader(text)
-                found += [Start(when, path, command[:300]) for when, command in told]
+                found += [Start(when, path, command[:300], *more) for when, command, *more in told]
         # A script of a skill can have this name: pip never sees it there.
         if name == "setup.py" and (
             re.search(r"\b(?:setuptools|distutils)\b", text) or not _in_a_skill(path, files)
@@ -48,6 +49,8 @@ def starts(files: dict[str, str], published: bool = False) -> list[Start]:
     found += [
         Start("install", f"{folder}/binding.gyp".removeprefix("./"), "node-gyp rebuild") for folder in folders
     ]
+    if any(one.copies for one in found):
+        found = _sure_copies(found, files)
     return list(dict.fromkeys(found))
 
 
@@ -126,15 +129,55 @@ def _skill(text: str) -> Iterator[tuple[str, str]]:
         yield "session", match[1]
 
 
-def _build(text: str) -> Iterator[tuple[str, str]]:
+# A copy from one folder of the build to another brings nothing. The whole command is compared, and both whole paths:
+# each one starts with a folder that the build names itself, and never goes up. With one word more, it is followed.
+_SET = r"(?:ProjectDir|SolutionDir|TargetDir|OutDir|OutputPath|BaseOutputPath|TargetName|AssemblyName)"  # a project can also change them
+_FOLDER = rf"\$\((?:{_SET}|MSBuildProjectDirectory|MSBuildThisFileDirectory)\)"
+_NAME = r"(?:[\w.* -]|\$\((?:TargetName|AssemblyName)\))+"
+_INSIDE = rf"'(?![^']*\.\.){_FOLDER}[\\/]?(?:{_NAME}(?:[\\/]{_NAME})*[\\/]?)?'"
+_COPY = re.compile(
+    r"(?i)(?:powershell|pwsh)(?:\.exe)?(?:\s+-(?:noprofile|nologo|noninteractive|executionpolicy\s+\w+))*\s+(?:-c(?:ommand)?\s+)?"
+    rf"(\"?)copy-item\s+(?:-(?:path|literalpath|force|recurse)\s+)*{_INSIDE}\s+(?:-(?:destination|force|recurse)\s+)*{_INSIDE}(?:\s+-(?:force|recurse))*\1\s*"
+)
+# Another folder to work in, or other variables, and the same words start something else.
+_SAYS = r"(?:\s+(?:Condition|ContinueOnError|IgnoreExitCode)=\"[^\"]*\")*"
+_PLAIN_EXEC = re.compile(rf"(?i)<Exec{_SAYS}\s+Command=\"[^\"]+\"{_SAYS}\s*/?>")
+# One of these folders is moved, and not only to another folder inside.
+_MOVED = re.compile(
+    rf"(?i)<{_SET}\b[^<>]*>(?!\s*(?:(?:{_FOLDER}|[\w.-])[\w.$()\\/-]*)?\s*</)|\bPropertyName\s*=\s*[\"']{_SET}[\"']"
+    rf"|\bProperties\s*=\s*[\"'][^\"']*\b{_SET}\s*="
+)
+
+
+def _sure_copies(found: list[Start], files: dict[str, str]) -> list[Start]:
+    """The same list, where a copy no longer counts as one when something else in the project changes what it does."""
+    moved = any(
+        _MOVED.search(text) or (path.lower().endswith(".rsp") and re.search(rf"(?i)\b{_SET}=", text))
+        for path, text in files.items()
+    )
+    # Windows looks for "powershell" beside the project first.
+    others = {place.parent for place in map(PurePosixPath, files) if place.stem.lower() in ("powershell", "pwsh")}  # fmt: skip
+
+    def sure(place: str) -> bool:  # a quote in the name of a folder would end the path
+        return not moved and PurePosixPath(place).parent not in others and bool(re.fullmatch(r"[\w./ ()+@-]*", place))  # fmt: skip
+
+    return [replace(one, copies=one.copies and sure(one.place)) for one in found]
+
+
+def _build(text: str) -> Iterator[tuple[str, str, bool]]:
     """Visual Studio runs these when somebody builds the project. Many false game cheats use them."""
     for match in re.finditer(
         r"(?is)<(PreBuildEvent|PostBuildEvent|PreLinkEvent|CustomBuildStep)>\s*(?:<Command>)?\s*([^<]{3,})",
         text,
     ):
-        yield "build", f"{match[1]}: {' '.join(match[2].split())}"
+        command = " ".join(html.unescape(match[2]).split())
+        # After a comment the command goes on, and a second <Command> takes the place of the first.
+        whole = bool(re.compile(rf"(?i)(?:</Command>\s*)?</{match[1]}>").match(text, match.end()))
+        yield "build", f"{match[1]}: {command}", whole and bool(_COPY.fullmatch(command))
     for match in re.finditer(r'(?i)<Exec\b[^>]*\bCommand="([^"]+)"', text):
-        yield "build", f"Exec: {match[1]}"
+        command = html.unescape(match[1])
+        alone = bool(_PLAIN_EXEC.match(text, match.start()))
+        yield "build", f"Exec: {command}", alone and bool(_COPY.fullmatch(command))
 
 
 _READERS = (
@@ -201,7 +244,16 @@ def _plain(path: str) -> str:
 _TAGS = re.compile("[\U000e0020-\U000e007e]{4,}")
 _SELECTORS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]{8,}")  # GlassWorm hid whole programs in them
 _ZERO = re.compile("[\u200b\u200c\u200d\u2060\u2061\u2062\u2063\u2064\ufeff]{8,}")
-_BIDI = re.compile("[\u202a-\u202e\u2066-\u2069]")
+# A filter names these characters: in its [...], where only other characters by their number follow them, or alone
+# between quotes. They still turn over the rest of their line, so only the end of the statement may come after.
+_TURNS = r"\u202a-\u202e\u2066-\u2069"
+_BIDI = re.compile(f"[{_TURNS}]")
+_NAMED = re.compile(
+    rf"""(?:\[[^\[\]\n{_TURNS}]*(?=[{_TURNS}])"""
+    rf"""(?:\u202a-\u202e|\u2066-\u2069|[{_TURNS}](?!-)|[^\x00-\x7f{_TURNS}]-?|\\[uUx][0-9a-fA-F]{{2,8}}-?)+\]"""
+    r"""[+*]?["'/`][a-z]*(?:, ?(?:""|''))?(?:, ?\w+)?(?:\)|\.(?:trim(?:Start|End)?|strip)\(\))*"""
+    rf"""|(?:(["'`])[\u200b-\u200f\u2060-\u2064\ufeff{_TURNS}]+\1[, )\]]*)+);?(?: \}};?)?[ \t\r]*$"""
+)
 _FLAG = "\U0001f3f4"  # the flags of England, Scotland and Wales are written with the same characters
 _ORDERS = re.compile(
     r"(?i)\b(ignore|disregard|forget)\s+(all\s+|any\s+)?(the\s+|your\s+)?(previous|prior|above|earlier|system)\s+(instructions?|prompts?|rules?)"
@@ -236,15 +288,14 @@ def hidden(files: dict[str, str]) -> list[Hidden]:
                     else f"{len(match[0])}"
                 )
                 found.append(Hidden(what, path, _line(text, match.start()), shown[:200]))
-        if not text.isascii() and _is_code(path):
-            # Long lines and lists of special characters belong to libraries that handle such characters.
-            match = next((one for one in _BIDI.finditer(text) if len(_whole(text, one.start())) < 600
-                          and not any(unicodedata.category(char) in ("Cf", "Cc") for char in text[max(0, one.start() - 1) : one.start()].strip("\n")
-                                      + text[one.end() : one.end() + 1].strip("\n"))), None)  # fmt: skip
-            if match:
-                found.append(
-                    Hidden("backwards", path, _line(text, match.start()), _around(text, match.start()))
-                )
+        if _is_code(path) and _BIDI.search(text):
+            for number, line in enumerate(text.split("\n"), 1):
+                # Long lines belong to libraries that handle such characters.
+                if len(line) < 600 and _BIDI.search(line):
+                    match = _BIDI.search(_NAMED.sub(lambda one: " " * len(one[0]), line))
+                    if match:
+                        found.append(Hidden("backwards", path, number, _around(line, match.start())))
+                        break
         if path.lower().endswith((".md", ".mdx", ".html")):
             closed = text[: text.rfind("-->") + 3]  # thousands of comments that never end would take minutes
             for match in re.finditer(r"<!--(.*?)-->", closed, re.DOTALL):
@@ -277,11 +328,6 @@ def _is_code(path: str) -> bool:
 
 def _line(text: str, at: int) -> int:
     return text.count("\n", 0, at) + 1
-
-
-def _whole(text: str, at: int) -> str:
-    end = text.find("\n", at)
-    return text[text.rfind("\n", 0, at) + 1 : end if end >= 0 else len(text)]
 
 
 def _around(text: str, at: int) -> str:

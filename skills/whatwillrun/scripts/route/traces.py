@@ -26,6 +26,9 @@ _KNOWN_INSTALLER = (
     r"(?!\(?\s*['\"]?https://(astral\.sh|bun\.(sh|com)|deno\.land|get\.scoop\.sh|claude\.ai|ollama\.com|get\.pnpm\.io|community\.chocolatey\.org|ohmyposh\.dev"
     r"|win\.rustup\.rs|install\.python-poetry\.org|opencode\.ai|dot\.net)(/[\w./-]*)?['\"]?\s*\)*\s*(\||\}|\"|$))"
 )
+# The picture of a browser's shortcut is kept beside its passwords, and whoever draws the Start menu opens it. Only this
+# file, right in the folder of the profile, and nothing after its name: "Login Data.ico" is somebody's trick.
+_NOT_ITS_PICTURE = r"(?!(default|profile \d+)\\(edge|google) profile\.ico([\"'\n]|$))"
 _IDS = r"\b(machineguid|hwprofileguid|computerhardwareids?|digitalproductid\d?|\\hardwareconfig)\b"
 _GUARDIANS = r"anti[ _-]?cheats?|battl?eye|easy ?anti ?cheat|eac|vanguard|ricochet|faceit|vac"
 
@@ -33,7 +36,7 @@ _GUARDIANS = r"anti[ _-]?cheats?|battl?eye|easy ?anti ?cheat|eac|vanguard|ricoch
 TRACES: dict[str, dict[str, str]] = {
     # Where the secrets of other programs are kept (MITRE ATT&CK T1555, T1539 and T1552).
     "secrets": {
-        "Chrome, Edge, Brave": r"\\user data\\(default|local state|profile)|\\login data\b|\blogin data for account\b"
+        "Chrome, Edge, Brave": rf"\\user data\\{_NOT_ITS_PICTURE}(default|local state|profile)|\\login data\b|\blogin data for account\b"
         # The first sentence is in every program built on Chromium, which counts its own passwords.
         r"|from logins\b(?! where blacklisted_by_user = 0)|encrypted_value from cookies|os_crypt.{0,20}encrypted_key|app_bound_encrypted_key"
         # The same path in pieces: os.path.join(base, "User Data", "Default", "Login Data").
