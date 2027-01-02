@@ -69,9 +69,11 @@ def test_the_command_ends_with_1_when_something_is_missing(case, monkeypatch, ca
 @pytest.mark.parametrize("skill", ["whatwillrun", "setup"])
 def test_the_skills_ask_for_the_libraries_of_the_lock(skill):
     """--locked also compares the lock with the settings of the computer: a person who asked uv to leave out the versions
-    of the week could not start the check at all."""
+    of the week could not start the check at all. Nor could the one whose computer is set to an older Python."""
     text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
-    assert "uv run --quiet --frozen --project" in text and "--locked" not in text
+    script = (ROOT / "skills/whatwillrun/scripts/check.py").read_text(encoding="utf-8")
+    python = re.search(r'requires-python = "(.+)"', script)[1]
+    assert f'uv run --quiet --frozen --python "{python}" --project' in text and "--locked" not in text
 
 
 def test_the_lock_is_the_one_of_the_script():
@@ -88,11 +90,12 @@ def test_the_lock_is_the_one_of_the_script():
 
 
 @pytest.mark.skipif(not shutil.which("uv"), reason="needs uv")
-def test_the_check_starts_when_uv_waits_before_it_takes_a_new_version(tmp_path):
+@pytest.mark.parametrize("settings", [{"UV_EXCLUDE_NEWER": "7 days"}, {"UV_PYTHON": "3.11"}])
+def test_the_check_starts_whatever_uv_was_told_on_this_computer(tmp_path, settings):
     home = ROOT / "skills/whatwillrun"
     told = re.search(r"`(uv run [^`]+)`", (home / "SKILL.md").read_text(encoding="utf-8"))[1]
-    words = [one.strip('"').replace("${CLAUDE_SKILL_DIR}", str(home)) for one in told.split()]
-    ran = subprocess.run([*words, "--help"], env=os.environ | {"UV_EXCLUDE_NEWER": "7 days", "UV_OFFLINE": "1"},
+    words = [one.replace('"', "").replace("${CLAUDE_SKILL_DIR}", str(home)) for one in told.split()]
+    ran = subprocess.run([*words, "--help"], env=os.environ | settings | {"UV_OFFLINE": "1"},
                          cwd=tmp_path, capture_output=True, text=True)  # fmt: skip
     if "network" in ran.stderr.lower() or "offline" in ran.stderr.lower():
         pytest.skip("the libraries are not on this computer yet")

@@ -36,6 +36,7 @@ An AI obeys a skill and a plugin with your rights, so they are now read like cod
 **It works where it did not**
 
 - A link to a file posted on Discord was taken for a link made for one person, because of the signature at its end. Only the address was checked, and a trap got CHECK FIRST without being read. The file is now downloaded and read like any other, and its address is still told to nobody.
+- The skill did not start on a computer where uv is set to Python 3.11 (`UV_PYTHON`). It now asks for the version that it needs.
 - The skill did not start when uv is told to leave out the versions of the last days, a setting that this tool recommends. It does now.
 - An ordinary question to `jq` in a script could hold the check for ever, and so could some thousand spaces placed on purpose after `[char[]]`. The first one was in an honest skill of Trail of Bits. I then tried the 1,154 patterns of the tool on texts made to slow them down.
 - When two checks started together, and old copies were waiting to be erased, one of them could stop without an answer.
