@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Under construction: do not use it for real yet.** I am still building whatwillrun: it changes every few days and makes mistakes. Look at it, try it, [tell me what is wrong](https://github.com/a12-shift/whatwillrun/issues), but do not let its answer decide what you open, install or run.
+
 <div align="center">
 
 # whatwillrun

@@ -2,6 +2,8 @@
 
 ## 0.5.2
 
+**whatwillrun is still under construction: do not use it for real yet.** The README and the page of the plugin now say it first.
+
 An AI obeys a skill and a plugin with your rights, so they are now read like code that runs. And what antivirus engines say no longer gives STOP by itself.
 
 **Skills and plugins**

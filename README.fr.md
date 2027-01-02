@@ -1,3 +1,6 @@
+> [!WARNING]
+> **En construction : ne vous en servez pas pour de vrai pour l'instant.** Je suis en train de construire whatwillrun : il change tous les quelques jours et se trompe encore. Regardez-le, essayez-le, [dites-moi ce qui ne va pas](https://github.com/a12-shift/whatwillrun/issues), mais ne laissez pas sa réponse décider de ce que vous ouvrez, installez ou lancez.
+
 <div align="center">
 
 # whatwillrun
