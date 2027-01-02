@@ -233,7 +233,9 @@ class LinkRoute:
                     "near": (f"One letter away from {detail}", f"À une lettre de {detail}"),
                 }[what]
                 self.case.find(NOTE if what == "near" else SERIOUS, "disguise", say(*text), step)
-        if told.private:
+        if sites.posted(url):
+            words.append(say("a file posted on Discord", "un fichier posté sur Discord"))
+        elif told.private:
             words.append(say("a link made for one person", "un lien fait pour une seule personne"))
         step.result = ", ".join(words)
 
@@ -492,7 +494,7 @@ class LinkRoute:
 
     def _page(self, step: Step) -> None:
         say, told = self.case.say, self.address
-        if told.private and not self.visit:
+        if told.private and not self.visit and not sites.posted(told.url):
             self.case.unable(
                 step,
                 say(

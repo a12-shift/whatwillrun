@@ -6,7 +6,7 @@ Every site that the scripts can contact, and what it is told. No file is ever se
 
 | Site | What it is told | When |
 |---|---|---|
-| The sites of the target | An ordinary request, as the command or a browser would make | A command, a link, a project. Not for a link made for one person, unless you accept |
+| The sites of the target | An ordinary request, as the command or a browser would make | A command, a link, a project. Not for a link made for one person, unless you accept. A file posted on Discord is downloaded: Discord tells nobody who took it |
 | `www.virustotal.com`, `ai.virustotal.com` | Fingerprints, the name of a site and the address of a link. With your own key, also what its sandboxes saw for a fingerprint | Only if you connected VirusTotal |
 | `mb-api.abuse.ch` (MalwareBazaar) | Fingerprints | Only with your own key |
 | `threatfox-api.abuse.ch` (ThreatFox) | The fingerprint of the file, and the numbers of the servers that it names | Only with your own key |

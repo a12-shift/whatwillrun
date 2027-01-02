@@ -162,6 +162,19 @@ def _private(url: str) -> str:
     return ""
 
 
+def posted(url: str) -> bool:
+    """A file posted on Discord. Its address is told to nobody, because whoever has it can take the file. But it can be opened:
+    its long code is the same for everybody, and nobody is told who took the file."""
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").rstrip(".").lower()
+    except ValueError:
+        return False
+    return host in ("cdn.discordapp.com", "media.discordapp.net") and bool(
+        re.fullmatch(r"/(ephemeral-)?attachments/\d+/\d+/[^/]+", parts.path)
+    )
+
+
 # Filters: DNS services that refuse the names of dangerous sites. One question, no key, and only the name is told
 
 FILTERS: dict[

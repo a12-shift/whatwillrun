@@ -40,7 +40,7 @@ In PowerShell: `@'` … `'@ | CHECK run`, after `$OutputEncoding = [Text.UTF8Enc
 
 Tell the user at once that the check has started and that they can watch it: the panel beside the conversation opens by itself (`/route` brings it back), and the first line of the output gives the same thing as a page, `report.html`.
 
-A link that was made for one person (a parcel, a reset, an invitation) is not visited, because the site would know that the message was read. Say so, and use `--visit` only if they accept.
+A link that was made for one person (a parcel, a reset, an invitation) is not visited, because the site would know that the message was read. Say so, and use `--visit` only if they accept. A file posted on Discord is not one of them: it is downloaded and read.
 
 When a link gives a page in place of the file it promised, the file was not looked at. Never log in for the user: ask them to download it without opening it, and check it then.
 

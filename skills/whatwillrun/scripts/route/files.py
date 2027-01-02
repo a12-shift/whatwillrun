@@ -686,7 +686,7 @@ class FileRoute:
         carried = ", ".join(inside[:5])
         if main in targets and (own or inside):
             step.result = own or say(
-                f"nobody signed {self.case.name}", f"personne n'a signé {self.case.name}"
+                f"nobody signed {Path(main.name).name}", f"personne n'a signé {Path(main.name).name}"
             )
             step.result += say(f". What it carries: {carried}", f". Ce qu'il contient : {carried}") if carried else ""  # fmt: skip
         else:
@@ -1305,7 +1305,8 @@ class FileRoute:
         nothing = say(": its engines have nothing to say, good or bad", " : ses antivirus n'ont donc rien à en dire, ni bon ni mauvais")  # fmt: skip
         if main in unknown:
             also = say(f", nor {name}", f", ni {name}") if others else ""
-            lines.append(say(f"{self.case.name} was never sent to {place}{also}", f"{self.case.name} n'a jamais été envoyé à {place}{also}") + nothing)  # fmt: skip
+            own = Path(main.name).name  # a link has the name of its site, and the file has its own
+            lines.append(say(f"{own} was never sent to {place}{also}", f"{own} n'a jamais été envoyé à {place}{also}") + nothing)  # fmt: skip
         shown = [row for row in rows if row[0] is main or row[1]]
         quiet = [row for row in rows if row not in shown]
         if len(quiet) <= 3:
@@ -1547,7 +1548,7 @@ class FileRoute:
             expect(say("Windows will ask for the rights of an administrator", "Windows demandera les droits d'administrateur"),
                    say("written in its settings (manifest)", "écrit dans ses réglages (manifeste)"))  # fmt: skip
         if not signed and told.kind == "exe":
-            bad = any(one.step == "signed" and one.item == self.case.name for one in self.case.findings)
+            bad = any(one.step == "signed" and one.item == self.items[0].name for one in self.case.findings)
             expect(say("Windows may warn you that nobody knows its publisher", "Windows peut vous avertir que son éditeur est inconnu"),
                    say("Windows does not recognise its signature", "Windows ne reconnaît pas sa signature") if bad else say("nobody signed it", "personne ne l'a signé"))  # fmt: skip
 

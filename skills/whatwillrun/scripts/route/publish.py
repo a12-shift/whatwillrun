@@ -80,9 +80,14 @@ def private(case: Case) -> str:
         return say("it speaks of a folder of this computer", "il parle d'un dossier de ce PC")
     if case.kind in _PAPER or (main and _personal(main | {"depth": 0})):
         return say("a document or a mail can hold private things, even in its name", "un document ou un mail peut contenir des choses privées, même dans son nom")  # fmt: skip
-    if case.kind in ("command", "url") and privacy.HOLDS.search(case.target):
+    given = case.kind in ("command", "url") or case.step(
+        "address"
+    )  # a link that gave a file has the kind of the file
+    if given and privacy.HOLDS.search(case.target):
         return say("it holds a password or a private key", "il contient un mot de passe ou une clé privée")
-    links = [link if "://" in link else f"https://{link}" for link in _ADDRESS.findall(case.target)] if case.kind in ("command", "url") else []  # fmt: skip
+    links = [link if "://" in link else f"https://{link}" for link in _ADDRESS.findall(case.target)] if given else []  # fmt: skip
+    if any(sites.posted(link) for link in links):
+        return say("whoever has this link can take the file that was posted on Discord", "quiconque a ce lien peut prendre le fichier posté sur Discord")  # fmt: skip
     if any(sites.read(link).private for link in links):
         return say("this link was made for one person", "ce lien a été fait pour une seule personne")
     return ""
